@@ -1172,3 +1172,57 @@ Alternatives rejected: per-test timeouts on each child-process test, which every
 Decided by: human | Date: 2026-11-17 | Confirmed: proposed by model, chosen by the product owner ("Yes") | Phase: review (S-006)
 Rationale: Q-049. The product owner confirms D-131: the container's fetch guard refuses `0.0.0.0/8`, `240.0.0.0/4` and `::` as well as security.md's list. The rule belongs in the system spec, so the shipped Security material and the spec say the same thing. As with Q-043's TLS rule, the amendment is made by the system-spec phase at its next revision, not by this slice, so a gated artifact is not edited outside its own phase. Until then, D-131 and this entry are the record.
 Alternatives rejected: recording that the code and the material go further than the spec, which leaves the spec narrower than the Server for every later engine; editing security.md from the review, which changes a gated artifact outside its phase.
+
+## D-144 — Choices made specifying S-013
+Decided by: model | Date: 2026-11-18 | Phase: slice-spec (S-013)
+Rationale: choices the spec makes that the system spec and D-113 to D-122 leave open:
+- **The image deployed is S-006's,** `d1501a4`'s SHA tag, because S-013 changes no Server code. If a task does change `src/`, `package.json` or the `Dockerfile`, the deploy phase publishes a new SHA tag first.
+- **Forced revisions** come from single revision mode and a revision suffix taken from the parameter `deployStamp`, which defaults to `utcNow()`. Bicep allows `utcNow()` only as a parameter default. Every stage-2 deploy therefore makes a new revision, which D-121 and security.md require, and a rollback by SHA tag makes one too.
+- **`imageTag` accepts only 40 characters,** so the moving `X.Y.Z` tag cannot be deployed or rolled back to (D-117).
+- **The vault keeps soft-deleted items for 7 days, with purge protection off.** An Operator who removes and recreates a Deployment can then purge the vault and reuse its fixed name. Purge protection would block that for the full retention period. The secrets are all replaceable: a lost `SERVER_SECRET` signs everyone out, and the others rotate at their source.
+- **The Database account is not the managed identity** because Azure SQL Database would see it as an Entra user, which security.md's account check refuses. This replaces D-116's reason, which D-120 voided (gate 5's nit 1 on the pre-split spec).
+- **Parameter files:** example files with placeholders are committed, and the Operator's own `<app name>.*.bicepparam` files are gitignored, as S-005's per-Worker config is. The project's values never sit in a committed file, which the export would refuse.
+- **The template tests compile with `az bicep build`,** so `npm test` needs the Azure CLI with Bicep, and docs/development.md says so.
+- **The project test Deployment** is `sql-mcp-test` in `ai-dev`, with 30 days of log retention, the shortest Log Analytics allows, and 0.5 vCPU and 1 GiB per replica.
+- **Staff members' steps** stay in `deploy/cloudflare/staff.md`, which the Azure guide links, because they do not depend on the cloud.
+Alternatives rejected: a new image release for S-013; a `revisionSuffix` the Operator must change by hand; purge protection on; managed identity authentication; testing the templates' JSON with no Bicep compiler.
+
+## D-145 — S-013's spec critique gate 1: the nine gaps fixed as recommended
+Decided by: human | Date: 2026-11-19 | Phase: slice-spec (S-013)
+The product owner's answer: "Fix all as recommended". Each gap from gate 1, and its fix in the spec:
+- **The revision suffix** is `toLower('r${deployStamp}')`, with `deployStamp` defaulting to `utcNow('yyyyMMddHHmmss')`, so it is always lowercase and starts with a letter. This amends D-144's forced-revision line, and the test checks the format, not only its source.
+- **A soft-deleted vault:** the guide names Key Vault Contributor (or Contributor or Owner) on the subscription as what a purge needs. An Operator with rights on the resource group alone runs stage 1 with `recoverVault=true`, which sets the vault's `createMode` to `recover`, or waits 7 days.
+- **The Operator's parameter files** sit at the package root as `<app name>.base.bicepparam` and `<app name>.app.bicepparam`, beside committed `example.*.bicepparam` files, so the export's top-level `keep()` keeps them, as it keeps `/wrangler.*.jsonc`. This amends D-144's parameter-files line.
+- **The guide carries environments.md's serverless auto-pause note** (D-123), and T-006 records `mcp-test`'s tier and auto-pause delay.
+- **The guide gives the five smoke checks as `curl` commands, and the rollback first checks the release notes for a `v` change,** as operations.md requires.
+- **T-006 checks the secret re-read live:** a wrong `DATABASE-URL`, then stage 2, then `/healthz` not `database: ok`; the right value, then stage 2, then `database: ok`.
+- **Object `917578307`** on `mcp-test` is identified before T-007 and recorded against Q-045. The guide warns that `public`'s grants reach the Database account, and gives the query that lists them.
+- **The Staff guide** says that on MS SQL Server the AI tool lists tables but does not yet answer questions, and the Azure guide repeats it.
+- **Without `az bicep`, `npm test` skips the template tests with a printed warning naming how many.** The build and review records must show they ran, with none skipped. This amends D-144's line that `npm test` needs the Azure CLI.
+
+The six nits are fixed too:
+- `enablePurgeProtection` is left out;
+- the Audit query matches `staff.name` as well as `staff.sub`;
+- the role check uses `--include-inherited --include-groups`;
+- the identity's role assignment sets `principalType` `ServicePrincipal`;
+- the guide does not mention the timed trial;
+- the missing tests are named, and removal gives the workspace's 14-day soft delete.
+
+Alternatives rejected: leaving the suffix format to build; resource-group-only Operators always waiting 7 days; teaching the export nested ignored paths; accepting the secret re-read as text-only proof; failing the whole suite without the Azure CLI; a separate test command for the templates.
+
+## D-146 — S-013's per-run parameters stay out of parameter files, and stage 1's role is Owner or Contributor with an assignment role
+Decided by: model | Date: 2026-11-19 | Phase: slice-spec (S-013)
+Rationale: the fixes for S-013's spec critique gate 2 blockers:
+- **`deployStamp`, `rotating` and `recoverVault` are never set in a parameter file.** A `deployStamp` in the Operator's file would override the `utcNow` default, so later stage-2 runs would reuse one suffix and make no new revision, and rotated secrets would never be re-read. `rotating` and `recoverVault` are for one run, so the guide passes them as `--parameters name=value` beside the `.bicepparam` file for that run only. This amends D-144's parameter-files line and D-145's.
+- **Stage 1 needs Owner, or Contributor together with User Access Administrator or Role Based Access Control Administrator,** on the resource group. User Access Administrator grants only `Microsoft.Authorization/*` and read, so on its own it cannot create the deployment or its resources.
+Alternatives rejected: placeholders for the per-run parameters in the example files; Owner only, which shuts out Operators whose organisation splits resource and access rights.
+
+## D-147 — During a `SERVER_SECRET` rotation, `rotating` stays true in the Operator's app parameter file
+Decided by: human | Date: 2026-11-19 | Phase: slice-spec (S-013)
+The product owner's answer to S-013's spec critique gate 3, gap 1: "C".
+Rationale: a per-run `rotating` switch would let any other stage-2 run in the 30 days drop `SERVER_SECRET_PREVIOUS` silently, and every Staff member would sign in again, against security.md's 30-day rule. In the file, the state lasts the whole rotation without the Operator remembering it on each run. Forgetting the closing step fails loudly: once `SERVER-SECRET-PREVIOUS` is deleted, the next stage 2 fails on the missing reference. Only `deployStamp` and `recoverVault` stay out of parameter files. This amends D-146's first point.
+The gate's three nits are fixed with it:
+- the guide names the minimum Azure CLI version for a `--parameters name=value` override beside a `.bicepparam` file, as the build confirms it;
+- a rollback changes `imageTag` in the app parameter file;
+- a Role Based Access Control Administrator assignment with a condition must allow the two Key Vault roles.
+Alternatives rejected: a per-run switch the guide reminds the Operator to repeat (option A); detecting the previous secret at deploy time (option B).

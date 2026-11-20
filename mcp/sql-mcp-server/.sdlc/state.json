@@ -382,7 +382,7 @@
     {
       "id": "S-013",
       "title": "Deploying an MS SQL Server Deployment on Azure",
-      "status": "planned",
+      "status": "specified",
       "traces": [
         "J-001",
         "J-002",
@@ -393,7 +393,17 @@
         "R-009",
         "R-010"
       ],
-      "size_at_creation": "product"
+      "size_at_creation": "product",
+      "rework": {
+        "slice-spec": 1
+      },
+      "gates": {
+        "slice-spec": {
+          "result": "pass",
+          "by": "model",
+          "at": "2026-11-20T03:00:33+00:00"
+        }
+      }
     },
     {
       "id": "S-007",
