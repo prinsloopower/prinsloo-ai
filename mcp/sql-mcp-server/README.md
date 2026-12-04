@@ -6,7 +6,7 @@ An open-source MCP server that lets business staff ask questions of their organi
 
 - **Pairings:**
   - PostgreSQL on Supabase, served from Cloudflare (a Worker, through Hyperdrive). Its Deployment kit is ready: [deploy/cloudflare/guide.md](deploy/cloudflare/guide.md).
-  - MS SQL Server, served from Azure (Container Apps), is being built and has no Deployment kit yet.
+  - MS SQL Server on Azure SQL Database, served from Azure (Container Apps). Its Deployment kit is ready: [deploy/azure/guide.md](deploy/azure/guide.md). On MS SQL Server, this release lists the tables a Staff member may query, but does not yet answer questions from their rows.
   - Other PostgreSQL hosts, and AWS, are planned for a later release.
 - **AI tools:** Claude and ChatGPT, signing in with Microsoft Entra ID. Copilot and other AI tools are planned for a later release. Any OpenID Connect Identity provider that publishes discovery should work, but only Entra ID is tested.
 - **Deployments:** public only, with an HTTPS endpoint the hosted AI tools can reach. Private Deployments are planned.

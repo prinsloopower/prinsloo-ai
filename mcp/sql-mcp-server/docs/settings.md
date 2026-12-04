@@ -1,6 +1,6 @@
 # Settings
 
-Every setting a Deployment reads, the limits it holds to, what to watch once it runs, and how to rotate its secrets. [deploy/cloudflare/guide.md](../deploy/cloudflare/guide.md) says when and how to set each one on Cloudflare. The container image `ghcr.io/prinsloopower/sql-mcp`, which serves MS SQL Server, reads them from its environment, for example from `docker run --env-file`.
+Every setting a Deployment reads, the limits it holds to, what to watch once it runs, and how to rotate its secrets. [deploy/cloudflare/guide.md](../deploy/cloudflare/guide.md) says when and how to set each one on Cloudflare. The container image `ghcr.io/prinsloopower/sql-mcp`, which serves MS SQL Server, reads them from its environment, for example from `docker run --env-file`. On Azure, it runs as a Container App, and [deploy/azure/guide.md](../deploy/azure/guide.md) says when and how to set each one there.
 
 ## Variables
 
@@ -12,26 +12,28 @@ The connection `DATABASE_URL` makes is always encrypted, and the Database server
 
 | variable | purpose | example | secret | source |
 |---|---|---|---|---|
-| ENGINE | which Engine the Database runs; must match the runtime | `postgres` on Workers, `mssql` in the container | no | the shared Wrangler settings; the container's environment |
+| ENGINE | which Engine the Database runs; must match the runtime | `postgres` on Workers, `mssql` in the container | no | the shared Wrangler settings; the container's environment; on Azure, `mssql`, set by the stage-2 template |
 | HYPERDRIVE | Hyperdrive binding to the Database | binding to a Hyperdrive config | the binding no; the connection string inside it yes | made by `npm run setup`. Locally, `wrangler dev` uses the binding's `localConnectionString` instead |
-| DATABASE_URL | MS SQL Server connection string in ADO form, for a contained SQL-authenticated user in an Azure SQL Database; required by the container. The Server's 5-second connect limit overrides any `Connect Timeout` in it | `Server=tcp:sales.database.windows.net,1433;Database=sales;User Id=sqlmcp;Password=…;Encrypt=true` | yes | the container's environment, from a secret store |
+| DATABASE_URL | MS SQL Server connection string in ADO form, for a contained SQL-authenticated user in an Azure SQL Database; required by the container. The Server's 5-second connect limit overrides any `Connect Timeout` in it | `Server=tcp:sales.database.windows.net,1433;Database=sales;User Id=sqlmcp;Password=…;Encrypt=true` | yes | the container's environment, from a secret store; on Azure, the Key Vault secret `DATABASE-URL` |
 | VERSION_METADATA | the deployed Worker version's id, which `initialize` adds to the package version (Workers only). The container reports the package version alone | binding | no | `version_metadata` in `wrangler.jsonc` |
-| IDP_ISSUER | the Identity provider's issuer URL; its `/.well-known/openid-configuration` is fetched | `https://login.microsoftonline.com/<tenant>/v2.0` | no | Wrangler `vars` |
-| IDP_CLIENT_ID | the Server's OpenID Connect client ID at the Identity provider | `6f1c…` | no | the Operator's app registration at the Identity provider |
-| IDP_CLIENT_SECRET | that client's secret | `…` | yes | `wrangler secret put` (`npm run setup -- signin` does this) |
-| IDP_SCOPES | scopes requested from the Identity provider | `openid profile email offline_access` (default) | no | optional; Wrangler `vars` |
-| PERMISSION_TIER | Permission tier | `read-only` (default, and the only tier this release has) | no | Wrangler `vars`; the container's environment |
-| ROW_LIMIT | Row limit | `500` (default); 1–10,000 | no | Wrangler `vars` |
-| REDACTION | Redaction | `on` (default) \| `off` | no | Wrangler `vars` |
-| BOUNDARY | Boundary, as JSON: schemas included, then tables excluded within them; only narrows what the Database account is granted | `{"schemas":["sales","finance"],"exclude":[["finance","payroll"]]}`; unset means no exclusion: the Database account's grants alone decide | no | Wrangler `vars` |
-| SERVER_SECRET | the deployment secret every key derives from | 43-character base64url string (32 random bytes) | yes | `wrangler secret put` (`npm run setup` makes it) |
-| SERVER_SECRET_PREVIOUS | the secret before the last rotation; accepted for verifying, never for issuing | as above | yes | `wrangler secret put`; optional; removed when rotation ends |
-| PUBLIC_URL | the Deployment's external origin, used in resource identifiers and metadata; required by the container, where a proxy sits in front | `https://sql.example.com` | no | the container's environment; optional on Workers, which use the request's origin |
-| PORT | port the container listens on | `8080` (default) | no | the container's environment |
+| IDP_ISSUER | the Identity provider's issuer URL; its `/.well-known/openid-configuration` is fetched | `https://login.microsoftonline.com/<tenant>/v2.0` | no | Wrangler `vars`; on Azure, stage 2's `idpIssuer` parameter |
+| IDP_CLIENT_ID | the Server's OpenID Connect client ID at the Identity provider | `6f1c…` | no | the Operator's app registration at the Identity provider; on Azure, stage 2's `idpClientId` parameter |
+| IDP_CLIENT_SECRET | that client's secret | `…` | yes | `wrangler secret put` (`npm run setup -- signin` does this); on Azure, the Key Vault secret `IDP-CLIENT-SECRET` |
+| IDP_SCOPES | scopes requested from the Identity provider | `openid profile email offline_access` (default) | no | optional; Wrangler `vars`; on Azure, stage 2's `idpScopes` parameter |
+| PERMISSION_TIER | Permission tier | `read-only` (default, and the only tier this release has) | no | Wrangler `vars`; the container's environment; on Azure, stage 2's `permissionTier` parameter |
+| ROW_LIMIT | Row limit | `500` (default); 1–10,000 | no | Wrangler `vars`; on Azure, stage 2's `rowLimit` parameter |
+| REDACTION | Redaction | `on` (default) \| `off` | no | Wrangler `vars`; on Azure, stage 2's `redaction` parameter |
+| BOUNDARY | Boundary, as JSON: schemas included, then tables excluded within them; only narrows what the Database account is granted | `{"schemas":["sales","finance"],"exclude":[["finance","payroll"]]}`; unset means no exclusion: the Database account's grants alone decide | no | Wrangler `vars`; on Azure, stage 2's `boundary` parameter |
+| SERVER_SECRET | the deployment secret every key derives from | 43-character base64url string (32 random bytes) | yes | `wrangler secret put` (`npm run setup` makes it); on Azure, the Key Vault secret `SERVER-SECRET` |
+| SERVER_SECRET_PREVIOUS | the secret before the last rotation; accepted for verifying, never for issuing | as above | yes | `wrangler secret put`; on Azure, the Key Vault secret `SERVER-SECRET-PREVIOUS`, read while stage 2's `rotating` parameter is `true`; optional; removed when rotation ends |
+| PUBLIC_URL | the Deployment's external origin, used in resource identifiers and metadata; required by the container, where a proxy sits in front | `https://sql.example.com` | no | the container's environment; on Azure, stage 2's `publicUrl` parameter, which stage 1 gives as an output; optional on Workers, which use the request's origin |
+| PORT | port the container listens on | `8080` (default) | no | the container's environment; on Azure, `8080`, which the stage-2 template's ingress targets |
 
 The Database account named by `HYPERDRIVE` or `DATABASE_URL` is dedicated to the Server. The Database administrator grants it SELECT on exactly the tables and columns the Agent may read, and that grant is the Allow-list. While the account bypasses grants, every Tool call answers 503.
 
 No variable widens a Server setting from the request side.
+
+On Azure, a stage-2 deploy is the redeploy every setting change needs: it starts a new revision of the Container App, which reads every setting and secret again. Two of stage 2's parameters are not settings. `rotating` is `true` for the whole of a `SERVER_SECRET` rotation, so the previous key keeps verifying. `deployStamp` is the deploy time that makes each revision new, and is never set.
 
 ## Limits
 
@@ -50,7 +52,7 @@ No variable widens a Server setting from the request side.
 
 ## Monitoring
 
-Nothing in the Server pages anyone. Alerting is the Host platform's job, configured by the Operator. Audit records are never an alert's payload; alerts carry counts only. The guide's section 8 says where to watch each signal on Cloudflare.
+Nothing in the Server pages anyone. Alerting is the Host platform's job, configured by the Operator. Audit records are never an alert's payload; alerts carry counts only. The Cloudflare guide's section 8 says where to watch each signal on Cloudflare, and the Azure guide's section 11 on Azure.
 
 | signal | source | a human is called when |
 |---|---|---|
@@ -66,3 +68,5 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 - **`SERVER_SECRET`.** Set the new value as `SERVER_SECRET` and the old one as `SERVER_SECRET_PREVIOUS`, then redeploy. Every token still verifies, and new ones are issued under the new key. After 30 days, the longest a Refresh token lasts, remove `SERVER_SECRET_PREVIOUS`. AI tools' client registrations and Conversation tokens issued before the rotation then stop working: AI tools register again by themselves, and Created objects drop out of older Conversations. A Deployment made by `npm run setup` has no copy of its old value, so its rotation signs every Staff member out, as for a leaked secret (guide section 8).
 - **A leaked `SERVER_SECRET`.** Rotate without setting `SERVER_SECRET_PREVIOUS`. Every Staff member signs in again, and every Conversation token is void.
 - **`IDP_CLIENT_SECRET` and the Database account's password** rotate at their source. On Cloudflare, `npm run setup -- signin` and `npm run setup -- password` carry the new value to the Deployment. No token depends on them.
+
+On Azure, the Azure guide's section 10 gives each rotation as commands, with the checks that confirm the new value is live.

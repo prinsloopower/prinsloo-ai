@@ -23,6 +23,7 @@ These menus change from time to time. If a name here no longer matches, look for
 ## What to expect
 
 - **The AI tool first lists the tables it can see, then writes its own queries.** It shows you figures from the rows themselves.
+- **On a Deployment using MS SQL Server,** the AI tool can list the tables for now, but cannot yet answer questions from their rows.
 - **A result can be cut short** at the server's row limit. The tool is told so, and should say so.
 - **"Not accepted" or "refused"** means the query asked for something the server does not allow, such as a table you cannot see, or a change to data. The answer names nothing it hides. Ask the question another way, or ask your Database administrator whether the data can be made available.
 - **Signed out:** sign-ins last up to 30 days. When one ends, the tool asks you to sign in again.

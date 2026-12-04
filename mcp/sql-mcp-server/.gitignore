@@ -6,4 +6,8 @@ node_modules/
 dist/
 bench/.signin.json
 /wrangler.*.jsonc
+/*.base.bicepparam
+/*.app.bicepparam
+!/example.base.bicepparam
+!/example.app.bicepparam
 test/mssql/certs/

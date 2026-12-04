@@ -348,6 +348,79 @@ describe("the clean copy's export", () => {
     }
   });
 
+  it("gitignore_covers_operator_parameter_files", () => {
+    // Real git decides, for this folder's .gitignore and the copy's alike.
+    const operatorFiles = ["sql-mcp.base.bicepparam", "sql-mcp.app.bicepparam", "sales-2.app.bicepparam"];
+    const examples = ["example.base.bicepparam", "example.app.bicepparam"];
+    for (const [name, gitignore] of [["this folder", read(".gitignore")], ["the copy", read(join(out, ".gitignore"))]] as const) {
+      const repo = mkdtempSync(join(parent, "bicepparam-"));
+      execFileSync("git", ["init", "-q"], { cwd: repo });
+      writeFileSync(join(repo, ".gitignore"), gitignore);
+      for (const f of [...operatorFiles, ...examples]) writeFileSync(join(repo, f), "x");
+      const status = execFileSync("git", ["status", "--porcelain", "--ignored", "--untracked-files=normal"], { cwd: repo, encoding: "utf8" }).split("\n");
+      for (const f of operatorFiles) expect(status, `${name}: ${f}`).toContain(`!! ${f}`);
+      for (const f of examples) expect(status, `${name}: ${f}`).toContain(`?? ${f}`);
+    }
+  });
+
+  it("export_keeps_azure_kit", () => {
+    const files = listTree(out);
+    for (const f of ["deploy/azure/base.bicep", "deploy/azure/app.bicep", "deploy/azure/guide.md", "example.base.bicepparam", "example.app.bicepparam",
+      "docs/security-material/azure.md", "test/deploy/azure-templates.test.ts", "test/deploy/azure-guide.test.ts"]) {
+      expect(files, f).toContain(f);
+    }
+    // Bicep files stay LF, like the rest of the copy's text.
+    const attributes = read(join(out, ".gitattributes")).split("\n");
+    for (const p of ["*.bicep text eol=lf", "*.bicepparam text eol=lf"]) expect(attributes, p).toContain(p);
+  });
+
+  it("export_ignores_operator_parameter_files", () => {
+    for (const f of ["sql-mcp.base.bicepparam", "sql-mcp.app.bicepparam"]) expect(keep(f), f).toBe(true);
+    for (const f of ["example.base.bicepparam", "example.app.bicepparam", "deploy"]) expect(keep(f), f).toBe(false);
+    expect(read(join(out, ".gitignore")).split("\n")).toEqual(expect.arrayContaining(["/*.base.bicepparam", "/*.app.bicepparam", "!/example.base.bicepparam", "!/example.app.bicepparam"]));
+    // The copy carries the examples alone, whatever Operator files sit in this folder.
+    const planted = ["planted-export.base.bicepparam", "planted-export.app.bicepparam"];
+    for (const f of planted) writeFileSync(f, "using 'deploy/azure/base.bicep'\n");
+    const again = join(parent, "with-operator-files");
+    try {
+      exportTree(process.cwd(), again);
+    } finally {
+      for (const f of planted) rmSync(f);
+    }
+    expect(listTree(again).filter((f) => f.endsWith(".bicepparam"))).toEqual(["example.app.bicepparam", "example.base.bicepparam"]);
+  });
+
+  it("export_keeps_operator_parameter_files_through_reexport", () => {
+    const operatorFiles = { "sql-mcp.base.bicepparam": "using 'deploy/azure/base.bicep'\nparam appName = 'sql-mcp'\n", "sql-mcp.app.bicepparam": "using 'deploy/azure/app.bicep'\nparam rotating = true\n" };
+    for (const [f, text] of Object.entries(operatorFiles)) writeFileSync(join(out, f), text);
+    try {
+      exportTree(process.cwd(), out);
+      for (const [f, text] of Object.entries(operatorFiles)) expect(read(join(out, f)), f).toBe(text);
+      expect(existsSync(join(out, "example.base.bicepparam"))).toBe(true);
+    } finally {
+      for (const f of Object.keys(operatorFiles)) rmSync(join(out, f), { force: true });
+    }
+  });
+
+  it("export_refuses_azure_project_identifiers", () => {
+    // The project's tenant, subscription and Database server, in the Azure kit or a root example parameter file.
+    const ids = ["Prinsloo147.onmicrosoft.com", "f3773fcf-7f0c-445f-9184-b50b3e74a99c", "prinslooai.database.windows.net", "9416b60e-03b2-44ee-84ff-5d25e16cf730"];
+    for (const id of ids) {
+      for (const file of ["deploy/azure/planted.bicep", "deploy/azure/guide.md", "example.base.bicepparam", "example.planted.bicepparam"]) {
+        const path = join(out, file);
+        const before = existsSync(path) ? read(path) : undefined;
+        const lines = (before ?? "a line\n").split("\n").length;
+        writeFileSync(path, `${before ?? "a line\n"}${id}\n`);
+        try {
+          expect(checkTree(out), `${file}: ${id}`).toEqual([expect.stringMatching(new RegExp(`^${file.replaceAll(".", "\\.")}:${lines}: `))]);
+        } finally {
+          if (before === undefined) rmSync(path);
+          else writeFileSync(path, before);
+        }
+      }
+    }
+  });
+
   it("constructs_reference_matches_system_spec", () => {
     const pg = (rows: string[][]) => rows.map((r) => [r[0], r[1]]);
     expect(pg(table(read("docs/security-material/constructs.md"), "| | PostgreSQL"))).toEqual(

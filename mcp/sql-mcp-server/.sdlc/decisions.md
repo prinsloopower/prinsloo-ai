@@ -1226,3 +1226,16 @@ The gate's three nits are fixed with it:
 - a rollback changes `imageTag` in the app parameter file;
 - a Role Based Access Control Administrator assignment with a condition must allow the two Key Vault roles.
 Alternatives rejected: a per-run switch the guide reminds the Operator to repeat (option A); detecting the previous secret at deploy time (option B).
+
+## D-148 — Choices made building S-013
+Decided by: model | Date: 2026-12-03 | Phase: build (S-013)
+Rationale: choices the build makes that the spec leaves open:
+- **The minimum Azure CLI is 2.54.0.** Its release notes (14 November 2023, under ARM) say "`az deployment group create`: Support supplemental parameters when used with `.bicepparam` parameter file", read at https://learn.microsoft.com/en-us/cli/azure/release-notes-azure-cli on 2026-12-03. 2.47.0 first took `.bicepparam` files, and 2.53.0 made `--template-file` optional with one. The notes do not say a combination was refused before 2.54.0; it is the first release that names it. The build machine runs 2.93.0.
+- **Resource names** come from the app name: `log-<app>`, `cae-<app>` and `id-<app>`, with the vault's from D-119. Neither template takes a location: both use the resource group's.
+- **The example `logRetentionDays` is 0,** which the template's 30-day minimum refuses, so an Operator who copies the file without choosing a period cannot deploy it. Every other placeholder is a string in angle brackets, or empty for an optional setting.
+- **The guide points to the image's SHA tags** on the package page under `https://github.com/prinsloopower?tab=packages`, which lists each SHA tag beside its version tag. Until releases carry notes, the rollback's `v` check reads the commit messages between the two tags, as the Cloudflare guide's does.
+- **Log alerts are saved in the portal** from the workspace's Logs, not with `az monitor scheduled-query`, which is an Azure CLI extension. The 5xx metric alert uses `az monitor metrics alert create` on the `Requests` metric's `statusCodeCategory` dimension.
+- **The guide's queries read `ContainerAppConsoleLogs_CL`,** which a `log-analytics` destination writes, parsing each line from `Log_s`.
+- **Without `az bicep`, the warning is written straight to standard error.** Vitest leaves out the console output of a test file whose tests all pass, which would make the skip silent.
+- **Request logs are described as "wherever Azure keeps its own record of requests"** in the guide and the Security material. This build did not confirm that Container Apps keeps request logs by default, so the text claims no more than D-056 needs: where such a record exists, it holds the URL.
+Alternatives rejected: a `location` parameter; a placeholder retention such as 90 that deploys unchanged; `az monitor scheduled-query create`, which installs an extension on first use.

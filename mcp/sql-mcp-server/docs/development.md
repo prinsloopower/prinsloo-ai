@@ -1,12 +1,13 @@
 # Development
 
-How to run the Server and its tests on your own machine. To deploy it, see [deploy/cloudflare/guide.md](../deploy/cloudflare/guide.md).
+How to run the Server and its tests on your own machine. To deploy it, see [deploy/cloudflare/guide.md](../deploy/cloudflare/guide.md) for PostgreSQL, or [deploy/azure/guide.md](../deploy/azure/guide.md) for MS SQL Server.
 
 ## What you need
 
 - Node 24 or later, and git;
 - Docker, for the PostgreSQL 17 and SQL Server 2022 Databases the integration tests run against, and to build the container image;
-- `openssl`, to make the SQL Server Database's test certificates.
+- `openssl`, to make the SQL Server Database's test certificates;
+- the Azure CLI with Bicep (`az bicep install`), for the Azure template tests. Without it, `npm test` skips them and prints `az bicep not found: <n> Azure template tests skipped`.
 
 ## From a clean checkout
 
@@ -41,7 +42,8 @@ The image holds `dist/server.js` alone and runs it as uid 1000. [docs/settings.m
 
 - `src/`: the Server. `worker.ts` is the Cloudflare entry point, `server.ts` the container image's Node entry point, and `app.ts` the routes both serve.
 - `Dockerfile`: the container image.
-- `deploy/cloudflare/`: the Deployment kit: the guide, the Staff guide, the setup command, the Database account's SQL and the shared Wrangler settings.
+- `deploy/cloudflare/`: the Deployment kit for Cloudflare: the guide, the Staff guide, the setup command, the Database account's SQL and the shared Wrangler settings.
+- `deploy/azure/`: the Deployment kit for Azure: the guide and the two Bicep templates. Their example parameter files, `example.base.bicepparam` and `example.app.bicepparam`, sit at the top of this folder.
 - `scripts/`: the smoke checks a Deployment is checked with.
 - `test/`: Vitest. Files named `*.int.test.ts` need the Docker Databases. `test/mssql/` holds the SQL Server tests, fixtures and seed, and `test/node/` the Node adapter's and the image's tests.
 - `docs/security-material/`: what a Security reviewer needs: what the Agent can see and run, who can call the Server, and what is logged.
