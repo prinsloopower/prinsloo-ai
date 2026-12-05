@@ -45,6 +45,12 @@ const templateTest = (name: string, fn: () => void) => {
 
 const SECRETS_USER = "4633458b-17de-408a-b874-0445c86b69e6";
 const SECRETS_OFFICER = "b86a8fe4-44ce-4948-aee5-eccb2c155cd7";
+/** The role an assignment grants, its compiled `variables('x')` resolved. */
+const roleOf = (r: { properties: Record<string, unknown> }) => {
+  const id = r.properties.roleDefinitionId as string;
+  const named = /variables\('(\w+)'\)/.exec(id)?.[1];
+  return named ? (base.variables as Record<string, string>)[named] : /([0-9a-f-]{36})/.exec(id)?.[1];
+};
 
 describe("stage 1: base.bicep", () => {
   templateTest("bicep_base_requires_log_retention_and_operator_without_default", () => {
@@ -63,14 +69,14 @@ describe("stage 1: base.bicep", () => {
   templateTest("bicep_base_grants_operator_and_identity_on_vault_only", () => {
     const assignments = resources(base).filter((r) => r.type === "Microsoft.Authorization/roleAssignments");
     expect(assignments).toHaveLength(2);
-    for (const a of assignments) expect(a.scope, a.name).toMatch(/^\[format\('Microsoft\.KeyVault\/vaults\/\{0\}'/);
-    const role = (id: string) => assignments.find((a) => (a.properties.roleDefinitionId as string).includes(id));
+    for (const a of assignments) expect(a.scope, a.name).toMatch(/^\[resourceId\('Microsoft\.KeyVault\/vaults', /);
+    const role = (id: string) => assignments.find((a) => roleOf(a) === id);
     expect(role(SECRETS_USER)?.properties.principalId).toMatch(/Microsoft\.ManagedIdentity\/userAssignedIdentities.*\.principalId\]$/);
     expect(role(SECRETS_OFFICER)?.properties.principalId).toBe("[parameters('operatorPrincipalId')]");
   });
 
   templateTest("bicep_base_identity_assignment_is_service_principal", () => {
-    const identity = resources(base).find((r) => r.type === "Microsoft.Authorization/roleAssignments" && (r.properties.roleDefinitionId as string).includes(SECRETS_USER));
+    const identity = resources(base).find((r) => r.type === "Microsoft.Authorization/roleAssignments" && roleOf(r) === SECRETS_USER);
     expect(identity?.properties.principalType).toBe("ServicePrincipal");
   });
 
