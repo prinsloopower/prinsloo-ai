@@ -260,4 +260,36 @@ describe("the Azure Deployment guide", () => {
     expect(section(8)).toContain("](../cloudflare/staff.md)");
     expect(existsSync("deploy/cloudflare/staff.md")).toBe(true);
   });
+
+  it("azure_guide_generates_reader_password_and_quotes_it", () => {
+    // Generated, so it is never typed or pasted, and of letters and digits, so nothing needs escaping.
+    expect(commands("READER_PASSWORD=$(openssl rand", section(2))).toHaveLength(1);
+    expect(commands("READER_PASSWORD=$(openssl rand", section(2))[0]).toContain("tr -dc 'A-Za-z0-9'");
+    // The connection string quotes it in braces, so a `;` in a password chosen by hand cannot end it.
+    const urls = guide().split("\n").filter((l) => l.includes("Password="));
+    expect(urls.length).toBeGreaterThanOrEqual(1);
+    for (const line of urls) expect(line).toMatch(/Password=\{[^}]+\};/);
+  });
+
+  it("azure_guide_sets_git_bash_path_conversion_off", () => {
+    const start = section(1);
+    expect(start).toMatch(/Git Bash/);
+    expect(commands("export MSYS_NO_PATHCONV=1", start)).toHaveLength(1);
+  });
+
+  it("azure_guide_tells_refused_login_from_firewall", () => {
+    const unreachable = entry(section(7), "database: unreachable");
+    const metrics = commands("az monitor metrics list", unreachable);
+    expect(metrics).toHaveLength(1);
+    for (const m of ["connection_failed_user_error", "blocked_by_firewall"]) {
+      expect(metrics[0], m).toContain(m);
+      expect(unreachable, m).toMatch(new RegExp(`\`${m}\`[^.]*(?:password|firewall)`));
+    }
+  });
+
+  it("azure_guide_says_when_audit_records_reach_workspace", () => {
+    const monitoring = section(11);
+    expect(monitoring).toMatch(/a few minutes/);
+    expect(monitoring).toContain("Failed to resolve table");
+  });
 });

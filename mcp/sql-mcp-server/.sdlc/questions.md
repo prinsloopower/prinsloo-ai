@@ -266,6 +266,8 @@ The 53 catalog views with a `principal_id` or `owning_principal_id` column on `m
 
 Answered by the system-spec amendment of 2026-11-08 (D-135), pending its gate: every view above is either on security.md's ownership list or named there as not an owner, with its reason. Object `917578307`, which `public` may SELECT on `mcp-test`, is still unidentified, for S-013 to settle before its live check.
 
+S-013 settled the remaining object on 2026-12-05: `917578307` on `mcp-test` is `sys.database_firewall_rules` (`OBJECT_SCHEMA_NAME` and `OBJECT_NAME`, read as `sqlmcp_reader`). It is in `sys`, outside `sqlmcp_test`, so `BOUNDARY` keeps it out of the listing, and T-007's listings named only `sqlmcp_test`'s tables.
+
 ## Q-046 — Server-scope test fixtures cannot be made outside master
 Raised by: build (S-006, T-006) | Blocks: nothing; answered by D-136
 S-006's spec says only creating `sqlmcp` and the logins runs in `master`, and `mssql_tests_connect_to_sqlmcp` held every `master` statement to naming `LOGIN` or `DATABASE`. T-006's tests must give a login `CONTROL SERVER`, `SELECT ALL USER SECURABLES`, `IMPERSONATE` or `CONTROL` on a login and `ALTER` on a server role, and make it own a `DATABASE_MIRRORING` endpoint. SQL Server 2022 refuses a server-scope `GRANT` outside `master` ("Permissions at the server scope can only be granted when the current database is master"), and an endpoint's certificate needs `master`'s database master key. The contained user the `EngineEdition = 5` statement's test signs in as also needs `contained database authentication`, set with `sp_configure`.

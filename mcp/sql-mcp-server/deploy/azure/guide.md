@@ -15,7 +15,12 @@ Have these to hand:
 - a resource group to deploy into, and its id;
 - an Azure SQL Database holding the data Staff members will ask about, and an administrator who can create a user in it;
 - for Sign-in, rights to register an application in your organisation's Entra ID;
-- git, and Node 24 or later if you want to run the smoke checks with Node (section 7).
+- git, and Node 24 or later if you want to run the smoke checks with Node (section 7);
+- a bash shell. On Windows, use Git Bash, which comes with git, and run this first in each new window, or Git Bash rewrites ids that start with `/subscriptions/` into file paths and `az` refuses them:
+
+  ```
+  export MSYS_NO_PATHCONV=1
+  ```
 
 Check the Azure CLI and Bicep:
 
@@ -61,14 +66,14 @@ GRANT SELECT ON sales.orders TO sqlmcp_reader;
 GRANT SELECT ON sales.customers (id, name, region) TO sqlmcp_reader;   -- some columns only
 ```
 
-Run it as the administrator in your database, never in `master`. The password comes from a shell variable, so it is in neither the file nor your shell history:
+Run it as the administrator in your database, never in `master`. Generate the password rather than choosing one: it is never typed or pasted, which can silently change it, and letters and digits need no escaping in SQL or in the connection string. It lives in a shell variable, so it is in neither the file nor your shell history:
 
 ```
-read -s READER_PASSWORD
+READER_PASSWORD=$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9')
 sqlcmd -S <server>.database.windows.net -d <database> -U <admin> -i reader.sql -v READER_PASSWORD="$READER_PASSWORD"
 ```
 
-The Azure portal's query editor works too, with the password typed in place of `$(READER_PASSWORD)`. Keep the password for section 5.
+The Azure portal's query editor works too, connected to your database, with the password in place of `$(READER_PASSWORD)`: print it with `printf '%s\n' "$READER_PASSWORD"`, copy it, and clear the terminal. Keep the shell open for section 5, which uses the variable.
 
 **What `public` can read.** Every database user holds the grants of the `public` role, so a table granted to `public` is on the Allow-list too. List them:
 
@@ -137,7 +142,7 @@ Otherwise the name frees itself 7 days after the deletion.
 **Write the three secrets** to the vault. Each goes in a file first, which you delete straight after, so no secret is ever on a command line, where shell history and process lists keep it:
 
 ```
-printf '%s' "Server=tcp:<server>.database.windows.net,1433;Database=<database>;User Id=sqlmcp_reader;Password=$READER_PASSWORD;Encrypt=true" > database-url.txt
+printf '%s' "Server=tcp:<server>.database.windows.net,1433;Database=<database>;User Id=sqlmcp_reader;Password={$READER_PASSWORD};Encrypt=true" > database-url.txt
 openssl rand -base64 32 | tr '+/' '-_' | tr -d '=' > server-secret.txt
 read -s IDP_SECRET && printf '%s' "$IDP_SECRET" > idp-client-secret.txt
 az keyvault secret set --vault-name <vault> --name DATABASE-URL --file database-url.txt
@@ -146,7 +151,7 @@ az keyvault secret set --vault-name <vault> --name IDP-CLIENT-SECRET --file idp-
 rm database-url.txt server-secret.txt idp-client-secret.txt
 ```
 
-- `DATABASE-URL` becomes `DATABASE_URL`: the connection string for the account from section 2. `Encrypt` must stay on.
+- `DATABASE-URL` becomes `DATABASE_URL`: the connection string for the account from section 2. `Encrypt` must stay on. The braces around the password keep a `;` in it from ending the value; a `}` in a password chosen by hand is written `}}`.
 - `SERVER-SECRET` becomes `SERVER_SECRET`, the secret every key derives from: 32 random bytes.
 - `IDP-CLIENT-SECRET` becomes `IDP_CLIENT_SECRET`: the client secret's Value.
 
@@ -223,9 +228,15 @@ Expect:
 - `<publicUrl>` as the issuer, `S256` among the code challenge methods, and the `/authorize`, `/token` and `/register` endpoints in the authorization-server metadata.
 
 What `/healthz` can report instead:
-- `config: invalid` names a setting the Server cannot use. Fix it in your parameter file or the vault, then run stage 2.
-- `database: unreachable`: check the server name and database in `DATABASE-URL`, the password, and the firewall setting (section 3).
-- `database: unsafe`: the account is one the check refuses (section 2).
+- **`config: invalid`** names a setting the Server cannot use. Fix it in your parameter file or the vault, then run stage 2.
+- **`database: unreachable`**: check the server name and database in `DATABASE-URL`, the password, and the firewall setting (section 3). A refused login reports the same as an unreachable server. The database's own metrics tell them apart: `connection_failed_user_error` counts logins refused for a wrong password or user, and `blocked_by_firewall` counts connections the firewall turned away. They lag a few minutes:
+
+  ```
+  az monitor metrics list --resource <database id> --metrics connection_successful connection_failed_user_error blocked_by_firewall --interval PT1M --offset 30m -o table
+  ```
+
+  `az sql db show --resource-group <resource group> --server <server> --name <database> --query id -o tsv` gives the database id.
+- **`database: unsafe`**: the account is one the check refuses (section 2).
 
 **If a response is cut off,** or the smoke checks report an empty error body though the Deployment looks right, software on your machine that intercepts and re-signs HTTPS, such as an antivirus web shield or a corporate proxy, can corrupt the Server's responses. Exclude the Deployment's host from HTTPS scanning, then run the checks again. Staff members on managed machines can meet the same problem, and see it as a failed connection in their AI tool.
 
@@ -298,7 +309,7 @@ If it still fails 30 minutes after the vault change, the reference is wrong, not
 
 ## 11. Monitoring
 
-Nothing in the Server pages anyone, and the templates create no alert. For each signal below, this is where to watch it and when to call a human. The Server's lines, Audit records among them, reach the workspace in the `ContainerAppConsoleLogs_CL` table, one JSON line per row in `Log_s`. To make a query an alert, open the workspace's **Logs**, run it, choose **New alert rule**, and set the threshold, so it is saved as an Azure Monitor log alert. Alerts carry counts only, never the records.
+Nothing in the Server pages anyone, and the templates create no alert. For each signal below, this is where to watch it and when to call a human. The Server's lines, Audit records among them, reach the workspace in the `ContainerAppConsoleLogs_CL` table, one JSON line per row in `Log_s`. A line reaches the workspace a few minutes after the Server writes it. The table itself only exists once the Server has written its first line, the first Tool call's Audit record: until then every query below fails with "Failed to resolve table". To make a query an alert, open the workspace's **Logs**, run it, choose **New alert rule**, and set the threshold, so it is saved as an Azure Monitor log alert. Alerts carry counts only, never the records.
 
 - **`/healthz`:** an external HTTPS uptime monitor of your choice on `<publicUrl>/healthz`. The Container App's own probe is TCP, so it does not restart a healthy container when the Database is unreachable. Call a human at 3 failures in a row (90 s).
 - **Database errors:** Audit records whose questions failed to connect or ran out of time.
