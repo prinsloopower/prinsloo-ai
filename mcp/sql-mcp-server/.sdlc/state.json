@@ -382,7 +382,7 @@
     {
       "id": "S-013",
       "title": "Deploying an MS SQL Server Deployment on Azure",
-      "status": "built",
+      "status": "reviewed",
       "traces": [
         "J-001",
         "J-002",
@@ -409,9 +409,9 @@
           "at": "2026-12-05T22:29:48+00:00"
         },
         "review": {
-          "result": "hold",
+          "result": "pass",
           "by": "script",
-          "at": "2026-12-06T01:07:58+00:00"
+          "at": "2026-12-06T03:13:38+00:00"
         }
       }
     },
@@ -492,8 +492,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": "review: review verdict: hold (0 blockers, 3 gaps, 9 nits)",
+  "blocked_on": null,
   "open_questions": [],
-  "phase": "review",
-  "phase_paused_s": 6831
+  "phase": null
 }
