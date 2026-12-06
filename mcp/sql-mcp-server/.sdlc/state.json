@@ -407,6 +407,11 @@
           "result": "pass",
           "by": "script",
           "at": "2026-12-05T22:29:48+00:00"
+        },
+        "review": {
+          "result": "hold",
+          "by": "script",
+          "at": "2026-12-06T01:07:58+00:00"
         }
       }
     },
@@ -487,7 +492,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": null,
+  "blocked_on": "review: review verdict: hold (0 blockers, 3 gaps, 9 nits)",
   "open_questions": [],
-  "phase": null
+  "phase": "review"
 }
