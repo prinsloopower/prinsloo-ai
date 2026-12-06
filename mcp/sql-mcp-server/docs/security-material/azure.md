@@ -55,7 +55,7 @@ The Container App runs on the consumption plan, which has no fixed outbound addr
 
 The Container App's liveness probe is a TCP connection to port 8080. It is not a request to `/healthz`, which also checks the Database, because that would restart a healthy container whenever the Database could not be reached. The Operator watches `/healthz` from outside instead, with an HTTPS monitor of their choice, and is told to call a human at 3 failures in a row.
 
-The Container App takes HTTPS only. Its ingress refuses plain HTTP.
+The Container App serves HTTPS only. Its ingress redirects plain HTTP to HTTPS, so a client's first plain-HTTP request, headers included, still crosses the network before the redirect.
 
 ## Logs and retention
 

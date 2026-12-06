@@ -65,7 +65,7 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 
 ## Rotating secrets
 
-- **`SERVER_SECRET`.** Set the new value as `SERVER_SECRET` and the old one as `SERVER_SECRET_PREVIOUS`, then redeploy. Every token still verifies, and new ones are issued under the new key. After 30 days, the longest a Refresh token lasts, remove `SERVER_SECRET_PREVIOUS`. AI tools' client registrations and Conversation tokens issued before the rotation then stop working: AI tools register again by themselves, and Created objects drop out of older Conversations. A Deployment made by `npm run setup` has no copy of its old value, so its rotation signs every Staff member out, as for a leaked secret (guide section 8).
+- **`SERVER_SECRET`.** Set the new value as `SERVER_SECRET` and the old one as `SERVER_SECRET_PREVIOUS`, then redeploy. Every token still verifies, and new ones are issued under the new key. After 30 days, the longest a Refresh token lasts, remove `SERVER_SECRET_PREVIOUS`. AI tools' client registrations and Conversation tokens issued before the rotation then stop working: AI tools register again by themselves, and Created objects drop out of older Conversations. A Deployment made by `npm run setup` has no copy of its old value, so its rotation signs every Staff member out, as for a leaked secret (the Cloudflare guide's section 8).
 - **A leaked `SERVER_SECRET`.** Rotate without setting `SERVER_SECRET_PREVIOUS`. Every Staff member signs in again, and every Conversation token is void.
 - **`IDP_CLIENT_SECRET` and the Database account's password** rotate at their source. On Cloudflare, `npm run setup -- signin` and `npm run setup -- password` carry the new value to the Deployment. No token depends on them.
 

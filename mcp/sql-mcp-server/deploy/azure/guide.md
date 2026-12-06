@@ -11,9 +11,9 @@ Sections 1 to 7 deploy it and check it. Section 8 connects Staff members, and se
 ## 1. Before you start
 
 Have these to hand:
-- the Azure CLI 2.54.0 or later, with Bicep, signed in with `az login` to the subscription you deploy to. Earlier versions refuse a `--parameters name=value` override beside a `.bicepparam` file, which sections 4 and 10 use;
+- the Azure CLI 2.54.0 or later, with Bicep, signed in with `az login` to the subscription you deploy to. 2.54.0 is the first release that supports a `--parameters name=value` override beside a `.bicepparam` file, which sections 4 and 10 use;
 - a resource group to deploy into, and its id;
-- an Azure SQL Database holding the data Staff members will ask about, and an administrator who can create a user in it;
+- an Azure SQL Database holding the data Staff members will ask about, and a Database administrator who can create a user in it;
 - for Sign-in, rights to register an application in your organisation's Entra ID;
 - git, and Node 24 or later if you want to run the smoke checks with Node (section 7);
 - a bash shell. On Windows, use Git Bash, which comes with git, and run this first in each new window, or Git Bash rewrites ids that start with `/subscriptions/` into file paths and `az` refuses them:
@@ -66,7 +66,7 @@ GRANT SELECT ON sales.orders TO sqlmcp_reader;
 GRANT SELECT ON sales.customers (id, name, region) TO sqlmcp_reader;   -- some columns only
 ```
 
-Run it as the administrator in your database, never in `master`. Generate the password rather than choosing one: it is never typed or pasted, which can silently change it, and letters and digits need no escaping in SQL or in the connection string. It lives in a shell variable, so it is in neither the file nor your shell history:
+The Database administrator runs it in your database, never in `master`, signed in as a login that can create users. Generate the password rather than choosing one: it is never typed or pasted, which can silently change it, and letters and digits need no escaping in SQL or in the connection string. It lives in a shell variable, so it is in neither the file nor your shell history:
 
 ```
 READER_PASSWORD=$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9')
@@ -80,7 +80,7 @@ The Azure portal's query editor works too, connected to your database, with the 
 ```
 SELECT OBJECT_SCHEMA_NAME(major_id) AS [schema], OBJECT_NAME(major_id) AS [object], permission_name
 FROM sys.database_permissions
-WHERE grantee_principal_id = USER_ID('public') AND class = 1 AND major_id > 0 AND state IN ('G', 'W');
+WHERE grantee_principal_id = USER_ID('public') AND class = 1 AND major_id > 0 AND state IN ('G', 'W') AND OBJECTPROPERTY(major_id, 'IsMSShipped') = 0;
 ```
 
 Expect no rows. For each row, either revoke it, as in `REVOKE SELECT ON sales.lookup FROM public;`, or keep its schema outside `BOUNDARY` (section 6).
@@ -212,7 +212,7 @@ npm run smoke -- <publicUrl>
 node scripts/smoke-signin.mjs <publicUrl>
 ```
 
-The first runs five checks of the Deployment, and the second drives Sign-in as far as Entra's own sign-in page. Without Node, the five checks with curl:
+The first runs six checks of the Deployment, and the second drives Sign-in as far as Entra's own sign-in page. Without Node, the same checks with curl:
 
 ```
 curl <publicUrl>/healthz
@@ -246,11 +246,11 @@ Send Staff members [staff.md](../cloudflare/staff.md), with the address `<public
 
 On MS SQL Server, this release lists the tables a Staff member may query, but does not yet answer questions from their rows.
 
-Grants take effect on the next question, with no redeploy. To take a table back, `REVOKE SELECT ON sales.orders FROM sqlmcp_reader;`.
+Grants take effect on the Server's next Tool call, with no redeploy. An AI tool can answer from what it already said in a conversation without calling the Server, so check a grant or a revoke in a new conversation. To take a table back, `REVOKE SELECT ON sales.orders FROM sqlmcp_reader;`.
 
 ## 9. Rolling back
 
-First, read the release notes between the release you run and the one you go back to for a `v` change, the version of the Server's token format. Until releases carry notes, a commit that changes it says so in its message. Rolling back one release is always safe. Rolling back across a release that raised `v` voids the newer tokens: every Staff member signs in again, and objects they made drop out of the Conversations that used them.
+First, read the release notes between the release you run and the one you go back to for a `v` change, the version of the Server's token format. Until releases carry notes, a commit that changes it says so in its message. Rolling back one release is always safe. Rolling back across a release that raised `v` voids the newer tokens: every Staff member signs in again, and their Created objects drop out of the Conversations that used them.
 
 Then set `imageTag` in `<app name>.app.bicepparam` to the previous release's SHA tag, and run stage 2 (section 6). Change it in the file, not on the command line, so the next ordinary stage-2 run does not undo the rollback. The Server keeps no data, so a rollback needs no data step.
 
@@ -286,7 +286,7 @@ Each secret is rotated in the vault, then made live by a stage-2 run, which star
      az keyvault secret delete --vault-name <vault> --name SERVER-SECRET-PREVIOUS
      ```
 
-  If `SERVER-SECRET-PREVIOUS` is deleted while `rotating` is still true, the next stage 2 fails: its new revision references a secret that no longer exists, and the deployment reports that it cannot read it from the vault. The running revision is untouched. To fix it, set `rotating = false` and run stage 2 again. After the 30 days, AI tools register again by themselves, and objects made in older Conversations drop out of them.
+  If `SERVER-SECRET-PREVIOUS` is deleted while `rotating` is still true, the next stage 2 fails: its new revision references a secret that no longer exists, and the deployment reports that it cannot read it from the vault. The running revision is untouched. To fix it, set `rotating = false` and run stage 2 again. After the 30 days, AI tools register again by themselves, and Created objects drop out of older Conversations.
 
   Confirm it: the new revision is the only active one and is running (below), and `/healthz` reports `database: ok`.
 - **A leaked `SERVER_SECRET`:** write a new value only, as in step 3, leave `rotating` false, and run stage 2. Every Staff member signs in again. Confirm it: the new revision is the only active one and is running, and a token issued before the rotation is refused: an AI tool signed in before asks its Staff member to sign in again.

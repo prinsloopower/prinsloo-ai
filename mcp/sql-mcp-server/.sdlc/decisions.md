@@ -1250,3 +1250,12 @@ Rationale: deploying `sql-mcp-test` by the guide met four faults an Operator wou
 - **Audit records reach Log Analytics a few minutes after they are written,** and `ContainerAppConsoleLogs_CL` does not exist before the Server's first console line, so the guide's queries fail with "Failed to resolve table" until then. (`azure_guide_says_when_audit_records_reach_workspace`)
 The same run confirmed the guide where it had not been run before: the `Requests` metric has the `statusCodeCategory` dimension, the Staff-member Audit query finds each record as written, and a stage-2 run reads a changed vault secret at once.
 Alternatives rejected: PowerShell versions of the secret commands, which double what an Operator reads and keep the paste risk; a `/healthz` that names a refused login, which changes the Server and its Security material in a deploy-kit slice.
+
+## D-150 — The S-013 review's fixes
+Decided by: model | Date: 2026-12-05 | Phase: review (S-013)
+Rationale: the review held on three gaps, and the product owner asked for them and the nits to be fixed. Each gap has a test recorded red first:
+- **The guide's `public` grants query leaves out Microsoft-shipped objects** (`OBJECTPROPERTY(major_id, 'IsMSShipped') = 0`). Without it, every Azure SQL Database returns `sys.database_firewall_rules` (Q-045), against the guide's "Expect no rows". (`azure_guide_public_grants_query_skips_system_objects`)
+- **Both guides say to check a grant or a revoke in a new conversation.** In T-007 an open Claude chat answered from its own memory, with no Tool call, after the revoke. (`guides_say_to_check_a_grant_in_a_new_conversation`)
+- **The Azure Security material says plain HTTP is redirected, not refused.** That is what `allowInsecure: false` does. (`azure_security_material_says_plain_http_is_redirected`)
+The nits: the smoke check's six checks; the minimum CLI version worded to its evidence; the example parameter files' place in docs/development.md; "the Cloudflare guide's section 8" in docs/settings.md; the README's Before you start per pairing; `*.bicep` and `*.bicepparam` pinned to LF; the domain terms Created object and Database administrator in the Azure guide; and the stale red record of `bicep_tests_skip_visibly_without_az`, recorded again against the `process.stderr.write` warning.
+Alternatives rejected: excluding only the `sys` schema, which still lists other shipped objects.

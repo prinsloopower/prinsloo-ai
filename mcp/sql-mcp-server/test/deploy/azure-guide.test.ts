@@ -287,6 +287,25 @@ describe("the Azure Deployment guide", () => {
     }
   });
 
+  it("azure_guide_public_grants_query_skips_system_objects", () => {
+    const query = section(2).split("\n").find((l) => l.includes("USER_ID('public')")) ?? "";
+    expect(query).toContain("OBJECTPROPERTY(major_id, 'IsMSShipped') = 0");
+  });
+
+  it("guides_say_to_check_a_grant_in_a_new_conversation", () => {
+    const cloudflare = read("deploy/cloudflare/guide.md").split(/^## /m).find((s) => s.startsWith("6. ")) ?? "";
+    for (const text of [section(8), cloudflare]) {
+      const paragraph = text.split("\n\n").find((p) => p.includes("Grants take effect")) ?? "";
+      expect(paragraph).toMatch(/new conversation/);
+    }
+  });
+
+  it("azure_security_material_says_plain_http_is_redirected", () => {
+    const material = read("docs/security-material/azure.md");
+    expect(material).toMatch(/redirects plain HTTP to HTTPS/);
+    expect(material).not.toMatch(/refuses plain HTTP/);
+  });
+
   it("azure_guide_says_when_audit_records_reach_workspace", () => {
     const monitoring = section(11);
     expect(monitoring).toMatch(/a few minutes/);

@@ -43,7 +43,7 @@ The image holds `dist/server.js` alone and runs it as uid 1000. [docs/settings.m
 - `src/`: the Server. `worker.ts` is the Cloudflare entry point, `server.ts` the container image's Node entry point, and `app.ts` the routes both serve.
 - `Dockerfile`: the container image.
 - `deploy/cloudflare/`: the Deployment kit for Cloudflare: the guide, the Staff guide, the setup command, the Database account's SQL and the shared Wrangler settings.
-- `deploy/azure/`: the Deployment kit for Azure: the guide and the two Bicep templates. Their example parameter files, `example.base.bicepparam` and `example.app.bicepparam`, sit at the top of this folder.
+- `deploy/azure/`: the Deployment kit for Azure: the guide and the two Bicep templates. Their example parameter files, `example.base.bicepparam` and `example.app.bicepparam`, sit at the top of the package, beside `package.json`.
 - `scripts/`: the smoke checks a Deployment is checked with.
 - `test/`: Vitest. Files named `*.int.test.ts` need the Docker Databases. `test/mssql/` holds the SQL Server tests, fixtures and seed, and `test/node/` the Node adapter's and the image's tests.
 - `docs/security-material/`: what a Security reviewer needs: what the Agent can see and run, who can call the Server, and what is logged.
