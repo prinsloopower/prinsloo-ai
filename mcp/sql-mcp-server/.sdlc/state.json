@@ -382,7 +382,7 @@
     {
       "id": "S-013",
       "title": "Deploying an MS SQL Server Deployment on Azure",
-      "status": "reviewed",
+      "status": "deployed",
       "traces": [
         "J-001",
         "J-002",
@@ -412,6 +412,11 @@
           "result": "pass",
           "by": "script",
           "at": "2026-12-06T03:13:38+00:00"
+        },
+        "deploy": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-07T00:58:11+00:00"
         }
       }
     },
