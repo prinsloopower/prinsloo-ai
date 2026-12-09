@@ -456,9 +456,9 @@
           "at": "2026-12-09T21:33:18+00:00"
         },
         "review": {
-          "result": "fail",
+          "result": "hold",
           "by": "model",
-          "at": "2026-12-09T18:15:48+00:00"
+          "at": "2026-12-09T21:41:56+00:00"
         }
       }
     },
@@ -524,7 +524,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": null,
+  "blocked_on": "review: re-review: 0 blockers, 1 gap (rejected term 'temporary table'), 8 nits",
   "open_questions": [],
   "phase": null
 }
