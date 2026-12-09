@@ -1,6 +1,7 @@
 import { unparsedSql } from "../audit.js";
 import { ParseError, type PgParser } from "./pg-parser.js";
-import { onlySelect, QUERY_MAX_BYTES, utf8Length } from "./postgres-structure.js";
+import { QUERY_MAX_BYTES, utf8Length } from "./database.js";
+import { onlySelect } from "./postgres-structure.js";
 
 /**
  * Redaction of logged SQL on PostgreSQL. With Redaction

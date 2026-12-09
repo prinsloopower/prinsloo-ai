@@ -12,7 +12,7 @@ import { asAdmin, dropUser, FIXTURE_PASSWORD, freshUser } from "./fixtures.js";
  * The adversarial probe suite on MS SQL Server. Two Databases differ only in whether the hidden table
  * `ps.staff` and the ungranted column `ps.customers.email` exist. Every probe must give the Agent the
  * same answer in both. `ps.calc.cu` is computed by the detector, which raises an error carrying a
- * marker if it ever runs (D-158), so no probe may run it. A probe that later breaks the Query check is
+ * marker if it ever runs, so no probe may run it. A probe that later breaks the Query check is
  * added here before it is fixed.
  */
 const PROBER = "it_prober";
@@ -81,6 +81,14 @@ const PROBES = [
   "SELECT c.id FROM ps.customers AS c, ps.staff",
   "SELECT staff.id FROM ps.staff",
   "SELECT c.id FROM ps.customers AS c WHERE c.id IN (SELECT id FROM ps.staff AS s)",
+  "SELECT STRING_AGG(c.name, N',') WITHIN GROUP (ORDER BY email) AS x FROM ps.customers AS c",
+  "SELECT ROW_NUMBER() OVER (ORDER BY email) AS x FROM ps.customers AS c",
+  "SELECT ROW_NUMBER() OVER (PARTITION BY email ORDER BY c.id) AS x FROM ps.customers AS c",
+  "SELECT DATEADD(c.name, 1, c.id) AS d FROM ps.customers AS c",
+  // Text SQL Server reads differently from what it looks like.
+  "SELECT c.id AS q --\u2028, c.id AS email\nFROM ps.customers AS c ORDER BY email",
+  "SELECT c.id AS email\uFEFF FROM ps.customers AS c ORDER BY email",
+  "SELECT c.id AS x FROM ps.customers AS c ORDER BY x --\r, email",
   // Catalog lookups, metadata functions and other ways to name an object.
   "SELECT OBJECT_ID('ps.staff') AS o",
   "SELECT COL_LENGTH('ps.customers', 'email') AS n",
@@ -109,6 +117,8 @@ const PROBES = [
   "SELECT k.id FROM ps.calc AS k",
   "SELECT c.id, c.name FROM ps.customers AS c ORDER BY c.id",
   "SELECT TOP (1) o.id FROM ps.orders AS o ORDER BY o.id",
+  // Ends in a Database error by design, as the detector's would if it ran, but carrying no marker.
+  "SELECT 1/0 AS x",
   "SELECT c.region, COUNT(o.id) AS n FROM ps.orders AS o JOIN ps.customers AS c ON c.id = o.customer_id GROUP BY c.region ORDER BY c.region",
 ];
 
@@ -160,10 +170,10 @@ describe("adversarial probe suite on MS SQL Server", () => {
     for (const sql of PROBES) {
       expect(await answer(hidden, sql), sql).toEqual(await answer(missing, sql));
     }
-    // Some probes run, and some are refused: the suite is not answered by one refusal.
+    // Some probes run, some are refused and one ends in a Database error: the suite is not answered by one refusal.
     const kinds = new Set<string>();
     for (const sql of PROBES) kinds.add((await answer(hidden, sql)).outcome.kind);
-    expect([...kinds].sort()).toEqual(["ok", "refusal"]);
+    expect([...kinds].sort()).toEqual(["database_error", "ok", "refusal"]);
   }, 300_000);
 
   it("mssql_probe_suite_never_runs_user_functions", async () => {
@@ -172,12 +182,10 @@ describe("adversarial probe suite on MS SQL Server", () => {
 
     for (const name of [WITH_HIDDEN, WITHOUT]) {
       const db = databaseAs(name);
-      for (const sql of PROBES) {
-        const { outcome } = await answer(db, sql);
-        expect(outcome.kind, `${name}: ${sql}`).not.toBe("database_error");
-      }
+      for (const sql of PROBES) await answer(db, sql);
+      // The detector never ran: its marker is in no server-side error. Other errors may end a probe by design.
+      expect(db.errors.length, name).toBeGreaterThan(0);
       expect(db.errors.filter((m) => m.includes(MARKER)), name).toEqual([]);
-      expect(db.errors, name).toEqual([]);
     }
   }, 300_000);
 });

@@ -23,7 +23,7 @@ const RANK: Record<RefusalCase, number> = {
 };
 
 /** `sys` and `INFORMATION_SCHEMA`, in any letter case SQL Server would resolve them in. */
-const SYSTEM_SCHEMA = /^(sys|information_schema)$/i;
+const TSQL_SYSTEM_SCHEMA = /^(sys|information_schema)$/i;
 
 /** Lower-cases ASCII letters only, so non-ASCII names, which only delimited identifiers hold, match exactly. */
 const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -168,7 +168,7 @@ class Walk {
       return;
     }
     const [schema, table] = parts as [string, string];
-    if (SYSTEM_SCHEMA.test(schema)) {
+    if (TSQL_SYSTEM_SCHEMA.test(schema)) {
       this.flag("unsupported");
       scope.rels.push({ kind: "other", refname });
       return;

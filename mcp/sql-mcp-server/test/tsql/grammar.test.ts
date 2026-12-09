@@ -254,7 +254,7 @@ describe("T-SQL Query check: grammar", () => {
       ["SELECT s.g, c.email FROM sqlmcp_test.shapes AS s, sqlmcp_test.customers AS c", "unreadable_type"],
     ];
     for (const [sql, expected] of cases) expect(await verdict(sql), sql.slice(0, 60)).toBe(expected);
-    // Each case has one fixed sentence, and the classes are D-082's.
+    // Each case has one fixed sentence, and the classes are the Refusal classes.
     expect(sentences.hidden.reasonClass).toBe("hidden_object");
     for (const c of ["too_long", "not_parsed", "not_select", "unsupported", "unqualified", "star", "unreadable_type"] as const) {
       expect(sentences[c].reasonClass, c).toBe("query_check");

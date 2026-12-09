@@ -53,7 +53,7 @@ beforeAll(async () => {
   await asAdmin(DROP);
   await asAdmin(`CREATE SCHEMA it_plan AUTHORIZATION dbo;`);
   await asAdmin(`CREATE SCHEMA [x]]y] AUTHORIZATION dbo;`);
-  // The detector raises its own error, carrying a marker, if it ever runs (D-158).
+  // The detector raises its own error, carrying a marker, if it ever runs.
   await asAdmin(`CREATE FUNCTION it_plan.detector(@x int) RETURNS int WITH INLINE = OFF AS BEGIN RETURN CAST('sqlmcp-detector-ran' AS int) + @x; END`);
   await asAdmin(`CREATE FUNCTION it_plan.times3(@x int) RETURNS int WITH SCHEMABINDING AS BEGIN RETURN @x * 3; END`);
   await asAdmin(`CREATE FUNCTION it_plan.even_only(@id int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id % 2 = 0`);
@@ -177,9 +177,9 @@ describe("the MS SQL Server plan step", () => {
 
   it("mssql_plan_reads_persisted_computed_columns", async () => {
     const db = databaseAs(PLANNER);
-    // Read from storage: the plan holds no UserDefinedFunction element, so times3 never runs (D-157).
+    // Read from storage: the plan holds no UserDefinedFunction element, so times3 never runs.
     expect(await db.query("SELECT x.cp FROM it_plan.calc AS x ORDER BY x.id", [t("it_plan", "calc")], 10)).toMatchObject({ kind: "ok", run: { rows: [[3], [6]] } });
-    // Filtering and grouping on it read the stored value too (D-158).
+    // Filtering and grouping on it read the stored value too.
     expect(
       await db.query("SELECT x.cp, COUNT(x.id) AS n FROM it_plan.calc AS x WHERE x.cp > 3 GROUP BY x.cp", [t("it_plan", "calc")], 10),
     ).toMatchObject({ kind: "ok", run: { rows: [[6, 1]] } });

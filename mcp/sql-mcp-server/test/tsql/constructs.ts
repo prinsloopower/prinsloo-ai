@@ -1,5 +1,5 @@
 /**
- * One query per construct in security.md's MS SQL Server column, over `test/mssql/schema.sql`'s
+ * One query per construct the Query check accepts on MS SQL Server, over `test/mssql/schema.sql`'s
  * tables as `sqlmcp_reader` sees them: `orders` whole, and `customers (id, name, region)`.
  * The T-SQL parser must accept each, and Docker SQL Server must run each.
  */

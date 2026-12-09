@@ -7,8 +7,8 @@ import { GrammarError, NotSelect, parseTsql, TooDeep } from "./tsql-parser.js";
  * Redaction of logged T-SQL. With Redaction on, SQL the parser accepts as one supported SELECT is
  * logged with each comment as one space and every string and number literal as `?`, keeping only the
  * numbers that are not values: a cast target's whole-number modifiers, a `CONVERT` style the
- * structure step accepts, and an ordinal of a SELECT's own `ORDER BY` that names an output column
- *. Anything else is logged by its length.
+ * structure step accepts, and an ordinal of a SELECT's own `ORDER BY` that names an output column.
+ * Anything else is logged by its length.
  */
 export function redactTsql(sql: string, on: boolean): string {
   if (!on) return sql;

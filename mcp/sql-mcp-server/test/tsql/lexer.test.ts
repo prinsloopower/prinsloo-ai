@@ -77,7 +77,7 @@ describe("T-SQL lexer", () => {
     // `--` ends at CR or LF, whichever comes first.
     expect(await verdict("SELECT c.id AS x FROM sqlmcp_test.customers AS c ORDER BY x --\r, email")).toBe("unqualified");
     expect(await verdict("SELECT c.id AS x FROM sqlmcp_test.customers AS c ORDER BY x --\n, email")).toBe("unqualified");
-    // Other line separators inside a `--` comment do not lex at all (D-159).
+    // Other line separators inside a `--` comment do not lex at all.
     expect(await verdict("SELECT c.id AS q -- , c.id AS email\nFROM sqlmcp_test.customers AS c ORDER BY email")).toBe("not_parsed");
     expect(await verdict("SELECT c.id AS email﻿ FROM sqlmcp_test.customers AS c")).toBe("not_parsed");
   });

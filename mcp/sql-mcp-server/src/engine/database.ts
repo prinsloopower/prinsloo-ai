@@ -57,7 +57,7 @@ export type StructureCheckResult = { ok: true; tables: NamedTable[] } | { ok: fa
 
 /** An Engine's own half of the Query check and of Redaction: the parts that read its SQL dialect. */
 export interface QueryEngine {
-  /** The Engine's name, as the Agent's sentences give it. */
+  /** The name of the Engine's SQL dialect, as the Agent's sentences give it: "PostgreSQL", "T-SQL". */
   readonly name: string;
   checkStructure(sql: string, visible: VisibleObjects): StructureCheckResult;
   /** The SQL an Audit record keeps: redacted when `on`, as submitted otherwise. */

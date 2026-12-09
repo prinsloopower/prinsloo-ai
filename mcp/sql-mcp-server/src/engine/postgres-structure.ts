@@ -10,8 +10,6 @@ import { SYSTEM_SCHEMA, visibleKey as key, type VisibleObjects, type VisibleTabl
  * plan layer runs after it, in `PostgresDatabase.query`.
  */
 
-export { QUERY_MAX_BYTES, utf8Length };
-
 class Refused extends Error {
   constructor(readonly refusal: RefusalCase) {
     super(refusal);
@@ -498,7 +496,6 @@ function leftmostNames(node: Node): (string | null)[] {
   while (n.op && n.op !== "SETOP_NONE") n = n.larg as Node;
   return list(n.targetList).map((t) => (unwrap(t)[1].name as string | undefined) ?? null);
 }
-
 
 /** The one SelectStmt a parse tree holds, if that is all it holds. */
 export function onlySelect(tree: ReturnType<PgParser["parse"]>): Node | undefined {

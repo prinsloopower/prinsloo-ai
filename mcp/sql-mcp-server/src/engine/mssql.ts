@@ -15,15 +15,22 @@ const CONNECTION_CODES = new Set(["ESOCKET", "ECONNCLOSED", "ELOGIN", "ETIMEOUT"
 
 type DriverError = { number?: unknown; code?: unknown; originalError?: { number?: unknown; code?: unknown; info?: { number?: unknown } } };
 
+/** The server's error number, from wherever `mssql` and `tedious` put it. */
+function numberOf(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const e = error as DriverError;
+  return [e.number, e.originalError?.number, e.originalError?.info?.number].find((n): n is number => typeof n === "number");
+}
+
 /**
  * Maps a `tedious` error, as `mssql` wraps it, to the Database error classes. The server's number is on
  * the error, or on tedious's own error or its `info`. At connect time tedious keeps only the code.
  */
 export function classifyMssqlError(error: unknown): ReasonClass {
   if (!error || typeof error !== "object") return "other";
+  const number = numberOf(error);
+  if (number !== undefined) return BY_NUMBER.get(number) ?? "other";
   const e = error as DriverError;
-  const number = [e.number, e.originalError?.number, e.originalError?.info?.number].find((n) => typeof n === "number");
-  if (typeof number === "number") return BY_NUMBER.get(number) ?? "other";
   const code = e.code ?? e.originalError?.code;
   return typeof code === "string" && CONNECTION_CODES.has(code) ? "connection" : "other";
 }
@@ -34,12 +41,6 @@ export function mssqlPlanFailure(error: unknown): QueryOutcome {
   if (reason === "connection" || reason === "permission" && numberOf(error) === 262) return { kind: "error", error, sent: false, ms: 0 };
   return { kind: "plan_refused", unaccounted: false };
 }
-
-const numberOf = (error: unknown): number | undefined => {
-  if (!error || typeof error !== "object") return undefined;
-  const e = error as DriverError;
-  return [e.number, e.originalError?.number, e.originalError?.info?.number].find((n): n is number => typeof n === "number");
-};
 
 /**
  * The `system_type_id`s of the types the Values section lists; a column of any other type, an alias
@@ -88,13 +89,13 @@ export function checkMssqlPlan(xml: string, database: string, named: NamedTable[
   if (statements.length !== 1 || statements[0]!.name !== "StmtSimple" || !["SELECT", "SELECT WITHOUT QUERY"].includes(statements[0]!.attrs.get("StatementType") ?? "")) {
     return { kind: "plan_refused", unaccounted: false };
   }
-  const allowed = new Set(named.map((n) => `${n.schema}\u0000${n.table}`));
+  const accounted = new Set(named.map((n) => `${n.schema}\u0000${n.table}`));
   for (const e of elements) {
     const db = e.attrs.get("Database");
     const schema = e.attrs.get("Schema");
     const table = e.attrs.get("Table");
     if (db === undefined || schema === undefined || table === undefined) continue;
-    if (unbracket(db) !== database || !allowed.has(`${unbracket(schema)}\u0000${unbracket(table)}`)) return { kind: "plan_refused", unaccounted: true };
+    if (unbracket(db) !== database || !accounted.has(`${unbracket(schema)}\u0000${unbracket(table)}`)) return { kind: "plan_refused", unaccounted: true };
   }
   if (elements.some((e) => e.name === "UserDefinedFunction" || e.name === "CLRFunction")) return { kind: "plan_refused", unaccounted: false };
   return undefined;
@@ -385,6 +386,7 @@ export class MssqlDatabase implements Database {
       try {
         await this.restoreSession(connection);
       } catch {
+        // A session that cannot be restored is not reused: closing it is the whole recovery.
         await closed(connection);
       }
       internals(pool).release(connection);

@@ -130,7 +130,7 @@ export const CAST_TYPES = new Set(
     "datetimeoffset char varchar nchar nvarchar uniqueidentifier"
   ).split(" "),
 );
-const MAX_TYPES = new Set(["varchar", "nvarchar"]);
+const MAX_LENGTH_TYPES = new Set(["varchar", "nvarchar"]);
 /** The largest type modifier accepted. */
 const MAX_MODIFIER = 8000;
 
@@ -886,7 +886,7 @@ class Parser {
       do {
         const mod = this.next();
         if (mod.kind === "ident" && mod.text.toUpperCase() === "MAX") {
-          if (!MAX_TYPES.has(type)) this.unsupported = true;
+          if (!MAX_LENGTH_TYPES.has(type)) this.unsupported = true;
         } else if (mod.kind === "number" && /^\d+$/.test(mod.text)) {
           if (Number(mod.text) > MAX_MODIFIER) this.unsupported = true;
           else this.keep.add(mod.start);

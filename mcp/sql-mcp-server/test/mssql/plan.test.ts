@@ -11,7 +11,7 @@ describe("the MS SQL Server plan step's failures", () => {
       expect(outcome).toEqual({ kind: "error", error, sent: false, ms: 0 });
       expect(classifyMssqlError(error)).toBe("connection");
     }
-    // SHOWPLAN denied depends on the Deployment, not the query: a permission error (D-153).
+    // SHOWPLAN denied depends on the Deployment, not the query: a permission error.
     expect(mssqlPlanFailure(serverError(262))).toMatchObject({ kind: "error", sent: false });
     // Anything else SQL Server raised while planning is a Refusal with one sentence.
     for (const n of [208, 207, 229, 230, 209, 4104, 102]) expect(mssqlPlanFailure(serverError(n)), String(n)).toEqual({ kind: "plan_refused", unaccounted: false });
