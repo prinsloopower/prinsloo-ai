@@ -101,7 +101,7 @@ export function lexTsql(sql: string): Token[] {
       const { end, value } = quoted('"');
       push("qident", end, value);
     } else if (c === "@" || c === "#" || c === "$") {
-      // Variables, system functions, temporary tables, money literals and `$` names: recognised, refused.
+      // Variables, system functions, `#` and `##` names, money literals and `$` names: recognised, refused.
       let j = i + 1;
       while (j < sql.length && (isWordChar(sql[j]!) || "@#$.".includes(sql[j]!))) {
         // A `.` belongs to a money literal only, never to a name.
