@@ -429,7 +429,7 @@
     {
       "id": "S-007",
       "title": "Answering questions from MS SQL Server",
-      "status": "planned",
+      "status": "specified",
       "traces": [
         "J-004",
         "J-008",
@@ -439,7 +439,17 @@
         "R-011",
         "R-015"
       ],
-      "size_at_creation": "product"
+      "size_at_creation": "product",
+      "rework": {
+        "slice-spec": 1
+      },
+      "gates": {
+        "slice-spec": {
+          "result": "pass",
+          "by": "model",
+          "at": "2026-12-08T03:35:17+00:00"
+        }
+      }
     },
     {
       "id": "S-008",
@@ -505,5 +515,7 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null
+  "phase": "build",
+  "phase_paused_s": 0,
+  "phase_started_at": "2026-12-09T01:27:30+00:00"
 }

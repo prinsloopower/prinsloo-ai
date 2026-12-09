@@ -5,3 +5,6 @@
 IF USER_ID('sqlmcp_reader') IS NULL
   CREATE USER sqlmcp_reader WITH PASSWORD = '$(READER_PASSWORD)';
 GO
+-- The plan step needs SHOWPLAN, which the account check allows.
+GRANT SHOWPLAN TO sqlmcp_reader;
+GO

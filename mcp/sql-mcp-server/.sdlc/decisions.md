@@ -1259,3 +1259,117 @@ Rationale: the review held on three gaps, and the product owner asked for them a
 - **The Azure Security material says plain HTTP is redirected, not refused.** That is what `allowInsecure: false` does. (`azure_security_material_says_plain_http_is_redirected`)
 The nits: the smoke check's six checks; the minimum CLI version worded to its evidence; the example parameter files' place in docs/development.md; "the Cloudflare guide's section 8" in docs/settings.md; the README's Before you start per pairing; `*.bicep` and `*.bicepparam` pinned to LF; the domain terms Created object and Database administrator in the Azure guide; and the stale red record of `bicep_tests_skip_visibly_without_az`, recorded again against the `process.stderr.write` warning.
 Alternatives rejected: excluding only the `sys` schema, which still lists other shipped objects.
+
+## D-151 — S-007 checks T-SQL with its own parser; answers Q-035
+Decided by: human | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: the product owner's answer to Q-035 ("Own parser"). `node-sql-parser` 5.4.0, the parser ADR-005 names and still its latest release, was measured at S-007's slice-spec. It fails to parse five constructs that security.md lists for MS SQL Server: `AT TIME ZONE`, `IIF`, `TRY_CAST`, `CONVERT` and `STRING_AGG … WITHIN GROUP`. It also reads `DATETRUNC(day, …)`'s `day` as a column. The structural layer must agree with SQL Server on what is a column reference, because on SQL Server 2022 an unqualified name still tells an ungranted column from a missing one: `SELECT t.id, email FROM t, (SELECT 1 AS email) x` fails with error 209 when `t.email` exists and runs when it does not. S-007 therefore writes a lexer and parser for exactly the constructs security.md lists for MS SQL Server. Anything outside that grammar is refused, and SHOWPLAN is the backstop. The same lexer drives Redaction. ADR-005's MS SQL Server structure line and security.md's Redaction rule name `node-sql-parser`; their wording changes at the next system-spec revision, as for D-143.
+Alternatives rejected: the community ANTLR T-SQL grammar (large generated code, a grammar that is not Microsoft's, and every construct outside the list still to refuse); Microsoft's ScriptDom (.NET) as a helper process in the image (adds a runtime and a second process); keeping `node-sql-parser` and dropping the five constructs (fewer answerable questions, and local-time daily totals in UTC days, against R-012).
+
+## D-152 — MS SQL Server's values are formatted from the driver's values; amends D-082
+Decided by: human | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: the product owner's answer ("Format from driver values"). D-082 returns every type other than small integers and floats as the Database's own text. On MS SQL Server, `tedious` cannot give that text: it returns `decimal`, `numeric`, `money` and `smallmoney` as JavaScript numbers (`12345678901234567.89` came back as `12345678901234568`), `datetime2` and `time` cut to milliseconds, and `datetimeoffset` converted to UTC. ADR-005 rules out rewriting the query to convert values to text. On MS SQL Server, `query` therefore formats those values from the driver's values, as S-007's spec fixes: decimals to their column's scale, exact to 15 significant digits; times to milliseconds; and `datetimeoffset` in UTC. `bigint` arrives as exact text. The Security material and the query tool's documentation state the limits. PostgreSQL is unchanged.
+Alternatives rejected: patching `tedious`'s value parser at install so it returns SQL Server's text (a driver patch to carry through every upgrade).
+
+## D-153 — Choices made specifying S-007
+Decided by: model | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: SQL Server 2022 behaviour was measured at the slice-spec as `sqlmcp_reader` in Docker, in transactions rolled back. These choices follow from it, where ADR-005, D-082 and security.md leave room:
+- **The plan layer is `SET SHOWPLAN_XML ON`.** SQL Server checks permissions while it compiles: a hidden table fails with 229, a missing one with 208, a hidden column with 230 and a missing one with 207. D-082 gives every plan failure one sentence, so the Agent cannot tell them apart. The account needs `SHOWPLAN` on the database, which security.md already allows. The Azure guide's Database account SQL, the Docker fixtures and `mcp-test`'s reader gain `GRANT SHOWPLAN TO sqlmcp_reader`. A plan that fails with error 262, `SHOWPLAN` denied, does not depend on the query. It is therefore a Database error of class `permission`, not a Refusal.
+- **Constant errors are Database errors.** SHOWPLAN compiles without evaluating, so `SELECT 1/0` plans and fails when it runs, with error 8134, class `other`. This differs from PostgreSQL, where the planner folds it (D-082).
+- **The Row limit is `SET ROWCOUNT <Row limit + 1>`,** a session setting, so the query's text is never rewritten.
+- **The session is restored after every query.** That means `SHOWPLAN_XML OFF`, `ROWCOUNT 0` and the transaction closed. A connection that cannot be restored is closed, not returned to the pool, so a later Tool call can never receive a plan in place of rows.
+- **No second guard like PostgreSQL's extended protocol.** T-SQL batches accept several statements. The parser's one-statement rule and the plan's one-`StmtSimple` rule are the two guards.
+- **Names match ignoring letter case.** Under a case-sensitive collation, a name accepted this way that SQL Server resolves to another object fails at the plan step, with the shared sentence, whether or not that object exists.
+- **Unreadable column types.** Columns of CLR types, system ones such as `geography` and `hierarchyid` included, and of `sql_variant` cannot be read. A CLR type carries methods and conversions written in .NET, and `sql_variant` has no single text form. The catalog statement marks them unreadable.
+- **A table read for no column.** SQL Server requires SELECT on the whole table when a query reads none of its columns, as in `COUNT(*)` or a bare `CROSS JOIN`, and fails with 230 otherwise. A table that is not fully readable, from which the query reads no column, is therefore refused by the structural layer with D-082's `*` sentence, rather than reaching the plan step. This depends only on the listing.
+- **Relations the plan reads that the query does not name are refused.** These are tables a security policy's predicate reads, and indexed views SQL Server matches in place of a named table. They get the plan sentence with class `hidden_object`, as D-082 maps an unaccounted relation. The account cannot read the metadata that would account for them. The Security material says that a table under such a policy, or covered by such a view, may not be queryable.
+- **Value types.** `columns[].type` is named from the result's metadata as `list_tables` names built-in types. An alias type arrives as its base type, as a PostgreSQL domain does (D-086).
+- **Bare `ORDER BY` names.** SQL Server resolves a bare `ORDER BY` name to an output column before an input column. Measured: `SELECT t.id AS email FROM t ORDER BY email` runs with a hidden `t.email`. The PostgreSQL exception therefore carries over.
+Alternatives rejected: cancelling the request after `Row limit + 1` rows (an attention on a pooled connection, for the same result); accounting for policy tables through `sys.security_predicates` (the read-only account cannot see the policies' metadata, so it would fail the same way).
+
+## D-154 — Revising S-007's spec after its first critique
+Decided by: model | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: gate 1 failed with 3 blockers and 9 gaps (docs/slices/S-007/spec.md). The choices made fixing them:
+- **The plan's statement:** exactly one statement element of any kind, of type `SELECT` or `SELECT WITHOUT QUERY`. SQL Server plans a SELECT with no `FROM` as the latter, and `USE` and `IF` as elements other than `StmtSimple`.
+- **Table names:** the structure step matches an exact spelling first, then exactly one spelling differing in case. It hands the catalog's spelling to the plan step, which compares exactly. On a case-sensitive database, a case-folded match could otherwise read a granted table that the Boundary hides.
+- **The lexer is narrower than SQL Server, never different.** Whitespace is space, tab, CR and LF. `--` ends at CR or LF. Anything else outside comments, strings and delimited identifiers that is not listed fails to parse, non-ASCII and every other control, format and space character included. Numbers have one strict shape. SQL Server treats more characters as whitespace and as identifier characters. Each difference measured was a probe that tells a hidden column from a missing one.
+- **Readability by `system_type_id`:** 98 is `sql_variant` and 240 is CLR. Read from `sys.columns`, it covers alias types and needs no visibility of `sys.types`.
+- **Security policies, after D-083:** an inline predicate that reads only its own table runs as written and is trusted like grants. One that reads another table puts that table in the plan, and the plan step refuses it as unaccounted (D-153).
+- **The plan step checks tables, not columns,** which narrows ADR-005's "every relation and column". A plan's column list is incomplete (`COUNT(t.id)` over a key lists none). SQL Server checks column permissions itself while it plans (230), and the structure step has already checked every column named. ADR-005's wording changes at the next system-spec revision, with D-151's.
+- **Sentences per T-SQL case:** D-082's sentences are mapped to T-SQL's cases in a table, in order. Write and session keywords get "exactly one SELECT", and grammar errors get "not valid T-SQL". Recognised constructs outside the list get "not supported here". D-082's subquery-and-CTE sentence is unused, because SQL Server refuses an unnamed derived column itself.
+- **Value limits in the description:** on MS SQL Server, the `QueryEngine` gives one sentence that `query`'s description appends, as D-152 requires. `tools/query.ts` changes only to append it.
+- **`CONVERT` styles** are limited to SQL Server's documented codes, so no other number reaches the Database or survives Redaction, as D-089 limits type modifiers.
+- **A user function detector** that divides by zero if it runs, because T-SQL functions cannot write a counter.
+Alternatives rejected: matching SQL Server's full whitespace and identifier rules (a larger surface to prove, for text no Agent needs); accounting for policy tables (the account cannot read the policies' metadata); checking plan columns (the plan's column list is incomplete).
+
+## D-155 — Resolving S-007's spec hold at gate 2
+Decided by: human | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: the product owner's answers to the gate-2 hold (docs/slices/S-007/spec.md):
+- **"Refuse and disclose":** a security policy whose predicate calls a scalar function that SQL Server does not inline puts a `UserDefinedFunction` element in the plan. Every query over its table is then refused with the plan sentence. Whether SQL Server inlines the function depends on its body, `INLINE = OFF`, the compatibility level and `TSQL_SCALAR_UDF_INLINING`, all the Database administrator's setup. The guide and the Security material say so. This keeps ADR-005's rule that no user-defined function runs from the plan, and narrows D-154's trust to predicates that run with no such element.
+- **"Refuse CLR calls":** the plan step refuses `CLRFunction` elements as it refuses `UserDefinedFunction`. A computed column that calls a CLR method, Microsoft's own included, cannot be read. This matches refusing CLR-type columns (D-153), and holds if SQL Server outside Azure, where user assemblies exist, is supported later.
+- **"Apply all"** for the rest:
+  - **Plan elements:** only those with `Database`, `Schema` and `Table` are compared, so plain computed columns read.
+  - **Reads:** a correlated reference counts as reading its table.
+  - **Rows:** read positionally (`arrayRowMode`).
+  - **Letter case:** ASCII only.
+  - **Readable types:** a column is readable only when its type is one the Values list names.
+  - **Formats:** decimals in plain digits; fixed fractions for `datetime` and `smalldatetime`.
+  - **Refusal rows:** the keyword row reworded and extended, and a depth row added.
+Alternatives rejected: trusting functions that policy predicates call (telling them apart from the Agent's own by plan position is more surface to prove, and the reader may not see the policies' metadata); allowing CLR calls from `Microsoft.SqlServer.Types` only (code runs that the Query check does not see).
+
+## D-156 — Revising S-007's spec after its third critique
+Decided by: model | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: gate 3 held with 2 gaps and 8 nits (docs/slices/S-007/spec.md), and the product owner chose "Fix, then critique again". The choices made fixing them:
+- **The `ORDER BY` alias exception compares exactly.** On a case-sensitive database SQL Server does not resolve `ORDER BY email` to `AS Email`, so an ASCII-case match would accept a bare input column, and the critic measured that probe leaking. D-155's ASCII-case rule stays for table and column names, where the catalog's spelling is handed on and compared exactly at the plan step.
+- **The value-limits sentence is an Engine constant,** passed by the adapter to `src/mcp.ts` beside `rowLimit`, because the `QueryEngine` loads lazily while tools are registered at start. This amends D-154's "the `QueryEngine` supplies it".
+- **`PERSISTED` computed columns read.** SQL Server reads them from storage and plans no function element, so no user code runs when they are read.
+- **The plan's `Database` is compared with `DB_NAME()`,** read when the connection opens, since SQL Server reports the catalog's spelling whatever the connection string says.
+- **An inner `ORDER BY` is accepted with `TOP` or `OFFSET`,** as SQL Server allows, for the common "latest per group" form. The bare-name exception applies within each SELECT's own `ORDER BY` as before.
+- **Type modifiers are capped at 8000** (`max` aside), the largest SQL Server accepts for a sized type, so a larger number is refused rather than kept under Redaction. Numbers up to 8000 are still kept, as D-089 accepts on PostgreSQL.
+- **`::` is recognised and refused,** so static calls get "not supported here", and a statement following a SELECT without `;` gets "exactly one SELECT".
+- **The kit's documents** stop saying MS SQL Server lists tables only, in a new task, T-014, which also carries D-155's disclosure into the Azure guide.
+Alternatives rejected: lexing `::` as a parse failure and moving the probe to "not valid T-SQL" (the construct is recognisable, and D-082 gives recognised constructs the unsupported sentence); refusing every inner `ORDER BY` (fewer answerable questions, against R-012).
+
+## D-157 — Revising S-007's spec after its fourth critique
+Decided by: human | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Rationale: gate 4 held with 1 gap and 6 nits (docs/slices/S-007/spec.md), and the product owner said "Apply all the fixes, then critique again". The choices made fixing them:
+- **A persisted computed column is proven with a harmless function, not the detector.** SQL Server computes a persisted column when a row is written, so a table with rows and a persisted column over the detector cannot exist (measured at gate 4: error 8134 on insert and on `ALTER TABLE … ADD`). Its plan holding no `UserDefinedFunction` element shows that reading it runs no function. This amends D-156's proof, not its rule.
+- **`sys` and `INFORMATION_SCHEMA` get the unsupported sentence,** as the PostgreSQL structure step gives `SYSTEM_SCHEMA`. These schemas exist on every Database, so neither sentence discloses anything, and matching PostgreSQL keeps one rule for both Engines.
+- **The plan's names are unquoted before the exact comparison:** outer brackets removed and `]]` read as `]`.
+- **`WITH` and `FETCH` do not end a SELECT for the one-statement rule,** because both can continue one (hints, `WITH ROLLUP`, `OFFSET … FETCH`). Where they cannot continue it, the text is refused as a grammar error.
+Alternatives rejected: dropping the persisted-column proof (D-156's rule would then rest on nothing); giving system schemas "not available to you" (it would differ from PostgreSQL for no gain).
+
+## D-158 — S-007's build handles gate 5's two nits
+Decided by: human | Date: 2026-12-08 | Phase: build (S-007)
+Rationale: gate 5 passed S-007's spec with 2 nits, and the product owner said "Yes, start the build and handle those two issues". So the build does both:
+- **The detector raises its own error.** Instead of dividing by zero (8134, which `SELECT 1/0 AS x` also raises), the detector function converts a marker string to `int` (error 245, whose message carries the marker). T-010's suite shows the function never ran by the marker never appearing in any probe's server-side error, not by "no probe ends in a Database error". Probes that end in a Database error by design may then join the suite.
+- **The persisted-column claim is tested beyond a plain read.** `mssql_plan_reads_persisted_computed_columns` also filters and groups on the persisted column. If SQL Server expands the column to its function there, so the plan holds a `UserDefinedFunction` element and the query is refused, the build records it and the Azure guide (T-014) and the Security material (T-012) say a persisted computed column "usually" reads, naming the case that is refused.
+Alternatives rejected: leaving both as recorded nits (the probe suite would stay narrower than it needs to be, and the documents might overstate what reads).
+
+## D-159 — The T-SQL lexer refuses other line separators inside a `--` comment
+Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Rationale: the spec says `--` runs to the next CR or LF, and that other line separators do not end it. A VT, FF, NEL, U+2028 or U+2029 inside such a comment is read by SQL Server as part of the comment, but by a log viewer or editor as a line break, so a Security reviewer reading the Audit record (with Redaction off) would see the rest of the comment as SQL. The lexer refuses the text as not valid T-SQL instead. This narrows what is accepted and never changes how accepted text is read.
+Alternatives rejected: accepting them as the spec's letter allows (the logged SQL could then look different from what ran).
+
+## D-160 — The persisted-column claim held when filtered and grouped
+Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Rationale: D-158 asked the build to test a `PERSISTED` computed column under a filter and a `GROUP BY` too, and to soften the documents to "usually" if SQL Server expanded it. Measured on SQL Server 2022: the plan for `SELECT x.cp, COUNT(x.id) … WHERE x.cp > 3 GROUP BY x.cp` holds no `UserDefinedFunction` element and the query reads, as the plain read does. So the Azure guide and the Security material say a `PERSISTED` computed column reads, without "usually". `mssql_plan_reads_persisted_computed_columns` fails if that ever changes.
+Alternatives rejected: writing "usually" anyway (it would describe a refusal nobody has observed).
+
+## D-161 — `node_adapter_offers_list_tables_alone` is removed
+Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Rationale: S-013's test locked the Node adapter's tool list to `list_tables` alone, which this slice changes by design. `mssql_tools_list_has_query_and_list_tables` (T-008) asserts the new list through the same Node adapter, so the old test is removed rather than edited. The spec named the two documentation tests T-014 replaces, and not this one.
+Alternatives rejected: keeping it with a new expectation (two tests asserting one list).
+
+## D-162 — S-007 test corrections made after their failures were recorded
+Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Rationale: some of this slice's tests were wrong in ways no implementation could satisfy, and were corrected rather than worked around in the code:
+- `mssql_connection_closed_when_session_cannot_be_restored` compared `@@SPID`, which SQL Server reuses for a new connection. It now marks the session with `CONTEXT_INFO` and checks that the next call's session is unmarked. Its failure was recorded again, with the connection left open instead of closed.
+- `mssql_plan_requires_exactly_one_select_statement` named `USE master`, which the suite's own rule forbids in test files. It names `USE tempdb`, which shows the same thing. Its failure was recorded again, with the one-statement check disabled.
+- `readme_says_mssql_answers_from_rows` and `staff_guide_says_mssql_answers_from_rows` were first recorded while their file did not parse. Both were recorded again, each with the documents' old wording put back.
+- Outside any test body: the probe `OUTER APPLY` over `ps.staff` now reads `c.id`. Without it, the two fixtures differed in whether `ps.customers` is fully readable, which `list_tables` shows, as well as in `ps.staff`, so the answers differed for a reason that discloses nothing. The tool test no longer counts "staff" as an Object name, because every description says "Staff member". The plan fixture drops its schema-bound functions in dependency order, and names its `master` statements literally.
+Alternatives rejected: changing the implementation to fit the tests (each test, not the code, was wrong).
+
+## D-163 — The MS SQL Server integration tests run one file at a time
+Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Rationale: with this slice's three new integration files, the whole suite failed on SQL Server deadlocks (error 1205) in two runs out of three. The Database account check, which every catalog read runs, reads server-level catalogs while other files create and drop logins on the same Docker server. `vitest.config.ts` now puts `test/mssql/**/*.int.test.ts` in a project of its own that runs one file at a time, beside every other file in parallel. The suite then passed: 503 tests, 68 files. A Deployment does not meet this, because no Tool call makes or drops logins.
+Alternatives rejected: retrying a catalog read that SQL Server chose as a deadlock victim (a product change the spec does not ask for, made to suit the test environment); running the whole suite one file at a time (several minutes slower for no gain).

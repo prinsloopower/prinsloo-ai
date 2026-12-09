@@ -95,6 +95,45 @@ With Redaction on, the default, comments are removed from logged SQL, because an
 
 A record is at most 64 KiB. Longer SQL is cut, marked `…[cut]`, and the record says `shortened: true`.
 
+## MS SQL Server
+
+Everything above describes PostgreSQL. On MS SQL Server the same guarantees hold, reached differently.
+
+**The four steps.**
+1. **Size.** A query over 64 KiB is refused unread.
+2. **Structure.** The Server's own T-SQL parser reads the query. It accepts only MS SQL Server's [supported constructs](constructs.md), and refuses everything else, rather than refusing a list of known dangers. The names rules are the same as on PostgreSQL: every table is a two-part `schema.table` on the Agent's Visible objects, and every column is qualified and among that table's Visible, readable columns. `sys` and `INFORMATION_SCHEMA` are refused.
+3. **Plan.** On the connection that will run it, inside the transaction, the query is planned with `SET SHOWPLAN_XML ON`, which compiles it and does not run it. The plan must hold exactly one statement, a SELECT. It must have no user-defined or CLR function call. Every table it reads must be in this database and one the query named. **SQL Server checks permissions while it plans,** so a hidden table or column and a missing one fail the same way, and get the same sentence.
+4. **Execution.** The query runs inside `BEGIN TRANSACTION`, capped at the Row limit plus one row with `SET ROWCOUNT`, and the transaction is always rolled back. After every query, the connection's session is restored before it is used again; a connection that cannot be restored is closed.
+
+**No read-only mode.** MS SQL Server has no read-only transaction. What keeps writes out instead is:
+- the one-SELECT structure;
+- the plan's single SELECT statement, with no `UserDefinedFunction` or `CLRFunction` element;
+- the Database account check, which refuses an account holding anything beyond `SELECT`, `CONNECT` and `SHOWPLAN`;
+- a transaction that is always rolled back.
+
+**What runs that is not the Agent's own SQL.** A security policy's inline predicate runs as the Database administrator wrote it, and decides which rows come back. It is **trusted like grants**, as PostgreSQL's row-level security policies are. A reviewer should review security policies as part of the grants.
+
+**Readable types.** Columns of CLR types (`geography`, `geometry`, `hierarchyid` and user CLR types) and of `sql_variant`, and alias types over them, cannot be read, nor can any type the Server does not list, such as Azure SQL Database's `json` and `vector`. Other alias types read as their base types. `list_tables` still lists every such column.
+
+**A table read for no column.** SQL Server requires `SELECT` on the whole table for `COUNT(*)` or a bare `CROSS JOIN`. On a table whose columns are not all granted, the Agent names a column instead.
+
+**Policies, indexed views and computed columns.** A table may not be queryable, and a computed column cannot be read, when:
+- a security policy covers the table, and its predicate reads another table or calls a scalar function SQL Server does not inline;
+- an indexed view SQL Server matches covers the table;
+- a computed column that is not `PERSISTED` calls a user-defined function or a CLR method.
+
+Every query over such a table gets the one planning sentence. Whether SQL Server inlines a function depends on its body and on `INLINE`; `INLINE` is the cause to check. A `PERSISTED` computed column is read from storage and reads normally.
+
+**What the Database account needs.** It holds `SHOWPLAN`, so the plan step can run, and its grants still cap every read.
+
+**Value limits.** Decimal values are exact to 15 significant digits, times are given to the millisecond, and `datetimeoffset` values are given in UTC.
+
+**The Audit record.** The same fields as on PostgreSQL. With Redaction on, the default, comments become one space and every string and number literal becomes `?`. Type modifiers (`varchar(50)`), `CONVERT` styles and a SELECT's own `ORDER BY` ordinals stay. Anything that is not one supported SELECT is logged as `<unparsed: N chars>`. The Request text is never redacted. Records reach Log Analytics a few minutes after they are written, and are kept for the workspace's retention, 30 days by default.
+
+**Results** are sent to the AI provider, as on PostgreSQL.
+
+The adversarial probe suite for MS SQL Server (`test/mssql/probe.int.test.ts`) runs every probe over two databases that differ only in whether a hidden table and column exist, and requires identical answers. Its fixture has a column computed by a function that raises an error if it ever runs; no probe may end in a Database error.
+
 ## Retention
 
 As for every Audit record (visibility.md): Workers Logs keeps **3 days on the Free plan and 7 on Paid**, per Cloudflare's documentation. Measured on the project's own Deployment on 2026-10-31, on the Free plan, records were kept longer than documented: one 5 days 22 hours old was still there, and records 9 days old were gone. Plan around the documented figures; visibility.md says why.

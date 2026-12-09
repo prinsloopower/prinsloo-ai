@@ -144,8 +144,16 @@ describe("the Deployment kit's docs", () => {
     expect(development).toContain("az bicep not found: <n> Azure template tests skipped");
   });
 
-  it("staff_guide_says_mssql_lists_tables_only", () => {
-    expect(read("deploy/cloudflare/staff.md")).toMatch(/MS SQL Server[^.]*can list the tables[^.]*cannot yet answer questions from their rows/);
+  it("staff_guide_says_mssql_answers_from_rows", () => {
+    const staff = read("deploy/cloudflare/staff.md");
+    expect(staff).toContain("It shows you figures from the rows themselves.");
+    expect(staff).not.toMatch(/cannot yet answer|list the tables for now/);
+  });
+
+  it("readme_says_mssql_answers_from_rows", () => {
+    const readme = read("README.md");
+    expect(readme).toMatch(/MS SQL Server on Azure SQL Database[^\n]*answers questions from the rows of the tables a Staff member may query/);
+    expect(readme).not.toMatch(/does not yet answer/);
   });
 });
 

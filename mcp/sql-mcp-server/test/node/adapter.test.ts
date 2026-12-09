@@ -186,14 +186,6 @@ describe("the Node adapter serves the shared app", () => {
     expect(SERVER_INFO.version).toBe(pkg.version);
   });
 
-  it("node_adapter_offers_list_tables_alone", async () => {
-    const h = await nodeHarness();
-    const s = await signIn(h);
-    const res = await callMcp(h, s.access_token);
-    const body = (await res.json()) as { result: { tools: { name: string }[] } };
-    expect(body.result.tools.map((t) => t.name)).toEqual(["list_tables"]);
-  });
-
   it("node_adapter_writes_audit_record_to_stdout", async () => {
     const h = await nodeHarness();
     const s = await signIn(h);

@@ -180,6 +180,8 @@ Answered by the product owner, 2026-10-25: trust conversions like policies. See 
 Raised by: amendment critique (D-084) | Blocks: slice-spec for S-007
 security.md now lists `AT TIME ZONE` for MS SQL Server (D-084). ADR-005 and the Redaction rule use `node-sql-parser`'s T-SQL AST, and version 5.4.0 cannot parse it: it reads `AT` as an alias and stops at `TIME`. Unless that changes, S-007's structural layer refuses a construct security.md supports, and its Redaction logs such SQL as `<unparsed>`. Options: a newer or patched parser; a narrow pre-parse rewrite whose correctness the plan check (SHOWPLAN) backs; or dropping `AT TIME ZONE` from the MS SQL Server column. T-SQL also takes Windows time-zone names (`'South Africa Standard Time'`), not IANA names, which S-004's and S-008's benchmark questions must allow for.
 
+Answered by the product owner, 2026-12-07: "Own parser". See D-151.
+
 ## Q-036 — What is a fault in the Server's own work called, and how is it recorded?
 Raised by: code-review (S-003, review 3) | Blocks: nothing; affects the domain model, data-model.md and S-010
 The domain model gives a Tool call three outcomes: it runs, it ends in a Refusal, or it ends in a Database error, defined as the Database rejecting a Statement the Server sent. Since S-003's second rework, a fault inside the Server's own work during a Tool call has a fourth kind of ending, though nothing was sent. The example is the PostgreSQL parser failing to load. It is recorded as a Database error of class `other` (D-089):
@@ -289,3 +291,7 @@ Answered by D-139: the deploy runs D-139's four-step check against `sql-mcp:loca
 Raised by: review (S-006) | Blocks: nothing
 D-131 has the container's fetch guard also refuse `0.0.0.0/8`, `240.0.0.0/4` and `::`, and the shipped Security material now states the wider list. security.md's Fetches rule still lists only loopback, RFC 1918, link-local, CGNAT, ULA and multicast. Should the system spec be amended to match, as Q-043 asks for TLS?
 Answered by D-143: yes, at the system spec's next revision.
+
+## Q-050 — Does an Audit record over 16 KiB reach Log Analytics as one row?
+Raised by: slice-spec (S-007) | Blocks: nothing; affects J-008 on Azure
+The Audit logger writes a record of up to 64 KiB as one line, with the SQL cut to fit (data-model.md). Container runtimes commonly split a console line longer than 16 KiB into parts. If Container Apps does, a long query's Audit record arrives in `ContainerAppConsoleLogs_CL` as several rows, and the guide's queries, which parse `Log_s` as JSON, miss it. S-007's live task measures it with a long query. If records are split, the options are a 16 KiB cap on Azure, or a guide query that joins the parts.

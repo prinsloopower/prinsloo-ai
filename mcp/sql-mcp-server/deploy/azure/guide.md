@@ -64,7 +64,10 @@ Save this as `reader.sql`, with your own schema, tables and columns:
 CREATE USER sqlmcp_reader WITH PASSWORD = '$(READER_PASSWORD)';
 GRANT SELECT ON sales.orders TO sqlmcp_reader;
 GRANT SELECT ON sales.customers (id, name, region) TO sqlmcp_reader;   -- some columns only
+GRANT SHOWPLAN TO sqlmcp_reader;
 ```
+
+`SHOWPLAN` lets the Server have each query planned before it runs, which is how it checks what the query would read. It reads no data and is the one permission beyond `SELECT` the account check allows.
 
 The Database administrator runs it in your database, never in `master`, signed in as a login that can create users. Generate the password rather than choosing one: it is never typed or pasted, which can silently change it, and letters and digits need no escaping in SQL or in the connection string. It lives in a shell variable, so it is in neither the file nor your shell history:
 
@@ -84,6 +87,10 @@ WHERE grantee_principal_id = USER_ID('public') AND class = 1 AND major_id > 0 AN
 ```
 
 Expect no rows. For each row, either revoke it, as in `REVOKE SELECT ON sales.lookup FROM public;`, or keep its schema outside `BOUNDARY` (section 6).
+
+**Tables and columns queries cannot read.** A table may not be queryable when a security policy's predicate reads another table or calls a scalar function SQL Server does not inline, or when an indexed view SQL Server matches covers it. Every query over it is refused with the same sentence. A computed column that is not `PERSISTED` and calls a user-defined function or CLR method cannot be read. Whether SQL Server inlines a function depends on its body and on `INLINE`, which is the cause to check. Columns of CLR types, such as `geography`, and of `sql_variant` cannot be read either; `list_tables` still lists them.
+
+**Value limits.** Decimal values past 15 significant digits are approximate, times are given to the millisecond, and datetimeoffset values are given in UTC.
 
 **Serverless databases.** On a serverless database with auto-pause, the first question after a pause can end as a Database error of class `connection`, and the next one succeeds, because the database takes longer than 5 seconds to wake. Where that matters, turn auto-pause off.
 
@@ -244,7 +251,7 @@ What `/healthz` can report instead:
 
 Send Staff members [staff.md](../cloudflare/staff.md), with the address `<publicUrl>/mcp`. Its steps for Claude and ChatGPT are the same on every cloud.
 
-On MS SQL Server, this release lists the tables a Staff member may query, but does not yet answer questions from their rows.
+On MS SQL Server, the AI tool answers questions from the rows of the tables a Staff member may query.
 
 Grants take effect on the Server's next Tool call, with no redeploy. An AI tool can answer from what it already said in a conversation without calling the Server, so check a grant or a revoke in a new conversation. To take a table back, `REVOKE SELECT ON sales.orders FROM sqlmcp_reader;`.
 

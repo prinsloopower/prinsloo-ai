@@ -1,5 +1,11 @@
 import type { VisibleObjects } from "../visibility.js";
 
+/** Agent-written query text is accepted up to this many bytes, on every Engine. */
+export const QUERY_MAX_BYTES = 64 * 1024;
+
+/** A text's length in UTF-8 bytes, which the size step counts. */
+export const utf8Length = (s: string) => new TextEncoder().encode(s).length;
+
 /**
  * Whether the Database account can reach every table at once: itself, through any
  * role it is a member of (with or without inherited rights), or through the session it connected as.

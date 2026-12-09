@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { table } from "../markdown.js";
 
 const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : "");
@@ -166,8 +167,27 @@ describe("the Azure Deployment guide", () => {
     expect(check).toMatch(/[Ee]xclude the Deployment's host[^.]*, then run the checks again/);
   });
 
-  it("azure_guide_says_mssql_lists_tables_only", () => {
-    expect(section(8)).toMatch(/lists the tables[^.]*but does not yet answer questions from their rows/);
+  it("azure_guide_says_mssql_answers_from_rows", () => {
+    expect(section(8)).toMatch(/On MS SQL Server, the AI tool answers questions from the rows of the tables a Staff member may query/);
+    expect(guide()).not.toMatch(/does not yet answer|lists the tables[^.]* only/);
+  });
+
+  it("azure_guide_grants_showplan", () => {
+    const sql = section(2).split("```")[1] ?? "";
+    expect(sql).toContain("GRANT SHOWPLAN TO sqlmcp_reader;");
+    expect(section(2)).toMatch(/`SHOWPLAN`[^.]*plan/);
+    expect(read("test/mssql/contained-user.sql")).toContain("GRANT SHOWPLAN TO sqlmcp_reader;");
+    expect(read("test/mssql/schema.sql")).toContain("GRANT SHOWPLAN TO sqlmcp_reader;");
+  });
+
+  it("azure_guide_discloses_unqueryable_tables_and_value_limits", () => {
+    const account = section(2);
+    expect(account).toMatch(/security policy[^.]*predicate reads another table or calls a scalar function SQL Server does not inline/);
+    expect(account).toMatch(/indexed view/);
+    expect(account).toMatch(/computed column that is not `PERSISTED`[^.]*user-defined function or CLR method[^.]*cannot be read/);
+    expect(account).toMatch(/`INLINE`/);
+    expect(account).toContain(MSSQL_VALUE_LIMITS);
+    expect(MSSQL_VALUE_LIMITS).not.toBe("");
   });
 
   it("azure_guide_rollback_checks_release_notes_for_v_change", () => {

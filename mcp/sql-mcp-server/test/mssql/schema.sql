@@ -36,4 +36,5 @@ INSERT INTO sqlmcp_test.staff VALUES (1, N'Casey', 50000.00);
 GO
 GRANT SELECT ON sqlmcp_test.orders TO sqlmcp_reader;
 GRANT SELECT ON sqlmcp_test.customers (id, name, region) TO sqlmcp_reader;
+GRANT SHOWPLAN TO sqlmcp_reader;
 GO
