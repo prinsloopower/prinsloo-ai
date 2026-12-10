@@ -18,14 +18,34 @@ What happened to the first round's findings:
 - Six nits are resolved. Five are left on purpose under D-164 and appear below.
   The cut-short nit also remains.
 
-## gap — the rejected term "temporary table" names T-SQL `#` tables
-Where: docs/security-material/constructs.md:25
+## Round 3
+Reviewed: commit 752e997, with a fresh-context check of the whole slice for
+every rejected domain alias, and of the fix commits cdbc4ee and 752e997.
+Tests: `npm test` → 503 passed, 0 failed (68 files).
+
+The round-2 gap is resolved. The rejected term "temporary table" named T-SQL
+`#` tables in docs/security-material/constructs.md:25 and
+src/engine/tsql-lexer.ts:104. It also appeared in T-001's test name and in the
+slice spec. All of these now say "`#` and `##` names". The test is renamed
+`tsql_lexer_refuses_variables_hash_names_and_odbc_escapes` and recorded red
+again. The spec also stops calling type readability "an allow-list" (D-165,
+the spec's Revision 6). The red-count nit is resolved by D-164's correction.
+
+## nit — `idp` names the Identity provider in the slice's tool test
+Where: test/mssql/tool.test.ts:24
 Axis: standards and naming
-The domain model rejects "temporary table" as an alias of Created object. The
-same phrase is at src/engine/tsql-lexer.ts:104. A Security reviewer reading the
-Security material in the domain's terms would conclude that Created objects are
-refused on MS SQL Server, but they are Visible in their Conversation. Both lines
-are new in this slice. Fix: write "`#` and `##` names" in both places.
+The domain model rejects "IdP" as an alias of Identity provider. The slice
+copies a convention the codebase already uses (`IDP_ISSUER` in src/config.ts,
+and `const idp` in test/node/adapter.test.ts), so renaming it here alone would
+make this slice differ from the rest. It needs either a codebase-wide rename or
+a recorded exception, as "login" has.
+
+## nit — the spec's Text rule now repeats `#` in its own gloss
+Where: docs/slices/S-007/spec.md:33
+Axis: standards and naming
+"identifiers starting `@`, `@@` or `#` (… `#` and `##` names)" no longer says
+what a `#` name is. The obvious gloss, "session", is itself a rejected alias of
+Created object.
 
 ## nit — one sentence has three names
 Where: src/engine/mssql.ts:57
@@ -66,17 +86,10 @@ test/tsql/lexer.test.ts:71. They are refused at the lexer before any Database is
 reached, so comparing two Databases would add little. Still, the corpus is not
 literally "every probe in this spec".
 
-## nit — the fix commit says seven tests were recorded red, but there are six records
-Where: .sdlc/red.jsonl:591
-Axis: spec and scope
-Commit 42c8ff7's message says seven, and `red.jsonl` gained six. A reader
-auditing the records against the commit message looks for a seventh that does
-not exist.
-
 ## nit — the cut-short notice is not shown at the tool level on MS SQL Server
 Where: test/mssql/query.int.test.ts:128
 Axis: spec and scope
 `cutShort` is asserted only at the Database layer. If tool wiring that only
 MS SQL Server uses dropped the notice, no test would catch it.
 
-Verdict: hold (0 blockers, 1 gap, 8 nits)
+Verdict: pass (0 blockers, 0 gaps, 9 nits)
