@@ -30,7 +30,7 @@ ADR-005's three layers on MS SQL Server, run as the four steps below, in order. 
      - **Identifiers:**
        - **Regular:** an ASCII letter or `_`, then ASCII letters, ASCII digits and `_`. A non-ASCII name must be delimited.
        - **Delimited:** `[…]` with `]]` for `]`, or `"…"` with `""` for `"`. The content may hold any character but NUL.
-       - **Refused:** identifiers starting `@`, `@@` or `#` (variables, system functions, temporary tables), and a `$` anywhere.
+       - **Refused:** identifiers starting `@`, `@@` or `#` (variables, system functions, `#` and `##` names), and a `$` anywhere.
      - **Literals:**
        - **Strings:** `'…'` with `''` for `'`, optionally prefixed by an uppercase `N`. A lowercase `n` before a quote is an identifier followed by a string, and so fails to parse.
        - **Numbers:** `digits [. digits] [e|E [+|-] digits]`. A number must not be followed directly by a letter, digit, `_` or `.`. So `1e`, `1email`, `.5`, `1.` and `1..2` fail to parse, though SQL Server reads each of them some way.
@@ -255,7 +255,7 @@ One record per `query` Tool call, as on PostgreSQL (D-082, D-086 to D-089):
 - On a test database with a case-sensitive collation, `SELECT c.id AS Email FROM sqlmcp_test.customers AS c, (SELECT 1 AS email) AS s ORDER BY email` is refused before the Database with the "qualify" sentence, whether or not a hidden `customers.email` exists.
 - `SELECT * FROM sqlmcp_test.customers` (some columns granted) and `SELECT COUNT(*) FROM sqlmcp_test.customers AS c` are refused with D-082's `*` sentence. `SELECT * FROM sqlmcp_test.orders` (fully granted) and `SELECT COUNT(*) FROM sqlmcp_test.customers AS c WHERE c.id > 0` run.
 - On a granted test table, these columns are refused with the type sentence under any probe that reads them: one of a CLR type (`geography`), one of `sql_variant`, and one of an alias type over `sql_variant`. `list_tables` still lists them.
-- Readability is an allow-list of the `system_type_id`s that **Values** lists. A catalog row carrying any other id, such as one SQL Server 2022 never uses (Azure SQL Database's `json` and `vector` cannot be created on 2022), is marked unreadable.
+- Readability is a fixed list of the `system_type_id`s that **Values** lists. A catalog row carrying any other id, such as one SQL Server 2022 never uses (Azure SQL Database's `json` and `vector` cannot be created on 2022), is marked unreadable.
 - On a test database with a case-sensitive collation, `Sales.orders` and `sales.orders` are both granted and `BOUNDARY` includes only `Sales`. Then `SELECT o.id FROM sales.orders AS o` is refused, by the structure step or by the plan step's exact comparison, and never runs. `SELECT o.id FROM Sales.orders AS o` runs.
 - At the plan step, with the structure step bypassed in a test:
   - a hidden table, a missing table, a hidden column and a missing column each get the plan sentence. None of the driver's text appears;
@@ -347,7 +347,7 @@ One record per `query` Tool call, as on PostgreSQL (D-082, D-086 to D-089):
 ## Tasks
 
 ### T-001 — The T-SQL lexer reads text as SQL Server does
-Verified by: tsql_lexer_reads_identifiers_literals_and_comments, tsql_lexer_nests_block_comments, tsql_lexer_refuses_variables_temp_tables_and_odbc_escapes, tsql_lexer_accepts_only_listed_whitespace_and_line_ends, tsql_lexer_refuses_numbers_sql_server_reads_otherwise
+Verified by: tsql_lexer_reads_identifiers_literals_and_comments, tsql_lexer_nests_block_comments, tsql_lexer_refuses_variables_hash_names_and_odbc_escapes, tsql_lexer_accepts_only_listed_whitespace_and_line_ends, tsql_lexer_refuses_numbers_sql_server_reads_otherwise
 
 ### T-002 — The parser accepts every construct in security.md's MS SQL Server column, and only those
 Verified by: tsql_parser_accepts_every_supported_construct, tsql_parser_reads_dateparts_as_keywords, tsql_parser_casts_only_to_listed_types, tsql_query_check_refuses_writes_and_session_statements, tsql_query_check_refuses_more_than_one_statement, tsql_query_check_refuses_into_for_option_and_hints, tsql_query_check_refuses_unlisted_functions_and_rowset_functions, tsql_query_check_refuses_methods_sequences_and_collate, tsql_query_check_refuses_unlisted_convert_styles, tsql_query_check_bounds_type_modifiers, tsql_parser_accepts_inner_order_by_only_with_top_or_offset, tsql_refusals_use_d082_sentence_per_case, tsql_query_check_bounds_query_size, tsql_deeply_nested_query_refused_as_query_check
@@ -489,7 +489,7 @@ Revision 4, 2026-12-07 (D-156), after the product owner chose "Fix, then critiqu
   - `PERSISTED` computed columns read, with a Proven-by line;
   - the plan's `Database` is compared with `DB_NAME()`, with a Proven-by line;
   - a derived table, CTE, `APPLY` or subquery may carry `ORDER BY` with `TOP` or `OFFSET`, with a Proven-by line for "latest per group";
-  - readability is an allow-list of `system_type_id`s, with a Proven-by line testable on SQL Server 2022;
+  - readability is a fixed list of `system_type_id`s, with a Proven-by line testable on SQL Server 2022;
   - type modifiers over 8000 are refused;
   - the write-guard lists name `CLRFunction`.
 

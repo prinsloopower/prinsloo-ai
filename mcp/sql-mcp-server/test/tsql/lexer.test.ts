@@ -44,7 +44,7 @@ describe("T-SQL lexer", () => {
     for (const bad of ["/* /* */ SELECT 1", "SELECT 1 /*"]) expect(() => lexTsql(bad), bad).toThrow(TsqlLexError);
   });
 
-  it("tsql_lexer_refuses_variables_temp_tables_and_odbc_escapes", async () => {
+  it("tsql_lexer_refuses_variables_hash_names_and_odbc_escapes", async () => {
     for (const sql of ["@x", "@@VERSION", "#t", "##t", "$1.50", "$IDENTITY", "0x01", "a$b", "{", "&", "|", "^", "~", "::"]) {
       expect(lexTsql(sql).some((t) => t.kind === "refused"), sql).toBe(true);
     }
