@@ -429,7 +429,7 @@
     {
       "id": "S-007",
       "title": "Answering questions from MS SQL Server",
-      "status": "reviewed",
+      "status": "deployed",
       "traces": [
         "J-004",
         "J-008",
@@ -459,6 +459,11 @@
           "result": "pass",
           "by": "model",
           "at": "2026-12-10T03:00:13+00:00"
+        },
+        "deploy": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-10T21:51:11+00:00"
         }
       }
     },
