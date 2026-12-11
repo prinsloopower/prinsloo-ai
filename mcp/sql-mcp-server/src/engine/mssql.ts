@@ -90,7 +90,7 @@ export function checkMssqlPlan(xml: string, database: string, named: NamedTable[
     return { kind: "plan_refused", unaccounted: false };
   }
   const accounted = new Set(named.map((n) => `${n.schema}\u0000${n.table}`));
-  for (const e of elements) {
+  for (const e of elements.filter((e) => e.name === "Object" || e.name === "ColumnReference")) {
     const db = e.attrs.get("Database");
     const schema = e.attrs.get("Schema");
     const table = e.attrs.get("Table");

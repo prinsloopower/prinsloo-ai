@@ -31,6 +31,23 @@ slice spec. All of these now say "`#` and `##` names". The test is renamed
 again. The spec also stops calling type readability "an allow-list" (D-165,
 the spec's Revision 6). The red-count nit is resolved by D-164's correction.
 
+## Round 4
+Reopened on 2026-12-10, after the live run on Azure found the blocker below.
+
+## blocker — the plan check refuses most real queries on Azure SQL Database
+Where: src/engine/mssql.ts:93
+Axis: spec and scope
+The spec's plan step compares each `Object` and `ColumnReference` element's
+database, schema and table. `checkMssqlPlan` compares every element that
+carries those three attributes, so it also compares `StatisticsInfo`, the
+statistics the optimizer used. On Azure SQL Database that element names the
+database by an internal ID, not by `DB_NAME()`. Any query whose plan uses
+statistics, such as a join or a `GROUP BY`, is refused as `hidden_object`. On
+`sql-mcp-test`, "How many orders are there per region?" was refused, and the
+Agent worked around it by reading both tables. Past the Row limit, that
+gives wrong figures. SQL Server 2022 in Docker names the database the same in
+every element, so no test failed.
+
 ## nit — `idp` names the Identity provider in the slice's tool test
 Where: test/mssql/tool.test.ts:24
 Axis: standards and naming
@@ -92,4 +109,4 @@ Axis: spec and scope
 `cutShort` is asserted only at the Database layer. If tool wiring that only
 MS SQL Server uses dropped the notice, no test would catch it.
 
-Verdict: pass (0 blockers, 0 gaps, 9 nits)
+Verdict: fail (1 blocker, 0 gaps, 9 nits)
