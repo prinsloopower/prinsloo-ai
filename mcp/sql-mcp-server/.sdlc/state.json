@@ -429,7 +429,7 @@
     {
       "id": "S-007",
       "title": "Answering questions from MS SQL Server",
-      "status": "specified",
+      "status": "built",
       "traces": [
         "J-004",
         "J-008",
@@ -453,7 +453,7 @@
         "build": {
           "result": "pass",
           "by": "script",
-          "at": "2026-12-09T21:33:18+00:00"
+          "at": "2026-12-11T02:12:39+00:00"
         },
         "review": {
           "result": "fail",
