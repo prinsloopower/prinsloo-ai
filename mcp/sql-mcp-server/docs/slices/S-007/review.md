@@ -31,10 +31,31 @@ slice spec. All of these now say "`#` and `##` names". The test is renamed
 again. The spec also stops calling type readability "an allow-list" (D-165,
 the spec's Revision 6). The red-count nit is resolved by D-164's correction.
 
+## Round 5
+Reviewed: commit c89d39e (diff c50ae8d..c89d39e), both axes in fresh context.
+Tests: `npm test` → 504 passed, 0 failed (68 files). `npm run typecheck` passes.
+Targeted: `npx vitest run test/mssql/plan.test.ts test/mssql/plan.int.test.ts`
+→ 18 passed. `test/export/export.test.ts` → 19 passed.
+
+The round-4 blocker is resolved: `checkMssqlPlan` compares only `Object` and
+`ColumnReference` elements, as the spec says.
+
+Narrowing it lets no read through. In plans generated on SQL Server 2022, the
+only other elements naming a table were `StatisticsInfo` and `MissingIndex`, and
+every table read had an `Object`. Policy predicates, matched indexed views and
+temporal history were all refused. One behaviour changes: when the optimizer
+removes a hidden table from the plan and reads nothing from it, the query now
+runs. That matches the spec.
+
+Not confirmed: that this is enough on Azure. The optimizer's warnings hold
+`ColumnReference` elements, which are still compared. If Azure wrote its
+internal ID there, valid queries would be refused, not hidden rows shown. T-013
+tests it live.
+
 ## Round 4
 Reopened on 2026-12-10, after the live run on Azure found the blocker below.
 
-## blocker — the plan check refuses most real queries on Azure SQL Database
+The blocker, now resolved: the plan check refused most real queries on Azure SQL Database.
 Where: src/engine/mssql.ts:93
 Axis: spec and scope
 The spec's plan step compares each `Object` and `ColumnReference` element's
@@ -109,4 +130,33 @@ Axis: spec and scope
 `cutShort` is asserted only at the Database layer. If tool wiring that only
 MS SQL Server uses dropped the notice, no test would catch it.
 
-Verdict: fail (1 blocker, 0 gaps, 9 nits)
+## nit — the code does not say why only two plan elements are compared
+Where: src/engine/mssql.ts:93
+Axis: standards and naming
+The reason is in the test, the spec and D-166 only. A later reader could take
+the filter for a narrowed safety check and widen it; the new test would fail.
+
+## nit — the loop and its filter both name their variable `e`
+Where: src/engine/mssql.ts:93
+Axis: standards and naming
+Readability only.
+
+## nit — "objects" in `mssql_plan_compares_only_objects_and_columns` can be misread
+Where: test/mssql/plan.test.ts:27
+Axis: standards and naming
+It means the plan's `Object` elements. In the domain model an Object is a table
+or a column.
+
+## nit — the deployment record predates the live run
+Where: docs/slices/S-007/deploy.md:27
+Axis: standards and naming
+It says no query has run on Azure. The next deployment rewrites it.
+
+## nit — "Other elements are not reads" is too broad
+Where: docs/slices/S-007/spec.md:100
+Axis: spec and scope
+`RemoteQuery` and `RemoteScan`, for linked servers and Azure external tables,
+are reads with no `Object`. The check never covered them, so nothing is lost,
+but a later slice on external tables could trust the sentence.
+
+Verdict: pass (0 blockers, 0 gaps, 14 nits)
