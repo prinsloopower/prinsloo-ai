@@ -429,7 +429,7 @@
     {
       "id": "S-007",
       "title": "Answering questions from MS SQL Server",
-      "status": "deployed",
+      "status": "verified",
       "traces": [
         "J-004",
         "J-008",
@@ -464,6 +464,12 @@
           "result": "pass",
           "by": "script",
           "at": "2026-12-11T02:58:17+00:00"
+        },
+        "verify": {
+          "result": "pass",
+          "by": "human",
+          "at": "2026-12-11T03:34:35+00:00",
+          "quote": "verified, and yes to the ca"
         }
       }
     },
