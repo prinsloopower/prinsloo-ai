@@ -153,3 +153,7 @@
 {"iteration": 1, "phase": "design", "slice": null, "gate": "pass", "duration_s": null, "rework_count": 0, "defects_found": 0, "output_bytes": 1365}
 {"iteration": 1, "phase": "architecture", "slice": null, "gate": "pass", "duration_s": null, "rework_count": 2, "defects_found": 0, "output_bytes": 35165}
 {"iteration": 1, "phase": "system-spec", "slice": null, "gate": "pass", "duration_s": null, "rework_count": 2, "defects_found": 0, "output_bytes": 63597}
+{"iteration": 1, "phase": "slice-spec", "slice": "S-008", "gate": "hold", "duration_s": null, "rework_count": 0, "defects_found": 5, "output_bytes": 23318}
+{"iteration": 1, "phase": "slices", "slice": null, "gate": "hold", "duration_s": null, "rework_count": 1, "defects_found": 1, "output_bytes": 18486}
+{"iteration": 1, "phase": "slices", "slice": null, "gate": "pass", "duration_s": null, "rework_count": 1, "defects_found": 0, "output_bytes": 18486}
+{"iteration": 1, "phase": "slice-spec", "slice": "S-008", "gate": "pass", "duration_s": null, "rework_count": 0, "defects_found": 0, "output_bytes": 24511}

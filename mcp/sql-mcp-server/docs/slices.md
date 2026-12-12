@@ -48,18 +48,18 @@ Traces: J-004, J-008, R-002, R-004, R-006, R-011, R-015
 After: S-003, S-013
 
 ## S-008 — Measuring MS SQL Server
-Delivers: the project can state, for MS SQL Server as for PostgreSQL, the benchmark's correctness and give-up figures, and that the visibility test run shows no Hidden object names at the read-only tier. One timed Azure deployment by someone new to the project is recorded in the deployment trial log.
+Delivers: the project can state, for MS SQL Server as for PostgreSQL, the benchmark's correctness and give-up figures, and that the visibility test run shows no Hidden object names at the read-only tier. One timed Azure deployment by the product owner, from the public docs alone, is recorded in the deployment trial log. The trial by someone new to the project stays owed for the release (D-173, Q-039).
 Traces: J-001, R-003, R-012, R-013
 After: S-004, S-007
 
 ## S-009 — A Security reviewer approves a read-only Deployment
-Delivers: a Security reviewer can approve or reject a read-only Deployment on either pairing, knowing what it exposes, who can call it and what it records, and the PRD's reviewer-walkthrough metric is met on a reference Deployment. Write tiers are not yet theirs to judge.
-Traces: J-007, R-014
+Delivers: a Security reviewer can approve or reject a read-only Deployment on either pairing, knowing what it exposes, who can call it and what it records, and the PRD's reviewer-walkthrough metric is met on a reference Deployment. They can rely on two reports from both test Deployments: the sign-in test run, and the audit check over every record left by test runs made for this slice, within the Host's log retention (D-174). Write tiers are not yet theirs to judge.
+Traces: J-002, J-007, J-008, R-009, R-010, R-011, R-014
 After: S-005, S-008
 
 ## S-010 — Changing and deleting a record
-Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. At read-only there is no write or delete tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170).
-Traces: J-005, J-009, R-003, R-005, R-007, R-008
+Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. At read-only there is no write or delete tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170). S-009's audit check also passes over the records the matrix leaves, with no literal value from a write tool's inputs in any of them while Redaction is on.
+Traces: J-005, J-008, J-009, R-003, R-005, R-007, R-008, R-010, R-011
 After: S-009
 Combines the earlier S-010 and S-011 (D-168). Both tiers are checked by hand from Claude and from ChatGPT, and one round of that covers both.
 
@@ -133,3 +133,9 @@ Checklist:
 Verdict: hold (0 blockers, 1 gap, 2 nits)
 
 Hold resolved by the product owner, 2026-12-11: "Treat as read-write-delete". `PERMISSION_TIER=full` stays valid and offers exactly the read-write-and-delete tools until creating a table ships. S-010 says so, and its tier test matrix covers the setting. D-170 is rewritten as the product owner's decision. The system spec's wording is Q-051, for its re-gate. Nits: PRD step 7 now rests on D-169. D-039 is marked superseded, and D-030 amended. Q-029 now blocks the deferred create-table work.
+
+Amendment, 2026-12-12, directed by the product owner. On S-008's trial (D-173): "I don't have anyone else to do this. It will have to be me." On S-009 carrying the PRD's sign-in and audit test runs (D-174): "Yes". S-008's and S-009's `Delivers:` lines and S-009's `Traces:` line changed. No slice was added, removed or reordered.
+
+Amendment review, 2026-12-12, by a fresh critic. Verdict: hold (0 blockers, 1 gap, 1 nit).
+- **gap — no slice audited the write and delete tools' Audit records.** S-009 comes before those tools exist, and the PRD's audit metric covers Typed tool inputs. S-010's `Delivers:` and `Traces:` lines now carry the check.
+- **nit — Cloudflare's logs from S-008's runs may have expired by S-009.** S-009 now checks the records of runs made for it.

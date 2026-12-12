@@ -305,3 +305,13 @@ Answered 2026-12-11: yes. security.md's higher-tier paragraph and environments.m
 ## Q-052 — J-009 grants before it changes the tier, which MS SQL Server refuses
 Raised by: system-spec re-gate (D-171) | Blocks: nothing; affects S-010's guide and its checks by hand
 J-009 step 2 widens the Database account's grants, and step 3 changes the tier. On MS SQL Server that order makes every Tool call answer 503 between the two steps, because the account then holds more than its tier's list (D-171). security.md gives the order that works there: redeploy, then grant. Should J-009 say so at its next revision? Until then, S-010 follows security.md.
+
+## Q-053 — Which slice delivers the PRD's sign-in and audit test runs, and the load and latency checks?
+Raised by: slice-spec (S-008) | Blocks: the release
+The PRD reads two metrics from release test runs: sign-in from Claude and ChatGPT for each Identity provider, and an audit check over every Audit record the runs leave. components.md gives both to the Release test harness. The backlog names a slice for the benchmark (S-004, S-008), the visibility run (S-008) and the tier test matrix (S-010), but none for these two. operations.md also has the harness check load and latency: 5 Tool calls per second at peak, the Server's overhead p95 and `/healthz` p95. No slice names those either. S-009 is the last read-only slice, and its reviewer would rely on the sign-in and audit runs. Should S-009 carry them, or S-010, or a slice of their own?
+Answered in part by the product owner, 2026-12-12: S-009 carries the sign-in and audit test runs (D-174). Still open: which slice checks the load and latency targets.
+
+## Q-054 — Who runs S-008's timed Azure deployment?
+Raised by: slice-spec (S-008) | Blocks: verification of S-008 (T-010)
+The backlog asks for someone new to the project, and the PRD for an engineer new to it. The product owner ran the Cloudflare trial instead, with that said in the log (D-100), and the trial by someone new is still owed (Q-039). S-008 cannot be verified as written until a person is found, or the product owner chooses otherwise.
+Answered by the product owner, 2026-12-12: they run it themselves (D-173). The trial by someone new stays owed under Q-039.

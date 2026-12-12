@@ -1413,3 +1413,24 @@ Alternatives rejected: refusing to start on `full` (the model's recommendation, 
 Decided by: human | Date: 2026-12-12 | Phase: system-spec (re-gate)
 Rationale: the product owner: "Strict, go with your recommendation". The rule was that each write slice widens the account list for its own tier only (D-123). Merging the write slices (D-168) dropped that wording. The list stays per tier, so on MS SQL Server both the tier and the account's grants block an operation above the tier, as they already do at `read-only`. The cost is an order to follow: to raise a tier, redeploy and then grant; to lower one, revoke and then redeploy. PostgreSQL is unchanged: it refuses only an account that bypasses grants (D-077), and there the tier alone holds.
 Alternatives rejected: one list shared by every write tier (no order to follow, but only the missing tool would stop a delete at `read-write`).
+
+## D-172 — Choices made specifying S-008
+Decided by: human (confirmed 2026-12-12 at the slices re-gate) | Date: 2026-12-12 | Phase: slice-spec (S-008)
+Rationale: choices the spec makes that D-037, D-042, D-074 and D-114 leave open:
+- **One question set for both Engines.** The MS SQL Server sample holds the same rows, so the expected answers and the Questions' hash are shared and the two figures compare.
+- **`--image-tag` is required** when the Server's version names no deploy, so no report leaves out which image it measured (D-114).
+- **The visibility run covers both Engines,** because no slice before this one made the run the PRD reads, and the backlog asks for MS SQL Server's result as for PostgreSQL's.
+- **The visibility run holds no Database credentials.** It prints each grant statement for the Database administrator to run.
+- **A hidden thing must answer exactly as a missing one.** That goes further than the PRD's count of names, and matches R-003's "anything that confirms it exists".
+- **The slice releases 0.3.0.** The `0.2.0` image has no `query` tool, and the clean copy has no Azure kit, so nobody new to the project could run the trial without a release.
+Alternatives rejected: a T-SQL question set of its own (the figures would not compare); running the trial from the private working copy (not what an Operator gets); giving the harness an administrator's connection string (a credential it does not need).
+
+## D-173 — S-008 measures both Engines on 0.3.0, and the product owner runs the Azure trial
+Decided by: human | Date: 2026-12-12 | Phase: slice-spec (S-008)
+Rationale: the product owner's answers to the spec's hold. Asked whether to update the Cloudflare test Deployment to 0.3.0 and measure PostgreSQL again: "Yes". Its Worker last ran 0.1.0, so its results would have described an older release. Asked who can do the Azure trial: "I don't have anyone else to do this. It will have to be me." As in D-100, their time is a floor, the log says they are not new to the project, and the PRD's trial by an engineer new to it stays owed (Q-039). Each deploy is still approved when it is made.
+Alternatives rejected: reporting PostgreSQL's visibility run on the 0.1.0 Worker; holding S-008 until someone new is found.
+
+## D-174 — S-009 carries the PRD's sign-in and audit test runs
+Decided by: human | Date: 2026-12-12 | Phase: slice-spec (S-008)
+Rationale: Q-053. The product owner: "Yes". No slice named these two runs, and S-009's Security reviewer relies on both. The load and latency checks in operations.md have no slice yet, and Q-053 stays open for them.
+Alternatives rejected: S-010, which comes after the reviewer has judged a read-only Deployment; a slice of their own, which would deliver nothing a person uses.

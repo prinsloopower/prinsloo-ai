@@ -85,10 +85,10 @@
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-12-12T03:30:16+00:00",
-        "quote": "Yes"
+        "at": "2026-12-12T22:40:36+00:00",
+        "quote": "Yes, approve, confirm D-172, commit and start building"
       },
-      "hash": "sha256:705bc19a00f89b49"
+      "hash": "sha256:142da3462a8d0deb"
     },
     "retro": {
       "status": "approved",
@@ -476,14 +476,22 @@
     {
       "id": "S-008",
       "title": "Measuring MS SQL Server",
-      "status": "planned",
+      "status": "specified",
       "traces": [
         "J-001",
         "R-003",
         "R-012",
         "R-013"
       ],
-      "size_at_creation": "product"
+      "size_at_creation": "product",
+      "rework": {},
+      "gates": {
+        "slice-spec": {
+          "result": "pass",
+          "by": "model",
+          "at": "2026-12-12T22:40:41+00:00"
+        }
+      }
     },
     {
       "id": "S-009",
