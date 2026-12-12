@@ -1,0 +1,91 @@
+import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
+import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
+import { LIST_TABLES } from "../../src/tools/list-tables.js";
+import { QUERY } from "../../src/tools/query.js";
+import type { Server } from "./harness.js";
+
+/** What the benchmark and the visibility run share: their arguments, and what each settles before it measures. */
+
+/** What a measuring command needs from the machine it runs on, so a test can stand in for it. */
+export type CommandDeps<S extends Server = Server> = {
+  /** Signs in to the Deployment, in the browser if need be, and connects. */
+  connect(deploymentUrl: string): Promise<S & { close(): Promise<void> }>;
+  reportsDir: string;
+  harnessCommit(): string;
+  /** Every credential the run holds, for redaction. */
+  secrets(): string[];
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  log(line: string): void;
+  error(line: string): void;
+};
+
+/** Wrong arguments: the command says why, gives its usage and exits 2. */
+export class UsageError extends Error {}
+
+/** A command's arguments: the Deployment's origin, and each named option's value. */
+export function commandArgs(args: string[], options: string[]): { deploymentUrl: string; values: Map<string, string> } {
+  const values = new Map<string, string>();
+  let url: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (options.includes(a)) values.set(a, args[++i] ?? "");
+    else if (a.startsWith("--")) throw new UsageError(`There is no option ${a}.`);
+    else url ??= a;
+  }
+  const tag = values.get(IMAGE_TAG);
+  if (tag !== undefined && !/^[0-9a-f]{40}$/.test(tag)) throw new UsageError(`${IMAGE_TAG} takes the 40-character commit SHA of the running image.`);
+  if (!url) throw new UsageError("No Deployment URL given.");
+  if (!URL.canParse(url)) throw new UsageError(`${url} is not a URL.`);
+  return { deploymentUrl: new URL(url).origin, values };
+}
+
+export const IMAGE_TAG = "--image-tag";
+
+export type Engine = "PostgreSQL" | "MS SQL Server";
+
+const WAKE_EVERY_MS = 10_000;
+const WAKE_FOR_MS = 120_000;
+const DATABASE_ERRORS = Object.values(DATABASE_ERROR_SENTENCE);
+
+/**
+ * What must hold before anything is measured: the release is named, the Server answers questions, and
+ * its Database is awake. Gives the Engine, which the `query` tool's description tells apart.
+ */
+export async function startUp(server: Server, imageTag: string | undefined, deps: Pick<CommandDeps, "now" | "sleep" | "log">): Promise<Engine> {
+  // A Worker's version carries its version id after a `+`; a container's is the package version alone.
+  if (!server.version.includes("+") && imageTag === undefined) {
+    throw new UsageError(`The Server reports only version ${server.version}, so name the running image with ${IMAGE_TAG} <its 40-character commit SHA>.`);
+  }
+  const query = server.tools.find((t) => t.name === QUERY);
+  if (!query) throw new Error(`the Server (${server.name} ${server.version}) offers no query tool, so there is nothing to measure`);
+  await wakeDatabase(server, deps);
+  return query.description?.endsWith(MSSQL_VALUE_LIMITS) ? "MS SQL Server" : "PostgreSQL";
+}
+
+/** Calls `list_tables` until a paused Database answers, so its wake-up is charged to nothing measured. */
+async function wakeDatabase(server: Server, deps: Pick<CommandDeps, "now" | "sleep" | "log">): Promise<void> {
+  const started = deps.now();
+  for (;;) {
+    const asleep = await whyAsleep(server);
+    if (!asleep) return;
+    if (deps.now() - started >= WAKE_FOR_MS) throw new Error(`the Database did not answer within ${WAKE_FOR_MS / 60_000} minutes: ${asleep}`);
+    deps.log(`Waiting for the Database: ${asleep}`);
+    await deps.sleep(WAKE_EVERY_MS);
+  }
+}
+
+/** A Database error's text or a 503's message; undefined once the Database has answered. */
+async function whyAsleep(server: Server): Promise<string | undefined> {
+  try {
+    const answer = await server.call(LIST_TABLES, { request_text: "Which tables can I query?" });
+    const text = answer.content[0]?.text ?? "";
+    if (!answer.isError) return undefined;
+    if (DATABASE_ERRORS.some((sentence) => text.startsWith(sentence))) return text;
+    throw new Error(`the Server refused list_tables: ${text}`);
+  } catch (e) {
+    if (e instanceof StreamableHTTPError && e.code === 503) return e.message;
+    throw e;
+  }
+}

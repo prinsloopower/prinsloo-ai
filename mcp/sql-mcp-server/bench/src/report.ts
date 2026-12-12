@@ -2,12 +2,17 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Outcome, QuestionResult } from "./harness.js";
 import { cacheSecrets } from "./signin.js";
+import type { Engine } from "./startup.js";
 
 /** What a rerun needs (S-004 spec, The run report). */
 export type ReportMeta = {
   deploymentUrl: string;
-  /** From `initialize`; the version names the deployed Worker version. */
+  /** From `initialize`; on Cloudflare the version names the deployed Worker version. */
   server: { name: string; version: string };
+  /** Not in reports from before both Engines were measured. */
+  engine?: Engine;
+  /** The commit SHA of a container's image, as given by whoever ran the benchmark. */
+  imageTag?: string;
   model: string;
   effort: string;
   systemPrompt: string;
@@ -106,6 +111,8 @@ export function reportMarkdown(report: Report): string {
     "",
     `- Deployment: ${report.deploymentUrl}`,
     `- Server: ${report.server.name} ${report.server.version}`,
+    ...(report.imageTag === undefined ? [] : [`- Image tag: ${report.imageTag}`]),
+    ...(report.engine === undefined ? [] : [`- Engine: ${report.engine}`]),
     `- Model: ${report.model}, effort ${report.effort}`,
     `- Harness commit: ${report.harnessCommit}`,
     `- Question set SHA-256: ${report.questionSetSha256}`,
