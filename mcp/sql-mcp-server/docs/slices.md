@@ -57,20 +57,13 @@ Delivers: a Security reviewer can approve or reject a read-only Deployment on ei
 Traces: J-007, R-014
 After: S-005, S-008
 
-## S-010 — Changing a record
-Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table, and an Operator can raise a Deployment to that tier. At read-only the write tools do not exist, and the tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at this tier. Records cannot be deleted yet.
+## S-010 — Changing and deleting a record
+Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. At read-only there is no write or delete tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170).
 Traces: J-005, J-009, R-003, R-005, R-007, R-008
 After: S-009
+Combines the earlier S-010 and S-011 (D-168). Both tiers are checked by hand from Claude and from ChatGPT, and one round of that covers both.
 
-## S-011 — Deleting a record
-Delivers: at the read-write-and-delete tier, a Staff member on either Engine can ask the Agent to delete a row by its key in a Visible table. Lower tiers have no delete tool, as the extended tier test matrix shows on both Engines.
-Traces: J-005, J-009, R-005, R-007, R-008
-After: S-010
-
-## S-012 — Creating a table in a Conversation
-Delivers: at the full tier, a Staff member on either Engine can have the Agent create a table inside the Boundary and keep querying it for the rest of that Conversation, including after reopening it. No other Conversation sees the table until the Database administrator takes it over and grants it (D-076), and the creation response tells them so.
-Traces: J-006, R-005, R-007, R-016
-After: S-011
+Deferred: R-016, J-006 — the earlier S-012, by the product owner (D-169). R-007's full tier adding anything over read-write-and-delete waits with them (D-170). What earlier gates deferred is listed under Critique findings below.
 
 ## Critique findings
 
@@ -117,3 +110,26 @@ Amendment review, 2026-11-08, by a fresh critic. Verdict: hold (0 blockers, 1 ga
 Hold resolved by the product owner, 2026-11-08: "Docker SQL Server". S-006 is checked live against SQL Server 2022 in Docker, and `mcp-test`'s defaults are measured in the portal's query editor (D-125). The nits are fixed, and S-013 also traces R-010. The product owner then passed the amendment: "Pass".
 
 Amendment, 2026-10-20 (D-074, iteration 2): S-002 now reads the Allow-list from the Database account's grants instead of a connector-URL segment. Its helper command and the Q-015 live test are gone. S-012's Created objects become visible elsewhere by grant. S-001's line names Entra ID only (D-073).
+
+Amendment, 2026-12-11, directed by the product owner (D-168, D-169): "S-010 and S-011 can be combined since it will need manual testing via Claude and ChatGPT." and "S-012 can be dropped and added to the PRD as deferred for future iterations." S-010 now covers both write tiers. S-011 and S-012 are retired, and their IDs are not reused. The PRD carries the same amendment. The system-spec changes since the last pass, D-135's ownership list and the MS SQL Server test Deployment's address, change no slice.
+
+Amendment re-gate, 2026-12-11, by a fresh critic, against the slices checklist with emphasis on the D-168 to D-170 amendment.
+
+Checklist:
+1. Layers: none. Every open slice (S-008, S-009, S-010) names something a person can do or state.
+2. Whole path: S-010 runs from the AI tool through Typed tools to both Databases, with the tier test matrix. Nothing waits on a later slice.
+3. Deferral reasons: R-016, J-006 and the full tier each carry a reason and a D-### (D-169 human, D-170 model). The earlier deferrals keep theirs.
+4. Deferrals that break what ships: none. Nothing in S-010 needs a create, and R-007's "unmet if" cases (a capability without the tiers below it) are not triggered by leaving the top tier out.
+5. Size: S-010 is now the largest open slice (two tiers, three Typed tools, two Engines, MS SQL Server's closed account check widened per tier). The product owner chose that on the record (D-168), so it is not a finding.
+6. First slice: S-001 extends the skeleton's path. Unchanged.
+7. Sequencing against the PRD: S-010 follows PRD step 6 (write, then delete, inside one slice). Step 7 is deferred in both documents. Coverage holds: every R-001 to R-017 and J-001 to J-009 is in a slice or on the Deferred line, and `After:` order is acyclic.
+8. Coupling: none.
+9. Partial journeys: J-009 step 1 offers "write, delete, or full"; S-010 says the full tier is not offered. J-001, J-002 and J-003 splits are stated on each earlier slice.
+
+- **gap — the system spec still offers the full tier, and no slice or decision says what happens when an Operator asks for it.** Evidence: environments.md lists `PERMISSION_TIER` values "`read-write-delete` \| `full`"; security.md line 74 says the `full` tier needs `CREATE TABLE` and that "S-010 to S-012" widen the account list; S-010 says only "the full tier is not offered (D-169, D-170)", and the 2026-12-11 amendment says the system-spec changes "change no slice" without noting that D-170 itself needs one. Consequence: S-010's slice-spec reads a system spec that accepts `full`, and must invent whether `PERMISSION_TIER=full` is refused at start-up as invalid, silently treated as read-write-and-delete (the alternative D-170 rejected), or left as an untested value; the tier test matrix will be built to whichever it picks.
+- **nit — PRD sequencing step 7 keeps D-039's conditional.** Evidence: "This goes last because it depends on how the Server tells Conversations apart … If architecture finds no reliable way, this slice moves to the next iteration (D-039)", while D-169 "replaces D-039's conditional deferral"; neither D-039 nor D-030 ("R-007's ordered tiers stay intact, since the full tier still adds schema changes") is marked superseded or amended in decisions.md, as D-027 is. Consequence: the next iteration's PRD reads step 7 and those registers as still governing R-016's deferral.
+- **nit — Q-029 still blocks a retired slice.** Evidence: questions.md, Q-029 "Blocks: slice-spec for S-012 on MS SQL Server". Consequence: the router reports an open question blocking a slice that no longer exists; it now belongs with R-016's later iteration.
+
+Verdict: hold (0 blockers, 1 gap, 2 nits)
+
+Hold resolved by the product owner, 2026-12-11: "Treat as read-write-delete". `PERMISSION_TIER=full` stays valid and offers exactly the read-write-and-delete tools until creating a table ships. S-010 says so, and its tier test matrix covers the setting. D-170 is rewritten as the product owner's decision. The system spec's wording is Q-051, for its re-gate. Nits: PRD step 7 now rests on D-169. D-039 is marked superseded, and D-030 amended. Q-029 now blocks the deferred create-table work.

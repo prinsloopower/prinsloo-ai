@@ -21,7 +21,7 @@ Talks to: the Visibility resolver, the Query check, the Typed tools and the Audi
 ## Visibility resolver
 Traces: R-003, R-016, R-017, J-003, J-006
 This builds on D-074, D-075, D-076, D-077 in the decisions register.
-For each Tool call, it computes the Visible objects. That is the Allow-list read from the Database account's grants (ADR-006), intersected with the Boundary, less tables the account owns, plus the Created objects in the verified Conversation token (ADR-007). It reads the Database catalog through Server statements, and the catalog view lasts for one Tool call only. Every list of names the Agent sees, including tool descriptions, comes from this resolver, and from nowhere else. On every Tool call it also checks that the Database account cannot bypass grants, and answers 503 if it can (ADR-006, D-077).
+For each Tool call, it computes the Visible objects. That is the Allow-list read from the Database account's grants (ADR-006), intersected with the Boundary, less tables the account owns, plus the Created objects in the verified Conversation token (ADR-007). The Conversation token part is deferred (D-169): this iteration the resolver takes no token and adds no Created objects. It reads the Database catalog through Server statements, and the catalog view lasts for one Tool call only. Every list of names the Agent sees, including tool descriptions, comes from this resolver, and from nowhere else. On every Tool call it also checks that the Database account cannot bypass grants, and answers 503 if it can (ADR-006, D-077).
 Talks to: the Engine adapter, for catalog Server statements.
 
 ## Query check
@@ -37,8 +37,9 @@ Talks to: the Engine adapter.
 
 ## Typed tools
 Traces: R-005, R-007, R-008, R-016, J-005, J-006, J-009
-This builds on D-030, D-031 in the decisions register.
-Each tool builds a parameterised Statement from typed inputs that name only Visible objects. The tools are insert, update and delete by key, plus create table at the full tier. Create table refuses a target outside the Boundary (D-031), and its response returns an updated Conversation token and the Allow-list notice.
+This builds on D-030, D-031, D-169, D-170 in the decisions register.
+Each tool builds a parameterised Statement from typed inputs that name only Visible objects. The tools are insert, update and delete by key. This iteration the full tier registers exactly the read-write-and-delete tools (D-170), and no tool takes a Conversation token.
+Deferred to a later iteration (D-169): create table at the full tier. It refuses a target outside the Boundary (D-031), and its response returns an updated Conversation token and the Allow-list notice.
 Talks to: the Visibility resolver and the Engine adapter.
 
 ## Engine adapter

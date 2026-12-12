@@ -138,7 +138,7 @@ Rationale: the product owner, after the domain model's second failure: "note for
 Alternatives rejected: none considered; directed by the product owner.
 
 ## D-030 — The full tier's schema changes are limited to creating a table this iteration
-Decided by: human | Date: 2026-10-10 | Confirmed: proposed by model, confirmed by the product owner at the PRD gate, 2026-10-11 | Phase: prd
+Decided by: human | Date: 2026-10-10 | Confirmed: proposed by model, confirmed by the product owner at the PRD gate, 2026-10-11; amended by D-169 and D-170, 2026-12-11 (no create this iteration, and the full tier acts as read-write-and-delete) | Phase: prd
 Rationale: answers Q-008. R-016 and J-006 need only a create; altering, dropping and indexing each add a way to destroy or lock data, which no journey asks for and no first-release condition (answer 7) needs. R-007's ordered tiers stay intact, since the full tier still adds schema changes. Supports R-005, R-007, R-016.
 Alternatives rejected: create, alter, drop and index at first release (more surface for no journey); no full tier this iteration (drops R-016 and part of the brief's "Configurable support for DDL").
 
@@ -183,7 +183,7 @@ Rationale: a procedure or user-defined function runs SQL the Query check cannot 
 Alternatives rejected: allow procedures and functions on the Allow-list (their bodies escape the Query check); ban all functions (fails J-004 and the benchmark).
 
 ## D-039 — If the Server cannot tell Conversations apart, R-016 moves to the next iteration
-Decided by: human | Date: 2026-10-10 | Confirmed: proposed by model, confirmed by the product owner at the PRD gate, 2026-10-11 | Phase: prd
+Decided by: human | Date: 2026-10-10 | Confirmed: proposed by model, confirmed by the product owner at the PRD gate, 2026-10-11; superseded by D-169, 2026-12-11 | Phase: prd
 Rationale: R-016 has a "visible in no other Conversation" test that cannot be met without a reliable Conversation boundary (Q-014). Shipping it with a guessed boundary would leak Created objects across Conversations or lose them mid-task (J-006 exits). Deferring the slice keeps every other tier intact; the full tier would then offer no create until it ships. Supports R-016, R-007.
 Alternatives rejected: ship R-016 with the connection as the Conversation (fails D-025 and R-016's test); drop the full tier entirely (loses D-030's scope for an unrelated reason).
 
@@ -1120,7 +1120,7 @@ Rationale: `mssql_ownership_list_covers_catalog_views` found owner-like views on
 Alternatives rejected: building T-006 on the current list and amending afterwards, which ships a check the measurement has already shown incomplete.
 
 ## D-135 — MS SQL Server's ownership list covers every owner view measured on SQL Server 2022 and Azure SQL Database
-Decided by: model | Date: 2026-11-08 | Phase: system-spec (amendment, D-134)
+Decided by: human (confirmed 2026-12-12 at the system-spec re-gate) | Date: 2026-11-08 | Phase: system-spec (amendment, D-134)
 Rationale: Q-045's measurement found owner-like views security.md's "It owns nothing" list left out. The amendment:
 - **adds as owners,** in the database, `sys.fulltext_stoplists`, `sys.registered_search_property_lists`, `sys.event_notifications`, `sys.database_scoped_credentials`, `sys.external_languages`, `sys.external_libraries`, `sys.external_models`, `sys.external_streams` and `sys.external_streaming_jobs`, and on the server `sys.server_audits` and `sys.server_event_notifications`;
 - **lists `sys.external_streams` and `sys.external_streaming_jobs` without settling** whether their `principal_id` names an owner, because on a closed list a wrong entry only refuses more;
@@ -1393,3 +1393,23 @@ Alternatives rejected: accepting the internal ID as a second name for the databa
 Decided by: human | Date: 2026-12-11 | Phase: verify (S-007)
 Rationale: Q-050. Azure Container Apps splits a console line at about 16 KiB, so a longer Audit record reaches Log Analytics as rows that do not parse, and the Operator's queries miss it. A long query could then go unseen. The product owner chose a cap ("verified, and yes to the ca"): on Azure, the Audit logger cuts the longest SQL strings until the record fits one row, and sets `shortened`, as it does at 64 KiB today. The measured first row was 16,346 characters, so the fix must find the exact limit, in bytes. The system spec's 64 KiB figures (data-model.md, operations.md), settings.md and the Security material change with it. It is not part of S-007, which only promised the measurement.
 Alternatives rejected: joining the parts in the guide's queries (every query and alert gets more complex, and the parts carry nothing that matches them up reliably).
+
+## D-168 — Writing and deleting ship as one slice
+Decided by: human | Date: 2026-12-11 | Phase: slice
+Rationale: the product owner, at the slices re-gate: "S-010 and S-011 can be combined since it will need manual testing via Claude and ChatGPT." Each write tier is checked by hand from both AI tools, and one round of checks covers both tiers where two slices would need two. S-010 now delivers the read-and-write and read-write-and-delete tiers under one tier test matrix. S-011 is retired.
+Alternatives rejected: keeping delete as its own slice after writes (a thinner slice, but a second round of checks by hand on both AI tools, for one more tool).
+
+## D-169 — Creating a table in a Conversation is deferred to a later iteration
+Decided by: human | Date: 2026-12-11 | Phase: slice
+Rationale: the product owner, at the slices re-gate: "S-012 can be dropped and added to the PRD as deferred for future iterations." R-016 and J-006 go on the slice backlog's Deferred line and the PRD's Out lines, and the Created-objects metric is not measured this iteration. This replaces D-039's conditional deferral. D-039 depended on Q-014, which architecture has since answered (D-048). ADR-007's Conversation token and the system spec's Created object design stay as they are, ready for that later iteration. Every downstream document that describes them marks them as deferred, so that no slice this iteration builds them (added 2026-12-12 by the product owner: "Yes, go ahead with the fix").
+Alternatives rejected: keeping S-012 as the last slice of this iteration (the earlier plan).
+
+## D-170 — Until creating a table ships, the full tier acts as read-write-and-delete
+Decided by: human | Date: 2026-12-11 | Phase: slice
+Rationale: this iteration, creating a table is the only thing the full tier adds (D-030), and that is deferred (D-169). The slices re-gate found nothing said what `PERMISSION_TIER=full` does. The product owner chose: "Treat as read-write-delete". `full` stays a valid setting, and a Deployment set to it offers exactly the read-write-and-delete tools, as D-039 expected. S-010's tier test matrix includes the full setting. This amends D-030's rationale for this iteration only. The system spec still says the full tier needs `CREATE TABLE`, and Q-051 asks for that to be corrected.
+Alternatives rejected: refusing to start on `full` (the model's recommendation, which fails closed but turns away a setting that would be valid later); dropping `full` as an unknown value (no message specific to the full tier).
+
+## D-171 — On MS SQL Server, each tier refuses an account that holds more than the tier needs
+Decided by: human | Date: 2026-12-12 | Phase: system-spec (re-gate)
+Rationale: the product owner: "Strict, go with your recommendation". The rule was that each write slice widens the account list for its own tier only (D-123). Merging the write slices (D-168) dropped that wording. The list stays per tier, so on MS SQL Server both the tier and the account's grants block an operation above the tier, as they already do at `read-only`. The cost is an order to follow: to raise a tier, redeploy and then grant; to lower one, revoke and then redeploy. PostgreSQL is unchanged: it refuses only an account that bypasses grants (D-077), and there the tier alone holds.
+Alternatives rejected: one list shared by every write tier (no order to follow, but only the missing tool would stop a delete at `read-write`).

@@ -42,3 +42,34 @@ AI tool --HTTPS--> Runtime adapter --> Sign-in broker --> MCP endpoint --> Visib
 | Hyperdrive (Cloudflare only) | pool and route connections to PostgreSQL | same as Database unavailable | Wrangler config: binding name and Hyperdrive ID |
 | Host log facility (Workers Logs, Azure Monitor) | keep Audit records on the Host | the runtime's own buffering; if the facility drops a line, nothing in the Server can tell, and the Security material says so | runtime defaults; on Cloudflare, `observability.enabled` in the Wrangler config |
 | AI tool (Claude, ChatGPT, D-043) | nothing; every input is untrusted | not the Server's concern | each AI tool's workspace admin: the connector URL, plain `/mcp` |
+
+## Critique findings — architecture, 2026-12-11
+
+This is the architecture's own check against the amended PRD, in fresh context. No architecture file had a findings heading, so they are written here, in the overview. No architecture file names S-011 or S-012.
+
+### blocker — the Typed tools component still offers create table at the full tier, contradicting D-170
+Evidence: components.md, Typed tools: "The tools are insert, update and delete by key, plus create table at the full tier. Create table refuses a target outside the Boundary (D-031), and its response returns an updated Conversation token and the Allow-list notice." It traces R-016 and J-006, which the PRD now puts Out (D-169), cites only D-030 and D-031, and carries no note that this iteration the full tier registers exactly the read-write-and-delete tools (D-170).
+Consequence: S-010's slice-spec and build take the per-tier tool list from this component, so a Deployment set to `full` would register a create-table tool that the PRD defers and D-170 rules out, and S-010's tier test matrix would be written to expect it.
+
+### gap — ADR-007 and the Visibility resolver present the Conversation token as live this iteration
+Evidence: adr.md, ADR-007: "This is the Server's answer to Q-014, so D-039's deferral is not triggered." D-039 is superseded by D-169, which defers R-016 regardless. ADR-007 also says "The tools that read or act on Created objects take it as an optional input". components.md, Visibility resolver, traces R-016 and J-006 and adds "the Created objects in the verified Conversation token (ADR-007)", with no deferral note. D-169 keeps this design, but neither place says it waits for a later iteration.
+Consequence: S-010's slice-spec, which writes the write tools' input schemas and the resolver's inputs, has nothing here saying not to add the optional Conversation token input to insert, update and delete, and can spec and test token handling that no slice this iteration delivers.
+
+Checklist:
+1. Choices inherited without a decision: the amendment names no new technology. No finding.
+2. Rejected alternatives: unchanged since the last pass. No finding.
+3. Components nothing asked for: Typed tools' create table and the Visibility resolver's Conversation token trace R-016 and J-006, now Out. See the blocker and the gap.
+4. Size against the requirements: unchanged; the amendment removes scope and adds none. No finding.
+5. The skeleton's honesty: skeleton.md is unchanged and claims nothing about tiers. No finding.
+6. What the skeleton did not prove: written; nothing new to add for deferred work. No finding.
+7. Integrations without a failure answer: unchanged. No finding.
+8. Consequences that are all upside: ADR-007's consequence still records its cost. No finding.
+9. Naming drift: Conversation token, Created object and Permission tier are domain terms. No finding.
+
+Verdict: fail (1 blocker, 1 gap, 0 nits)
+
+Revised 2026-12-12 on the product owner's go-ahead. Typed tools lists only insert, update and delete, with create table set apart as deferred. The Visibility resolver and ADR-007 say the token is not in use yet, and ADR-007 builds on D-169 in place of D-039. This was the second failure, and the cause was upstream: D-169 did not ask for its design to be marked as deferred. It now does.
+
+Second check, 2026-12-12, by another fresh critic: both findings are resolved. One nit, ADR-003 and ADR-006 naming the token without the deferral, is fixed.
+
+Verdict: pass (0 blockers, 0 gaps, 1 nit)

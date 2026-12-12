@@ -136,7 +136,7 @@ Raised by: router (iteration 2) | Blocks: nothing; affects metrics
 `sdlc_lint.py next` reports `iteration-complete`, but no command increments `state.iteration`, which only `init` sets. Iteration 2's amendment and slices are therefore logged as iteration 1 in `metrics.jsonl`, and `improve`'s recurrence count, which counts reflection headings across iterations, cannot tell the two apart from the metrics. This is for the improve step: add `sdlc_lint.py iteration` (or have `size` open one after `iteration-complete`).
 
 ## Q-029 — How are Created objects owned and found on MS SQL Server?
-Raised by: amendment critique (D-076) | Blocks: slice-spec for S-012 on MS SQL Server
+Raised by: amendment critique (D-076) | Blocks: slice-spec for S-012 on MS SQL Server. S-012 is retired, so since 2026-12-11 it blocks the deferred create-table work instead (D-169).
 D-076 relies on the Database account owning what it creates, as on PostgreSQL. On MS SQL Server a new table's owner is normally its schema's owner (`principal_id` NULL), not its creator. An account with only CREATE TABLE and ALTER on a schema could not SELECT its own Created object, and an account that owns the schema owns every table in it. S-012 needs a design for SQL Server: a schema the Database account owns, inside the Boundary, kept for Created objects; how "owned by the account" is computed there; and how the Database administrator takes one over (`ALTER AUTHORIZATION` and a schema transfer).
 
 ## Q-030 — System-spec and domain wording owed by S-002
@@ -296,3 +296,12 @@ Answered by D-143: yes, at the system spec's next revision.
 Raised by: slice-spec (S-007) | Blocks: nothing; affects J-008 on Azure
 The Audit logger writes a record of up to 64 KiB as one line, with the SQL cut to fit (data-model.md). Container runtimes commonly split a console line longer than 16 KiB into parts. If Container Apps does, a long query's Audit record arrives in `ContainerAppConsoleLogs_CL` as several rows, and the guide's queries, which parse `Log_s` as JSON, miss it. S-007's live task measures it with a long query. If records are split, the options are a 16 KiB cap on Azure, or a guide query that joins the parts.
 Measured 2026-12-11 on `sql-mcp-test` (S-007 T-013): no. Two queries of 300 columns each left an Audit record of about 20 KB. Each arrived as two rows with the same `TimeGenerated`: one of 16,346 characters, then the rest (3,324 and 4,991). Neither row parses as JSON, so the guide's queries miss both records. Answered by the product owner, 2026-12-11: the cap, as a separate fix. See D-167.
+
+## Q-051 — System spec wording for the full tier and the retired slices
+Raised by: slices re-gate (D-169, D-170) | Blocks: nothing; apply before S-010's spec is written
+security.md says the `full` tier needs `CREATE TABLE` and a schema the account owns, and names "S-010 to S-012" as the slices that widen the account list. Under D-170, this iteration's full tier needs exactly read-write-and-delete's grants, and S-011 and S-012 are retired (D-168, D-169). environments.md's `PERMISSION_TIER` entry should say that `full` acts as read-write-and-delete until creating a table ships. Should the system spec be amended at its re-gate, which the PRD amendment already requires?
+Answered 2026-12-11: yes. security.md's higher-tier paragraph and environments.md's `PERMISSION_TIER` row now follow D-169 and D-170.
+
+## Q-052 — J-009 grants before it changes the tier, which MS SQL Server refuses
+Raised by: system-spec re-gate (D-171) | Blocks: nothing; affects S-010's guide and its checks by hand
+J-009 step 2 widens the Database account's grants, and step 3 changes the tier. On MS SQL Server that order makes every Tool call answer 503 between the two steps, because the account then holds more than its tier's list (D-171). security.md gives the order that works there: redeploy, then grant. Should J-009 say so at its next revision? Until then, S-010 follows security.md.

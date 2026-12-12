@@ -55,7 +55,7 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 | `request_text` | 1–4,000 characters | Refusal, `invalid_input` |
 | Agent-written query text | 64 KiB | Refusal, `query_check` |
 | Typed tool row inputs (insert, update, delete) | 100 rows per Tool call | Refusal, `invalid_input` |
-| Conversation token | 50 Created objects | create-table Refusal, `invalid_input`, asking the Database administrator to grant the objects |
+| Conversation token (deferred, D-169: not enforced this iteration) | 50 Created objects | create-table Refusal, `invalid_input`, asking the Database administrator to grant the objects |
 | Row limit | 1–10,000; default 500 | configuration error |
 | Audit record line | 64 KiB | the longest SQL strings are cut, and `shortened` is set (data-model.md) |
 | Identity provider call | 5 s | Sign-in fails, naming the provider |
@@ -74,6 +74,8 @@ These are the sizes the release test harness checks one Deployment against:
 - `/healthz` p95 at most 500 ms, including one Database round trip.
 
 Beyond this, an organisation runs more Deployments (ADR-012). On Azure, the Container App runs 1 replica by default, and the Bicep template allows up to 3, scaling at 70% CPU.
+
+Amended 2026-12-12 by D-169: the Conversation token limit is marked as deferred.
 
 Amended 2026-11-07 by D-117, D-119, D-121 and D-122, answering Q-041:
 - Azure deploys in two stages, by the commit SHA tag, and every deploy forces a new revision;

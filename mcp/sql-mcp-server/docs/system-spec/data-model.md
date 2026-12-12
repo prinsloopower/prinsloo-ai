@@ -8,6 +8,8 @@ Keys come from the deployment secret (`SERVER_SECRET`, environments.md) through 
 
 Four entities are not domain terms: the OAuth values a stateless authorization server needs (Client registration, Authorization request, Authorization code, Refresh token). They exist to serve ADR-004, not as product concepts (D-050).
 
+Amended 2026-12-12 by D-169: the Conversation token and Created objects are marked as deferred, here and in the Audit record.
+
 Amended 2026-11-07 by D-117 and D-122: the Allow-list's MS SQL Server statement is `HAS_PERMS_BY_NAME` per column, with `QUOTENAME`. Column types are shown by name only when built in, with MS SQL Server's lengths in characters.
 
 ## Sign-in
@@ -105,12 +107,14 @@ Not a stored value. On each Tool call, the Visibility resolver reads it from the
 | PostgreSQL | `has_table_privilege` and `has_column_privilege` over the user tables in `pg_class` and `pg_attribute`, which count role membership |
 | MS SQL Server | `HAS_PERMS_BY_NAME(QUOTENAME(<schema>) + '.' + QUOTENAME(<table>), 'OBJECT', 'SELECT', <column>, 'COLUMN')` per column of every user table, which counts table-, schema- and column-level grants and denies through roles (D-117) |
 
-Names come from the Database catalog as they are stored. A column's type is shown by name only when it is a built-in type. Any other type is shown as `user-defined`, because a type's name can carry a hidden schema's or table's name (D-081). On MS SQL Server, built-in means `sys.types.is_user_defined = 0`. The name carries the declared length in characters (`nvarchar(50)`, though `max_length` stores 100 bytes), `max` where `max_length` is -1, and precision and scale where they apply. System schemas never count, and nor do tables the Database account owns, except the Created objects a Conversation token names (D-076, D-077). The same statement runs the Database account check (security.md).
+Names come from the Database catalog as they are stored. A column's type is shown by name only when it is a built-in type. Any other type is shown as `user-defined`, because a type's name can carry a hidden schema's or table's name (D-081). On MS SQL Server, built-in means `sys.types.is_user_defined = 0`. The name carries the declared length in characters (`nvarchar(50)`, though `max_length` stores 100 bytes), `max` where `max_length` is -1, and precision and scale where they apply. System schemas never count, and nor do tables the Database account owns, except, once creating a table ships (D-169), the Created objects a Conversation token names (D-076, D-077). The same statement runs the Database account check (security.md).
 Retention: none on the Server. The grants live in the Database.
 Migration: none. The URL-path form (2026-10-11) was never built, so no connector URL carries a segment to read.
 
 ## Conversation
 Traces: R-016, J-006
+Deferred to a later iteration (D-169). Until then no tool issues this token, and no tool has a `conversation` input.
+
 The Conversation token (ADR-007), a JWS returned by the create-table Typed tool and passed back by the Agent as an optional `conversation` input.
 
 | field | type | notes |
@@ -126,6 +130,8 @@ Migration: new.
 
 ## Created object
 Traces: R-016, J-006
+Deferred with the Conversation token (D-169). This iteration the Server creates no tables.
+
 A real table in the Database, created by a Typed tool inside the Boundary (D-031). The Server records it nowhere except the Conversation token and the Audit record of the call that created it.
 Retention: the Server never drops it, because no drop tool exists (D-030). It stays until someone with Database rights removes it. Removing it makes it disappear from every Conversation, since visibility is checked against the catalog on each Tool call.
 Migration: none. The Server issues no DDL other than the create.
@@ -145,7 +151,7 @@ One JSON line per Tool call on standard output (ADR-013). The top-level `type` i
 | request_text | string | as received, never redacted (R-011); at most 4,000 characters (operations.md) |
 | tool | string | the MCP tool name |
 | inputs | object | the tool's inputs other than `request_text` and `conversation`, with values redacted when Redaction is on (D-028) |
-| conversation_objs | array | the Created objects the presented Conversation token named; names only |
+| conversation_objs | array | the Created objects the presented Conversation token named; names only. Always empty until creating a table ships (D-169) |
 | statements | array | `{sql, rows, ms}` per Statement sent, with `sql` redacted when Redaction is on; Server statements excluded (D-026) |
 | submitted_sql | string | for a refused Agent-written query only, redacted when Redaction is on |
 | outcome | object | `{kind: "ok" \| "refusal" \| "database_error", row_count, cut_short, reason_class, reason}` |

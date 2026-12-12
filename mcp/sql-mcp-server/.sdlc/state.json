@@ -49,24 +49,24 @@
     },
     "design": {
       "status": "approved",
-      "hash": "sha256:788fabc1df0efc02",
+      "hash": "sha256:31b3a67441c0e6c9",
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-10-21T11:49:55+00:00",
-        "quote": "Approve the amended discovery, journeys, domain model, PRD, architecture, system spec and slices, confirm D-077, and commit."
+        "at": "2026-12-12T18:42:57+00:00",
+        "quote": "Yes, approve all three, confirm D-135, and commit"
       }
     },
     "architecture": {
       "status": "approved",
-      "rework": 1,
+      "rework": 2,
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-10-21T11:49:55+00:00",
-        "quote": "Approve the amended discovery, journeys, domain model, PRD, architecture, system spec and slices, confirm D-077, and commit."
+        "at": "2026-12-12T18:42:58+00:00",
+        "quote": "Yes, approve all three, confirm D-135, and commit"
       },
-      "hash": "sha256:4e5c0d52e199bc87"
+      "hash": "sha256:1858cf4a436c3cc8"
     },
     "system-spec": {
       "status": "approved",
@@ -74,10 +74,10 @@
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-11-10T03:06:35+00:00",
-        "quote": "approved"
+        "at": "2026-12-12T18:42:58+00:00",
+        "quote": "Yes, approve all three, confirm D-135, and commit"
       },
-      "hash": "sha256:cdb1cd7543cf1537"
+      "hash": "sha256:03857af282f6ac97"
     },
     "slices": {
       "status": "approved",
@@ -85,10 +85,10 @@
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-11-08T16:55:34+00:00",
-        "quote": "Pass"
+        "at": "2026-12-12T03:30:16+00:00",
+        "quote": "Yes"
       },
-      "hash": "sha256:1d230803446066fd"
+      "hash": "sha256:705bc19a00f89b49"
     },
     "retro": {
       "status": "approved",

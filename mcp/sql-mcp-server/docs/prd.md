@@ -5,18 +5,19 @@ Both problems in the discovery document are addressed together. Answer 7 makes a
 Security reviewer's sign-off and correct answers for Staff members joint conditions
 of a first release, so neither ships without the other. The response is one Server
 release that an Operator can deploy on either supported pairing (D-063). It carries
-every Permission tier, with schema changes cut down to creating tables, and every
-slice adds to the Security material.
+every Permission tier. Creating tables waits for a later iteration, so the full
+tier acts as read-write-and-delete until then (D-169, D-170). Every slice
+adds to the Security material.
 
 ## Scope
 In: R-001, R-002, R-003, R-004, R-005, R-006, R-007, R-008, R-009, R-010, R-011, R-012, R-013, R-014, R-015, R-017
 In: two cloud and Engine pairings: PostgreSQL hosted on Supabase, served from Cloudflare; MS SQL Server served from Azure (D-063).
 In: public Deployments on both pairings. Out: private Deployments, deferred (D-064, narrowing D-018 and D-041).
 Out: AWS, PostgreSQL hosts other than Supabase, PostgreSQL on Azure, and MS SQL Server on Cloudflare (D-063). R-001's AWS part waits for a later iteration.
-Out (conditional): R-016 moves to the next iteration if architecture finds no reliable way for the Server to tell Conversations apart (Q-014, D-039). Until architecture rules, it is planned, as sequencing step 7.
+Out: R-016 and J-006, creating a table and its Conversation visibility, deferred to a later iteration by the product owner (D-169). Until they ship, the full tier offers the read-write-and-delete tools and nothing more (D-170).
 In: Claude and ChatGPT as the supported AI tools (D-043).
 Out: Copilot and every other AI tool, deferred to a later iteration. The README says support is planned (D-043).
-Out: schema changes other than creating a table (altering, dropping, indexing, renaming). The full tier's Typed tools create tables only this iteration (D-030, answers Q-008).
+Out: every schema change this iteration. Creating a table is deferred (D-169), and altering, dropping, indexing and renaming were already out (D-030, answers Q-008).
 Out: creating an Object outside the Boundary. A create aimed outside it is a Refusal (D-031, answers Q-013).
 Out: a step in the Server where the Staff member approves a write, delete or create before it runs (D-032, answers Q-016).
 Out: any way for the Database administrator to browse the names inside the Boundary. They use their own database tools or ask the Operator (D-033, answers Q-017).
@@ -33,7 +34,7 @@ Out: any control over results reaching the AI provider. The Security material di
 - Sign-in completes for each supported Identity provider (Q-006) from both Claude and ChatGPT (D-043). Source: the sign-in test run report. Covers J-002.
 - Allow-list changes that need a redeploy or a reconnect before they take effect = 0. Source: the visibility test run, which grants and revokes SELECT on the Database account between Tool calls on one running Deployment (D-074). Covers J-003.
 - Writes, deletes or creates completed above the Deployment's Permission tier = 0, across the tier test matrix. The matrix runs each tier against a Database account granted every privilege on the test tables directly, never through a role that bypasses grants (D-077), and also re-runs it after the tier is raised and redeployed. Source: the tier test matrix report. Covers J-005, J-009.
-- Created objects: queryable later in the same Conversation, including after it is reopened, in 100% of cases. Visible in any other Conversation before the Database administrator takes them over and grants them (D-076) in 0% of cases. The creation response says so in 100% of cases. Source: the full-tier test run report. Covers J-006.
+- Deferred with R-016 (D-169), and not measured this iteration. Created objects: queryable later in the same Conversation, including after it is reopened, in 100% of cases. Visible in any other Conversation before the Database administrator takes them over and grants them (D-076) in 0% of cases. The creation response says so in 100% of cases. Source: the full-tier test run report. Covers J-006.
 - Tool calls with a matching Audit record that names the Staff member = 100%. Audit records holding a result row = 0. With Redaction on, literal values in logged SQL and Typed tool inputs = 0. Source: an audit check over every Audit record the release test runs leave on the Host. Covers J-008.
 - A Security reviewer outside the project answers all four of R-014's questions correctly for a reference Deployment, from the Security material and that Deployment's settings alone. Target 4 of 4, recorded in a reviewer walkthrough each release. Covers J-007.
 
@@ -46,7 +47,7 @@ No metric is set against the cost of the Analyst queue, because no figure exists
 4. **Agent-written queries with the Query check, Row limit and Cut-short result (J-004).** This is the first slice a Staff member can use, and the benchmark measures it.
 5. **The MS SQL Server pairing on Azure, read-only (D-063). Private Deployments are deferred (D-064).** These come before any write, so the deployment trial (R-013) and a reviewer walkthrough can run on a product that can only read. That is the configuration a reviewer is most likely to approve first (J-007 exits).
 6. **Write, then delete, Typed tools and their Permission tiers (J-005, J-009).** Each tier ships only with its tier test matrix, because R-008 cannot be shown without it.
-7. **Full tier: creating a table and its Conversation visibility (J-006).** This goes last because it depends on how the Server tells Conversations apart (Q-014, architecture). If architecture finds no reliable way, this slice moves to the next iteration (D-039).
+7. **Deferred to a later iteration by the product owner (D-169), replacing D-039's condition. Full tier: creating a table and its Conversation visibility (J-006).** Until it ships, the full tier acts as read-write-and-delete (D-170).
 
 Redaction (R-011) and the audit fields grow with each slice that adds a kind of Tool call. They are not a slice of their own.
 
@@ -64,7 +65,7 @@ Redaction (R-011) and the audit fields grow with each slice that adds a kind of 
 Which phase settles each question is recorded in the questions register. Listed here is what in this PRD waits on it.
 - Q-006: the Identity providers the sign-in metric is measured against.
 - Q-007: a metric for the cost of the Analyst queue, once a figure exists.
-- Q-014: sequencing step 7 and the conditional Out line on R-016.
+- Q-014 was answered at architecture (D-048). Step 7 is deferred by choice (D-169), not for want of an answer.
 - Q-019 is answered for Entra ID (S-001 verification). Q-015 lapsed with D-074, because the Allow-list no longer travels with the AI tool.
 - Q-002, Q-009, Q-010, Q-011: nothing in this PRD. They are listed so that slicing knows they are still open.
 
@@ -107,3 +108,5 @@ Amendment, 2026-10-18, directed by the product owner at the slices gate (D-063).
 Human gate, 2026-10-11: the product owner approved the PRD and confirmed the model decisions, except D-027. Unsigned calls are now blocked and not logged (D-044). The sign-in and audit metrics and sequencing steps 1–2 were revised to match. The correctness target of 90% is confirmed (D-045).
 
 Amendment, 2026-10-20 (D-074): the Allow-list is the Database account's grants. The out-of-scope line for AI tools that cannot carry an Allow-list (D-040) is gone. The Allow-list and Created-object metrics measure grants. The Database administrator replaces the Organisation admin. The Open entry for Q-015 and Q-019 is updated.
+
+Amendment, 2026-12-11, directed by the product owner at the slices re-gate (D-169): "S-012 can be dropped and added to the PRD as deferred for future iterations." R-016 and J-006 are Out. The product owner chose that the full tier stays a setting and acts as read-write-and-delete until creating tables ships (D-170). The opening paragraph, the Scope lines, the Created-objects metric, sequencing step 7 and the Q-014 Open entry were revised to match.

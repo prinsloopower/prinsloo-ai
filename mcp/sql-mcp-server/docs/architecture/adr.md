@@ -23,7 +23,7 @@ Amended 2026-10-18 by D-063 and D-064: AWS removed, each runtime tied to one Eng
 
 ## ADR-003 — MCP over Streamable HTTP, stateless, using the official SDK's web-standard transport
 Traces: R-004, R-009, J-004
-Decision: The Server uses `@modelcontextprotocol/sdk` with `WebStandardStreamableHTTPServerTransport`, with no session ID. Every request stands alone and carries its Sign-in and Conversation token.
+Decision: The Server uses `@modelcontextprotocol/sdk` with `WebStandardStreamableHTTPServerTransport`, with no session ID. Every request stands alone and carries its Sign-in and, once creating a table ships (D-169), its Conversation token.
 Alternatives rejected:
 - Stateful MCP sessions, which are Durable Objects on Cloudflare and sticky sessions on containers. They need per-cloud state, and a session is not a Conversation anyway (Q-014). See ADR-007.
 - The legacy SSE transport, which is deprecated in the MCP specification.
@@ -63,7 +63,7 @@ Consequence: Every Agent-written query costs one extra round trip for the plan. 
 ## ADR-006 — The Allow-list is read from the Database account's grants
 Traces: R-003, R-017, J-003
 This builds on D-004, D-012, D-074 in the decisions register.
-Decision: On each Tool call, the Visibility resolver reads the Allow-list from the Database in one catalog Server statement. The Allow-list is the tables and columns the Database account may SELECT: `has_table_privilege` and `has_column_privilege` on PostgreSQL, and `HAS_PERMS_BY_NAME` and `sys.fn_my_permissions` on MS SQL Server. The resolver intersects it with the Boundary (none when unset, D-075). It leaves out system schemas and tables the Database account owns, and adds the Created objects named by the Conversation token (D-076). The same statement checks whether the account holds any grant that reaches every table at once, as D-077 lists for each Engine. If it does, the Tool call answers 503 and writes `config_invalid`, while Sign-in, `/healthz` and the metadata endpoints keep answering. The connector URL is plain `/mcp`.
+Decision: On each Tool call, the Visibility resolver reads the Allow-list from the Database in one catalog Server statement. The Allow-list is the tables and columns the Database account may SELECT: `has_table_privilege` and `has_column_privilege` on PostgreSQL, and `HAS_PERMS_BY_NAME` and `sys.fn_my_permissions` on MS SQL Server. The resolver intersects it with the Boundary (none when unset, D-075). It leaves out system schemas and tables the Database account owns, and adds the Created objects named by the Conversation token (D-076; deferred, D-169). The same statement checks whether the account holds any grant that reaches every table at once, as D-077 lists for each Engine. If it does, the Tool call answers 503 and writes `config_invalid`, while Sign-in, `/healthz` and the metadata endpoints keep answering. The connector URL is plain `/mcp`.
 Alternatives rejected:
 - The Allow-list in the connector URL path, the earlier form of this ADR. It leaks into URLs and request logs, forces a reconnect on each change, Staff members can alter it, and it depends on each AI tool's admin settings (Q-015).
 - A request header (Q-027). Claude stores headers write-only, ChatGPT's support is unknown, and Staff members can still alter it.
@@ -72,8 +72,9 @@ Consequence: The Database enforces the Allow-list itself, so a defect in the Vis
 
 ## ADR-007 — A Conversation is identified by a signed Conversation token the Agent carries
 Traces: R-016, J-006
-This builds on D-025, D-031, D-039 in the decisions register.
-Decision: Create table returns a Conversation token: an HMAC-signed value naming the Staff member and the Created objects so far. The tools that read or act on Created objects take it as an optional input, and each further create returns an extended token. A token is honoured only for the Staff member it names. A reopened Conversation still has the token in its history, so the Created objects stay visible there (D-025). A new Conversation starts without a token, so they are not visible there. This is the Server's answer to Q-014, so D-039's deferral is not triggered.
+This builds on D-025, D-031, D-169 in the decisions register.
+Deferred: this design waits for the later iteration that ships creating a table (D-169). Until then no tool issues a Conversation token or takes one as an input.
+Decision: Create table returns a Conversation token: an HMAC-signed value naming the Staff member and the Created objects so far. The tools that read or act on Created objects take it as an optional input, and each further create returns an extended token. A token is honoured only for the Staff member it names. A reopened Conversation still has the token in its history, so the Created objects stay visible there (D-025). A new Conversation starts without a token, so they are not visible there. This is the Server's answer to Q-014.
 Alternatives rejected:
 - The MCP session or connection as the Conversation. One connection can span several Conversations and drop in the middle of one (Q-014), and stateless MCP (ADR-003) has no session anyway.
 - A conversation ID from the AI tool. Neither Claude nor ChatGPT sends one to remote servers.

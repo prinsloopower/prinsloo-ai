@@ -26,7 +26,7 @@ The Server settings are `ENGINE`, `DATABASE_URL`/`HYPERDRIVE`, `IDP_*`, `PERMISS
 | IDP_CLIENT_ID | the Server's OpenID Connect client ID at the Identity provider | `6f1c…` | no | the Operator's app registration at the Identity provider |
 | IDP_CLIENT_SECRET | that client's secret | `…` | yes | `wrangler secret put`; Azure Key Vault |
 | IDP_SCOPES | scopes requested from the Identity provider | `openid profile email offline_access` (default) | no | optional; Wrangler `vars`; template parameter. Some providers, Google among them, issue refresh tokens through an `access_type=offline` request parameter rather than the `offline_access` scope. The Sign-in slice checks this against its Google test client |
-| PERMISSION_TIER | Permission tier | `read-only` (default, D-019) \| `read-write` \| `read-write-delete` \| `full` | no | Wrangler `vars`; template parameter |
+| PERMISSION_TIER | Permission tier | `read-only` (default, D-019) \| `read-write` \| `read-write-delete` \| `full`, which acts as `read-write-delete` until creating a table ships (D-170) | no | Wrangler `vars`; template parameter |
 | ROW_LIMIT | Row limit | `500` (default); 1–10,000 | no | Wrangler `vars`; template parameter |
 | REDACTION | Redaction | `on` (default, D-007) \| `off` | no | Wrangler `vars`; template parameter |
 | BOUNDARY | Boundary, as JSON: schemas included, then tables excluded within them; only narrows what the Database account is granted | `{"schemas":["sales","finance"],"exclude":[["finance","payroll"]]}`; unset means no exclusion: the Database account's grants alone decide (D-074) | no | Wrangler `vars`; template parameter |

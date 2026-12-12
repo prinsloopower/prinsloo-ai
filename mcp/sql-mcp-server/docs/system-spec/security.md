@@ -26,7 +26,7 @@ These carry forward the architecture's Integrations rows.
 
 | rule | enforced in |
 |---|---|
-| The Visible objects for a Tool call are the Allow-list, read from the Database account's grants at that moment, intersected with the Boundary (none when unset, D-075), less system schemas and tables the account owns, plus the Created objects in a Conversation token signed for this Staff member and this Deployment (ADR-006) | Visibility resolver, and the Database itself, which refuses what is not granted |
+| The Visible objects for a Tool call are the Allow-list, read from the Database account's grants at that moment, intersected with the Boundary (none when unset, D-075), less system schemas and tables the account owns, plus, once creating a table ships (D-169), the Created objects in a Conversation token signed for this Staff member and this Deployment (ADR-006) | Visibility resolver, and the Database itself, which refuses what is not granted |
 | A Tool call made while the Database account fails ADR-006's check answers 503. Sign-in, `/healthz` and metadata keep answering, and `/healthz` reports `database: unsafe` (D-077). The check per Engine is below | Visibility resolver, on every Tool call |
 | Nothing the AI tool sends affects what is visible: there is no Allow-list in the URL, a header or a tool input | MCP endpoint |
 | Every name the Agent receives — tool descriptions, results, Refusals, Database errors — comes from the Visibility resolver's list for that Tool call | Visibility resolver, MCP endpoint |
@@ -71,7 +71,14 @@ The check runs in the catalog Server statement on every Tool call, and in `/heal
   - any row held by `public` on a system object (`OBJECT_OR_COLUMN` with a negative `major_id`), which every user database carries.
 - **Its server grants are only these,** where the server level can be read. Every grant held by its server principals in `sys.server_permissions` is `CONNECT SQL`, `VIEW ANY DATABASE`, or `CONNECT` on an endpoint, which `public` holds by default on the TSQL endpoints.
 
-**At higher tiers.** This list is the read-only tier's. A write tier needs `INSERT`, `UPDATE` or `DELETE` grants, and the `full` tier needs `CREATE TABLE` and a schema the account owns for its Created objects (D-076, Q-029). Each slice that adds a tier on MS SQL Server (S-010 to S-012) widens the list here for that tier only, with its tests. Until then, a Deployment above `read-only` on MS SQL Server is refused at start-up, as an invalid `PERMISSION_TIER`.
+**At higher tiers.** This list is the read-only tier's. Each higher tier has its own list, and an account holding a grant its tier's list lacks is refused, as at `read-only` (D-171):
+- `read-write` adds `INSERT` and `UPDATE`, on the same securables as `SELECT`;
+- `read-write-delete` adds `DELETE` to those;
+- `full` has the same list as `read-write-delete`, because this iteration it acts as that tier (D-170).
+
+An account that holds less than its list still passes. So to raise a tier, the Operator redeploys before the Database administrator grants; to lower one, the Database administrator revokes before the Operator redeploys. On MS SQL Server this order replaces J-009's (Q-052). The tier test matrix's account holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the test tables, and nothing wider such as `ALTER` or `CONTROL`, which no tier's list admits. It is therefore refused on MS SQL Server at `read-only` and `read-write`, and passes at `read-write-delete` and `full`. On PostgreSQL it passes at every tier, and the tier alone holds.
+
+Once creating a table ships, `full` will also need `CREATE TABLE` and a schema the account owns for its Created objects (D-076, Q-029, D-169). S-010 builds these lists, with their tests. Until S-010 ships, a Deployment above `read-only` on MS SQL Server is refused at start-up, as an invalid `PERMISSION_TIER`.
 
 **Defaults are measured.** Before it is built, the first slice that builds this check runs it against the account a Database administrator would make, on SQL Server 2022 and on the project's Azure SQL Database (D-113). It records every row `public` holds by default. A default it finds that is not covered here is added by amendment, with its test, before the check ships. The list is widened only here. `DENY` rows never refuse the account, because they only narrow it. The data-model.md Allow-list then reads what the `SELECT` grants reach. This check supersedes the MS SQL Server routes in D-077, D-117 and D-120, every one of which also fails it.
 
@@ -121,6 +128,7 @@ Every other function is refused, including `nextval`, `pg_sleep`, `set_config`, 
 
 - They live only in the platform's secret store: Wrangler secrets or Azure Key Vault. They never go in `wrangler.jsonc`, the templates' defaults or the repository. `.dev.vars` is gitignored.
 - **Rotating `SERVER_SECRET`.** The Operator sets the new value as `SERVER_SECRET` and the old one as `SERVER_SECRET_PREVIOUS`, then redeploys. Tokens of every kind still verify, and new ones are issued under the new key. After 30 days, the Refresh token lifetime, the Operator removes `SERVER_SECRET_PREVIOUS`. At that point, dynamic Client registrations and Conversation tokens issued before the rotation stop working: AI tools re-register by themselves, and Created objects drop out of older Conversations. The Security material says so.
+- **Conversation tokens in both rotation rules** matter only once creating a table ships (D-169). Until then none exist, and the Security material leaves them out.
 - **A leaked `SERVER_SECRET`.** The Operator rotates without setting `SERVER_SECRET_PREVIOUS`. Every Staff member signs in again, and every Conversation token is void.
 - `IDP_CLIENT_SECRET` and the Database password rotate at their source, followed by a redeploy. No token depends on them.
 - **What a redeploy means on Azure.** Container Apps secrets belong to the app, not to a revision. Changing a Key Vault secret creates no revision, and the platform refreshes its reference on its own schedule, within 30 minutes. Every deploy of the Container App therefore forces a new revision, which reads each referenced secret again. After a rotation, the Operator confirms the new value is live by checking that:
@@ -136,6 +144,10 @@ Every other function is refused, including `nextval`, `pg_sleep`, `set_config`, 
 - D-056: the platform's own request logs hold connector URLs.
 - D-057: the Server applies no rate limit. A flood of unauthenticated calls, or of `/register` and metadata fetches, costs the Operator compute but stores nothing and reaches no Database.
 - Already on record: results reach the AI provider (D-036), and Request text cannot be verified (ADR-011).
+
+Amended 2026-12-12 by D-171: on MS SQL Server the Database account check's list is per tier.
+
+Amended 2026-12-11 by D-169 and D-170, answering Q-051: creating a table is deferred, and the `full` tier needs exactly `read-write-delete`'s grants this iteration. S-010 now covers both write tiers.
 
 Amended 2026-11-08 by D-135, answering Q-045: the MS SQL Server ownership list gains the owner views measured on SQL Server 2022 and on Azure SQL Database `mcp-test`, skips only its two edition-specific catalogs where the instance lacks them and otherwise fails closed, and names the views it leaves out with their reasons.
 
@@ -171,3 +183,44 @@ Revision, 2026-11-07 (D-123):
 - the rotation check deletes the old secret first, and gives the steps after a failed check;
 - serverless is supported, and its cost is stated;
 - the nits are fixed.
+
+## Critique findings — system-spec, 2026-12-11
+
+A fresh critic checked this spec against D-168 to D-170 and Q-051. The findings sit here, with security.md's earlier findings; operations.md also holds a findings heading. security.md's "At higher tiers" paragraph and environments.md's `PERMISSION_TIER` row now follow D-170: `full` stays valid, acts as `read-write-delete`, and needs only its grants. No system-spec file names S-011 or S-012 as planned work; "S-010 to S-012" survives only in the 2026-11-07 findings history above. D-167's 16 KB Azure cap is not yet in data-model.md or operations.md, but D-167 records it as a separate fix naming both files, so it is not a finding here.
+
+### gap — data-model.md and operations.md present the create-table tool and the Conversation token as shipping, with no deferral note
+Evidence: data-model.md, Conversation: "a JWS returned by the create-table Typed tool and passed back by the Agent as an optional `conversation` input"; Created object: "created by a Typed tool inside the Boundary"; both trace R-016 and J-006, now Out. operations.md, Limits: "Conversation token | 50 Created objects | create-table Refusal, `invalid_input`". Neither file has a 2026-12-11 amendment line or cites D-169; only security.md does. D-169 keeps this design for later, but nothing at these points says so.
+Consequence: S-010's slice-spec reads the data model for its tools' inputs and the Limits table for its Refusals, and can add an optional `conversation` input to insert, update and delete, or a create-table Refusal test to the tier test matrix, for work deferred to a later iteration.
+
+### nit — the "At higher tiers" paragraph has a broken sentence and a loose "Until then"
+Evidence: security.md line 74: "A write tier needs `INSERT`, `UPDATE` or `DELETE` grants, This iteration the `full` tier needs …"; and "Until then, a Deployment above `read-only` on MS SQL Server is refused at start-up", which follows both "Once creating a table ships" and "S-010 widens the list".
+Consequence: S-010's slice-spec must work out whether write tiers on MS SQL Server stay refused until S-010 ships or until creating a table ships; the first reading is the intended one.
+
+Checklist:
+1. Entities nobody named: Conversation and Created object are domain terms; no new entity. No finding.
+2. Fields that decide policy: `PERMISSION_TIER`'s `full` value now has its behaviour stated (D-170). No finding.
+3. Deletion and retention: unchanged. No finding.
+4. Migrations against existing data: none added. No finding.
+5. Variables with no source: unchanged; `PERMISSION_TIER` keeps its source. No finding.
+6. Setup never run: unchanged, status stated. No finding.
+7. Rules enforced only at the edge: tier tools are registered by the MCP endpoint and capped by grants. No finding.
+8. Adjectives where numbers belong: none added. No finding.
+9. Logging: the never-logged list is unchanged and still names Conversation tokens. No finding.
+10. Slice-level detail: "S-010 widens the list here for both write tiers" names one slice, as the earlier wording did; it is the hand-off the 2026-11-07 revision asked for. No finding.
+Deferred-scope check: see the gap and the nit.
+
+Verdict: hold (0 blockers, 1 gap, 1 nit)
+
+Resolved 2026-12-12, approved by the product owner: "Yes, go ahead with the fix". The data model's two entities and the operations limit now carry a deferral note, as does the visibility rule above. The higher-tier paragraph's sentence is repaired, and names S-010 as the end of the MS SQL Server refusal.
+
+Second check, 2026-12-12, by another fresh critic. The earlier findings are resolved.
+- **gap — the "At higher tiers" paragraph no longer says the account list widens per tier.** The old wording was "for that tier only". Merging the write slices dropped it, so S-010's spec would have to invent whether an account holding `DELETE` is accepted at `read-write` on MS SQL Server, and what the tier test matrix expects there.
+- **nits —** the Allow-list's Created-object exception and the rotation rules named Conversation tokens without the deferral. Both are fixed.
+
+Verdict: hold (0 blockers, 1 gap, 2 nits)
+
+Hold resolved by the product owner, 2026-12-12: "Strict, go with your recommendation". The higher-tier paragraph now gives each tier its own list, and says what the tier test matrix expects on each Engine (D-171).
+
+Third check, 2026-12-12, by the same critic: the gap is resolved. Two nits, the matrix account's exact grants and J-009's opposite order, are fixed in that paragraph and raised as Q-052.
+
+Verdict: pass (0 blockers, 0 gaps, 2 nits)
