@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 /** The MS SQL Server integration tests, which make and drop logins on the one Docker server. */
-const MSSQL_INTEGRATION = "test/mssql/**/*.int.test.ts";
+const MSSQL_INTEGRATION = ["test/mssql/**/*.int.test.ts", "test/**/*.mssql.int.test.ts"];
 
 const shared = {
   // The MS SQL Server tests trust Docker's test CA in each test process.
@@ -13,9 +13,9 @@ const shared = {
 export default defineConfig({
   test: {
     projects: [
-      { test: { ...shared, name: "default", exclude: ["**/node_modules/**", "**/.git/**", MSSQL_INTEGRATION] } },
+      { test: { ...shared, name: "default", exclude: ["**/node_modules/**", "**/.git/**", ...MSSQL_INTEGRATION] } },
       // One file at a time: a login made or dropped in one file deadlocks the catalog reads of another.
-      { test: { ...shared, name: "mssql", include: [MSSQL_INTEGRATION], fileParallelism: false } },
+      { test: { ...shared, name: "mssql", include: MSSQL_INTEGRATION, fileParallelism: false } },
     ],
   },
 });

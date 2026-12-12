@@ -1,5 +1,5 @@
 /**
- * Builds `bench/sample-db.sql` and `bench/questions.json` against Docker PostgreSQL (`npm run db:up`):
+ * Builds both Engines' samples and `bench/questions.json` against Docker PostgreSQL (`npm run db:up`):
  * tries seeds in order until every tie check holds, then writes the sample and each Question's
  * expected answer from its reference SQL. Run it with `npx tsx bench/build-sample.ts [first seed]`.
  */
@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import pg from "pg";
 import { QUESTION_SET } from "./src/question-set.js";
 import { type Question, expectedFrom, tieHolds } from "./src/reference.js";
-import { sampleSql } from "./src/sample.js";
+import { sampleMssql, sampleSql } from "./src/sample.js";
 
 const ADMIN = process.env.TEST_POSTGRES_URL ?? "postgres://postgres:postgres@localhost:55432/sqlmcp";
 
@@ -35,6 +35,7 @@ for (;; seed++) {
   const failed = await failedTieChecks();
   if (failed.length === 0) {
     writeFileSync("bench/sample-db.sql", sql);
+    writeFileSync("bench/sample-db.mssql.sql", sampleMssql(seed));
     break;
   }
   console.log(`seed ${seed}: close runner-up in ${failed.join(", ")}`);
@@ -46,4 +47,4 @@ for (const { values, ...q } of QUESTION_SET) {
 }
 writeFileSync("bench/questions.json", JSON.stringify(questions, null, 2) + "\n");
 await client.end();
-console.log(`seed ${seed}: wrote bench/sample-db.sql and bench/questions.json`);
+console.log(`seed ${seed}: wrote bench/sample-db.sql, bench/sample-db.mssql.sql and bench/questions.json`);
