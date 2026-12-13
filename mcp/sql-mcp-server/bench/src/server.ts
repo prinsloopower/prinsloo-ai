@@ -61,6 +61,21 @@ export async function connectServer(deploymentUrl: string, accessToken: string, 
   };
 }
 
+/**
+ * The Server as the visibility run reaches it: `heard` grows by the body of every answer, as it was sent,
+ * before the client reads or drops any of it.
+ */
+export async function connectHeard(deploymentUrl: string, accessToken: string, fetch: typeof globalThis.fetch) {
+  const heard: string[] = [];
+  const server = await connectServer(deploymentUrl, accessToken, async (input, init) => {
+    const res = await fetch(input, init);
+    // A GET would open a stream, which the Server does not offer.
+    if (init?.method === "POST") heard.push(await res.clone().text());
+    return res;
+  });
+  return { ...server, heard };
+}
+
 /** Renew this long before the access token expires, so no tool call meets an expired one. */
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
 

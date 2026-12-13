@@ -34,7 +34,7 @@ export function exitCodeFor(stoppedBy: StoppedBy): 0 | 1 {
   return stoppedBy === "signin" ? 1 : 0;
 }
 
-export type ServerResult = { content: { type: string; text?: string }[]; isError?: boolean };
+export type ServerResult = { content: { type: string; text?: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> };
 /** The deployed Server as the harness reaches it: its `initialize` name and version, `tools/list`, and `tools/call`. */
 export type Server = {
   name: string;

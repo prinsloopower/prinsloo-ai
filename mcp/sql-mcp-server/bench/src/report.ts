@@ -79,7 +79,8 @@ function totals(rows: QuestionResult[]): Totals {
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 const spread = (xs: number[]): Spread => ({ mean: sum(xs, (x) => x) / xs.length, min: Math.min(...xs), max: Math.max(...xs) });
 
-function redact<T>(value: T, secrets: string[]): T {
+/** A report with every occurrence of each of `secrets` replaced, and of any Anthropic credential. */
+export function redact<T>(value: T, secrets: string[]): T {
   const walk = (v: unknown): unknown => {
     if (typeof v === "string") return secrets.reduce((s, secret) => s.split(secret).join("[redacted]"), v).replace(ANTHROPIC_CREDENTIAL, "[redacted]");
     if (Array.isArray(v)) return v.map(walk);
@@ -162,12 +163,19 @@ export function reportMarkdown(report: Report): string {
 
 /** Writes `<UTC date and time>-<model>.json` and `.md` into `dir`, never over an earlier report. */
 export function writeReport(dir: string, report: Report): { json: string; md: string } {
+  return writeFiles(dir, `${fileTime(report.startedAt)}-${report.model}`, report, reportMarkdown(report));
+}
+
+/** A time as a report's file name holds it. */
+export const fileTime = (iso: string) => iso.replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
+
+/** Writes a report's two forms as `<stem>.json` and `.md`, numbered when that name is taken. */
+export function writeFiles(dir: string, stem: string, report: unknown, markdown: string): { json: string; md: string } {
   mkdirSync(dir, { recursive: true });
-  const stem = `${report.startedAt.replace(/\.\d+Z$/, "Z").replace(/:/g, "-")}-${report.model}`;
   let name = stem;
   for (let n = 2; existsSync(join(dir, `${name}.json`)) || existsSync(join(dir, `${name}.md`)); n++) name = `${stem}-${n}`;
   const paths = { json: join(dir, `${name}.json`), md: join(dir, `${name}.md`) };
   writeFileSync(paths.json, JSON.stringify(report, null, 2) + "\n");
-  writeFileSync(paths.md, reportMarkdown(report));
+  writeFileSync(paths.md, markdown);
   return paths;
 }

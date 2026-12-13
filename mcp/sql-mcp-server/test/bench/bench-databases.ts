@@ -36,10 +36,12 @@ export async function freshMssqlBench(): Promise<void> {
   await mssqlAdmin(`CREATE USER ${READER} FOR LOGIN ${READER};`);
 }
 
+/** The DATABASE_URL of a Deployment that reads `sqlmcp_bench`. */
+export const mssqlReaderUrl = () => databaseUrl(READER, READER_PASSWORD).replace(`Database=${DATABASE};`, `Database=${BENCH};`);
+
 /** `sqlmcp_bench` as the Deployment's Database account reads it. */
 export function mssqlReader(): MssqlDatabase {
-  const url = databaseUrl(READER, READER_PASSWORD).replace(`Database=${DATABASE};`, `Database=${BENCH};`);
-  const settings = readNodeSettings({ ENGINE: "mssql", DATABASE_URL: url, PUBLIC_URL: "http://localhost" });
+  const settings = readNodeSettings({ ENGINE: "mssql", DATABASE_URL: mssqlReaderUrl(), PUBLIC_URL: "http://localhost" });
   if (!settings.ok) throw new Error(`settings: ${settings.variable}`);
   return new MssqlDatabase(settings.settings.connection);
 }
