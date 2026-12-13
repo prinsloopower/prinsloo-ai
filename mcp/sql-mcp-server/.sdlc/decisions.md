@@ -1436,7 +1436,7 @@ Rationale: Q-053. The product owner: "Yes". No slice named these two runs, and S
 Alternatives rejected: S-010, which comes after the reviewer has judged a read-only Deployment; a slice of their own, which would deliver nothing a person uses.
 
 ## D-175 — Choices made building S-008
-Decided by: model | Date: 2026-12-12 | Phase: build (S-008)
+Decided by: human (confirmed 2026-12-13 at review round 2) | Date: 2026-12-12 | Phase: build (S-008)
 Rationale: small behaviours the spec leaves open:
 - **The visibility run uses one Sign-in and one connection, and never renews.** The spec wants the grant check on one connection, and a renewal would replace it. An access token lasts an hour, so a run whose prompts wait longer than that ends as incomplete.
 - **Ctrl+C at the first prompt prints the REVOKE too,** worded "If you ran the grant". The run cannot know whether the statement was run.
@@ -1446,9 +1446,9 @@ Rationale: small behaviours the spec leaves open:
 Alternatives rejected: renewing during the visibility run (two connections); waiting on any failure (two minutes spent on a broken Deployment).
 
 ## D-176 — S-008 review rework: what the visibility run may call a pass
-Decided by: model | Date: 2026-12-12 | Phase: build (S-008, after review round 1)
+Decided by: human (confirmed 2026-12-13 at review round 2) | Date: 2026-12-12 | Phase: build (S-008, after review round 1)
 Rationale: the review showed three ways the run could report something it had not measured:
-- **A failure measures nothing.** Two Database errors used to count as "the same answer". The run now repeats such a probe or pair once, then stops as incomplete. A failure that only the hidden name meets is still a difference, and fails.
+- **A failure measures nothing.** Two Database errors used to count as "the same answer". The run now repeats such a probe or pair once, then stops as incomplete. A failure that the hidden name meets both times, and the missing name neither time, is still a difference, and fails. Any other repeated failure stops the run (made exact after review round 2).
 - **A catalog query must be refused.** Searching its answer for a few names could miss every other object it showed.
 - **An expired Sign-in stops the run as incomplete,** as D-175 says. Its 401 was taken for an answer, and read as two stale grants.
 The run also says the table is still granted when the revoke did not take effect. Stray arguments and a URL with no scheme exit 2. A report not yet committed no longer marks the next one "with uncommitted changes". The `visibility` script runs in one process, so nothing stands between Ctrl+C and the printed REVOKE.

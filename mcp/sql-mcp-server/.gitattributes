@@ -5,6 +5,7 @@ docs/security-material/*.md text eol=lf
 docs/slices/**/*.md text eol=lf
 deploy/**/*.md text eol=lf
 deploy/**/*.sql text eol=lf
+bench/*.sql text eol=lf
 *.bicep text eol=lf
 *.bicepparam text eol=lf
 README.md text eol=lf

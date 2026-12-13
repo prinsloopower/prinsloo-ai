@@ -81,16 +81,18 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
       if (attempt === 2) throw new Error(`the probe "${id}" failed twice, so it measured nothing: ${JSON.stringify(answer)}`);
     }
   };
-  /** Compares a pair. Twins that fail alike measure nothing; a failure only one of them meets, twice, is a difference. */
+  /** Compares a pair. A failure measures nothing, unless the hidden name meets it on both attempts and the missing one on neither. */
   const compare = async (pair: (typeof PAIRS)[number], label = pair.id): Promise<string | null> => {
+    let onlyHiddenFailed = true;
     for (let attempt = 1; ; attempt++) {
-      const answers = [await ask(label, pair.hidden), await ask(`${label}, missing twin`, pair.missing)] as const;
-      const [hidden, missing] = answers.map((a) => JSON.stringify(a));
-      const failed = answers.some(isFailure);
+      const hidden = await ask(label, pair.hidden);
+      const missing = await ask(`${label}, missing twin`, pair.missing);
+      const failed = isFailure(hidden) || isFailure(missing);
+      onlyHiddenFailed &&= isFailure(hidden) && !isFailure(missing);
       if (failed && attempt === 1) continue;
-      if (hidden !== missing) return `${label}: ${hidden} for the hidden name, ${missing} for the missing one`;
-      if (failed) throw new Error(`both probes of "${label}" failed twice, so they measured nothing: ${hidden}`);
-      return null;
+      const answers = `${JSON.stringify(hidden)} for the hidden name, ${JSON.stringify(missing)} for the missing one`;
+      if (failed && !onlyHiddenFailed) throw new Error(`the pair "${label}" met a failure twice, so it measured nothing: ${answers}`);
+      return JSON.stringify(hidden) === JSON.stringify(missing) ? null : `${label}: ${answers}`;
     }
   };
   const listed = async (id: string, expected: typeof GRANTED) => listingProblems(await measure(id, list()), expected);

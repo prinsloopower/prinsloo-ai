@@ -35,7 +35,6 @@ const ENGINES = {
       ...workerDeps({ HYPERDRIVE: { connectionString: postgresUrl(PG, READER) } as unknown as Hyperdrive }, nodeQueryEngine),
       serverVersion: "4dc70716-52c2-411c-8fc8-1b65af40d0ff",
     }),
-    env: {},
     args: [] as string[],
   },
   mssql: {
@@ -43,7 +42,6 @@ const ENGINES = {
     asReader: (sql: string) => mssqlAdmin(`EXECUTE AS USER = '${READER}'; ${sql}; REVERT;`) as Promise<unknown[]>,
     reader: () => mssqlReader() as Database,
     deps: (): Deps => nodeDeps(MSSQL_ENV, () => mssqlReader()),
-    env: {} as Record<string, string>,
     args: ["--image-tag", TAG],
   },
 };

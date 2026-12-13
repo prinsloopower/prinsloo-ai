@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { credentialsInUse } from "../../bench/src/report.js";
-import { LEDGER, PAIRS, REVOKE } from "../../bench/src/visibility-probes.js";
+import { LEDGER, PAIRS, READ_LEDGER, REVOKE } from "../../bench/src/visibility-probes.js";
 import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
@@ -324,6 +324,46 @@ describe("S-008 the visibility run", () => {
       expect(await afterGrant.run(DEPLOYMENT), what).toBe(1);
       expect(afterGrant.report(), what).toMatchObject({ staleGrantChanges: null, incomplete: expect.stringContaining("listing after the grant") });
     }
+  });
+
+  it("visibility_only_hidden_failing_twice_is_a_difference", async () => {
+    const failure: Reply = { result: { content: [{ type: "text", text: DATABASE_ERROR_SENTENCE.connection }], isError: true } };
+    const pair = PAIRS.find((p) => String(p.hidden.input.sql).startsWith("DELETE"))!;
+    /** Runs with the pair's twins failing on the attempts given, before the grant or after the revoke. */
+    const failing = async (twins: typeof READ_LEDGER, on: { hidden: number[]; missing: number[] }, after: "start" | "revoke") => {
+      const asked = { hidden: 0, missing: 0 };
+      let wasGranted = false;
+      const w = world({
+        change: (r, s, { granted }) => {
+          wasGranted ||= granted;
+          if (granted || (after === "revoke" && !wasGranted)) return r;
+          const twin = (["hidden", "missing"] as const).find((t) => twins[t].input.sql === s.sql);
+          return twin && on[twin].includes(++asked[twin]) ? structuredClone(failure) : r;
+        },
+      });
+      expect(await w.run(DEPLOYMENT)).toBe(1);
+      return w.report();
+    };
+
+    for (const on of [
+      { hidden: [], missing: [1, 2] },
+      { hidden: [2], missing: [1] },
+      { hidden: [1], missing: [2] },
+      { hidden: [1, 2], missing: [1] },
+    ]) {
+      const report = await failing(pair, on, "start");
+      expect(report, JSON.stringify(on)).toMatchObject({ passed: false, incomplete: expect.stringContaining(pair.id) });
+      expect(report.checks[1], JSON.stringify(on)).toMatchObject({ passed: null, failures: [] });
+
+      // After the revoke, it is not a stale grant either.
+      const late = await failing(READ_LEDGER, on, "revoke");
+      expect(late, JSON.stringify(on)).toMatchObject({ passed: false, staleGrantChanges: null, incomplete: expect.stringContaining("hidden table after the revoke") });
+      expect(late.checks[3], JSON.stringify(on)).toMatchObject({ passed: null, failures: [] });
+    }
+
+    const lasting = await failing(pair, { hidden: [1, 2], missing: [] }, "start");
+    expect(lasting.incomplete).toBeNull();
+    expect(lasting.checks[1]!.failures).toEqual([expect.stringContaining(pair.id)]);
   });
 
   it("visibility_fails_answered_catalog_query", async () => {
