@@ -496,7 +496,7 @@
         "build": {
           "result": "pass",
           "by": "script",
-          "at": "2026-12-13T00:58:33+00:00"
+          "at": "2026-12-13T17:26:07+00:00"
         },
         "review": {
           "result": "hold",
@@ -555,8 +555,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": "review: round 2: 0 blockers, 1 gap, 2 nits",
+  "blocked_on": null,
   "open_questions": [],
-  "phase": null,
-  "phase_paused_s": 58255
+  "phase": null
 }
