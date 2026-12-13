@@ -476,7 +476,7 @@
     {
       "id": "S-008",
       "title": "Measuring MS SQL Server",
-      "status": "specified",
+      "status": "built",
       "traces": [
         "J-001",
         "R-003",
@@ -490,6 +490,11 @@
           "result": "pass",
           "by": "model",
           "at": "2026-12-12T22:40:41+00:00"
+        },
+        "build": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-13T00:20:38+00:00"
         }
       }
     },
