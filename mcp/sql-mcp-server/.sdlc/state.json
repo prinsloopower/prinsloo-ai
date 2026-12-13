@@ -499,9 +499,9 @@
           "at": "2026-12-13T00:58:33+00:00"
         },
         "review": {
-          "result": "fail",
+          "result": "hold",
           "by": "model",
-          "at": "2026-12-13T00:39:12+00:00"
+          "at": "2026-12-13T01:07:51+00:00"
         }
       }
     },
@@ -555,7 +555,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": null,
+  "blocked_on": "review: round 2: 0 blockers, 1 gap, 2 nits",
   "open_questions": [],
   "phase": null
 }
