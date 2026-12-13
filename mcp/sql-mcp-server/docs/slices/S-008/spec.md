@@ -197,8 +197,19 @@ Verified by: manual — `bench/README.md` gives both commands for both Engines, 
 ### T-008 — Both Engines' benchmark figures are recorded on 0.3.0
 Verified by: manual — the product owner applies the sample to `mcp-test`, compares its counts and checksums with Docker's, and runs the benchmark once against `sql-mcp-test` and once against the Cloudflare test Deployment. Both reports are committed, and each one's correctness, give-up share and cost are written here.
 
+Measured 2026-12-13, one run each, with Claude Sonnet 5.5:
+
+| Engine | correct | given up | cost | report |
+|---|---|---|---|---|
+| PostgreSQL, `0.3.0+7c008cb2…` | 40 of 40, 100% | 0% | US$0.44 | `bench/reports/2026-12-13T18-40-54Z-claude-sonnet-5-5.md` |
+| MS SQL Server, `0.3.0`, image 0c2f321 | 39 of 40, 97.5% | 2.5% | US$0.53 | `bench/reports/2026-12-13T18-45-07Z-claude-sonnet-5-5.md` |
+
+Both meet the targets, at least 90% correct and at most 5% given up, so no Q-### is raised. MS SQL Server's one miss is B-15, given up after three refused queries: two for names not qualified, one for something not supported. It met 27 refused queries to PostgreSQL's 10, and 25 of them were for names not qualified. The product owner compared `mcp-test`'s counts and checksums with the README's, and they match.
+
 ### T-009 — Both project test Deployments pass the visibility run
 Verified by: manual — the product owner runs `npm run visibility` against each Deployment, running the two grant statements when asked. Both reports are committed, and both say every check passed.
+
+Run 2026-12-13. On both, no Hidden object name was received, both grant changes took effect on the next call, and every check passed: `bench/reports/2026-12-13T18-28-20Z-visibility-postgres.md` and `bench/reports/2026-12-13T18-31-00Z-visibility-mssql.md`. The product owner stopped an earlier PostgreSQL run with Ctrl+C in a Windows console. It printed the `REVOKE`, and its report, `2026-12-13T18-25-15Z-visibility-postgres.md`, says INCOMPLETE.
 
 ### T-010 — The product owner deploys on Azure from the public docs, timed
 Verified by: manual — the trial runs as **The deployment trial** says. Its entry is in `docs/deployment-trials.md`, each stall's fix is in the guide and the clean copy, and the trial's resource group, database and app registration are gone. `sql-mcp-test`'s smoke checks pass afterwards.

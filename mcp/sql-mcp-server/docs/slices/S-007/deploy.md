@@ -18,6 +18,8 @@ On 2026-12-11 it gave 13 of 13: 6 smoke checks and 7 Sign-in checks, exit 0. A r
 
 Rollback: in `sql-mcp-test.app.bicepparam`, set `imageTag` back to `d1501a41b4b0dde53f2e6e5edcd6f7a2b15d6e33` and run stage 2 again. That is the release before S-007, so the Deployment then lists tables and has no `query` tool. Do not roll back to c50ae8d, which has the fault above. **Data:** nothing is lost, since the Server holds none and S-007 only reads. The `SHOWPLAN` grant can stay, because the earlier release does not use it. Audit records already in Log Analytics stay.
 
+**Since 2026-12-13,** `mcp-test` holds S-008's sample Database in place of the S-006 tables, so the figures and tables named under "Try it" no longer apply.
+
 Try it: connect Claude or ChatGPT to the Azure Deployment and ask for a figure.
 1. **Refresh the connector** for `https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io/mcp`. One added before this release may still offer only `list_tables`. In Claude, disconnect and reconnect it under Settings → Connectors. ChatGPT may need its tool list refreshed in the app's settings, then a new chat.
 2. **Sign in with Entra ID**, with an account in the `Prinsloo147.onmicrosoft.com` tenant.

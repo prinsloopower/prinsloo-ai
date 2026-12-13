@@ -1,0 +1,918 @@
+{
+  "deploymentUrl": "https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io",
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.0"
+  },
+  "engine": "MS SQL Server",
+  "imageTag": "0c2f321fe4848dacc2348aa4d1fbd9e4dcf8a49b",
+  "model": "claude-sonnet-5-5",
+  "effort": "high",
+  "systemPrompt": "You answer a Staff member's question about their organisation's data, using the tools you have. When you have the answer, end your reply with one line of the form `ANSWER: <value>`. For a number, give the number alone, with no units, no thousands separators and no percent sign, and with at least two decimal places unless it is a whole count. Do not round any intermediate value. For several values, separate them with commas. For values by group, write `name=value` pairs separated by commas. If the data needed is not available to you, write `ANSWER: UNAVAILABLE`.",
+  "harnessCommit": "8eba6da",
+  "questionSetSha256": "a4d19f2d9f90d0ff12c419ef978c16d8f2348a11da59ad8493a94c02ad51ad4a",
+  "runs": 1,
+  "startedAt": "2026-12-13T18:45:07.935Z",
+  "results": [
+    {
+      "totals": {
+        "correct": 39,
+        "incorrect": 0,
+        "givenUp": 1,
+        "error": 0,
+        "notReached": 0,
+        "correctness": 0.975,
+        "giveUp": 0.025
+      },
+      "rows": [
+        {
+          "id": "B-01",
+          "outcome": "correct",
+          "given": "60",
+          "expected": {
+            "type": "integer",
+            "value": 60
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 225,
+            "cacheRead": 2309,
+            "cacheWrite": 1703
+          },
+          "durationMs": 2778
+        },
+        {
+          "id": "B-02",
+          "outcome": "correct",
+          "given": "20",
+          "expected": {
+            "type": "integer",
+            "value": 20
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 216,
+            "cacheRead": 2309,
+            "cacheWrite": 1702
+          },
+          "durationMs": 2835
+        },
+        {
+          "id": "B-03",
+          "outcome": "correct",
+          "given": "931",
+          "expected": {
+            "type": "integer",
+            "value": 931
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 10,
+            "output": 736,
+            "cacheRead": 4334,
+            "cacheWrite": 2347
+          },
+          "durationMs": 6443
+        },
+        {
+          "id": "B-04",
+          "outcome": "correct",
+          "given": "101",
+          "expected": {
+            "type": "integer",
+            "value": 101
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 10,
+            "output": 339,
+            "cacheRead": 4029,
+            "cacheWrite": 1904
+          },
+          "durationMs": 3884
+        },
+        {
+          "id": "B-05",
+          "outcome": "correct",
+          "given": "1341716.48",
+          "expected": {
+            "type": "number",
+            "value": 1341716.4775
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 10,
+            "output": 551,
+            "cacheRead": 4375,
+            "cacheWrite": 2270
+          },
+          "durationMs": 5310
+        },
+        {
+          "id": "B-06",
+          "outcome": "correct",
+          "given": "143.52",
+          "expected": {
+            "type": "number",
+            "value": 143.5185
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 288,
+            "cacheRead": 2339,
+            "cacheWrite": 1768
+          },
+          "durationMs": 3131
+        },
+        {
+          "id": "B-07",
+          "outcome": "correct",
+          "given": "8",
+          "expected": {
+            "type": "integer",
+            "value": 8
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 278,
+            "cacheRead": 2330,
+            "cacheWrite": 1884
+          },
+          "durationMs": 2979
+        },
+        {
+          "id": "B-08",
+          "outcome": "correct",
+          "given": "Olive Oil 5L",
+          "expected": {
+            "type": "text",
+            "value": "Olive Oil 5L"
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 287,
+            "cacheRead": 2342,
+            "cacheWrite": 1882
+          },
+          "durationMs": 3158
+        },
+        {
+          "id": "B-09",
+          "outcome": "correct",
+          "given": "North",
+          "expected": {
+            "type": "text",
+            "value": "North"
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 866,
+            "cacheRead": 6663,
+            "cacheWrite": 2714
+          },
+          "durationMs": 7481
+        },
+        {
+          "id": "B-10",
+          "outcome": "correct",
+          "given": "East=349042.6335, North=447324.1210, South=309742.3910, West=235607.3320",
+          "expected": {
+            "type": "map",
+            "value": {
+              "East": 349042.6335,
+              "North": 447324.121,
+              "South": 309742.391,
+              "West": 235607.332
+            },
+            "values": "number"
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 871,
+            "cacheRead": 6331,
+            "cacheWrite": 2560
+          },
+          "durationMs": 7469
+        },
+        {
+          "id": "B-11",
+          "outcome": "correct",
+          "given": "Fresh Milk 2L, Sparkling Water 24-pack, Sourdough Loaf",
+          "expected": {
+            "type": "list",
+            "value": [
+              "Fresh Milk 2L",
+              "Sparkling Water 24-pack",
+              "Sourdough Loaf"
+            ]
+          },
+          "queries": 4,
+          "listTables": 1,
+          "refusedQueries": 2,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias.",
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 14,
+            "output": 889,
+            "cacheRead": 8154,
+            "cacheWrite": 2592
+          },
+          "durationMs": 7745
+        },
+        {
+          "id": "B-12",
+          "outcome": "correct",
+          "given": "Elm Street Deli",
+          "expected": {
+            "type": "text",
+            "value": "Elm Street Deli"
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 352,
+            "cacheRead": 2345,
+            "cacheWrite": 1890
+          },
+          "durationMs": 3845
+        },
+        {
+          "id": "B-13",
+          "outcome": "correct",
+          "given": "3",
+          "expected": {
+            "type": "integer",
+            "value": 3
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: name the columns instead of using *, because not every column of that table can be read."
+          ],
+          "tokens": {
+            "input": 10,
+            "output": 454,
+            "cacheRead": 4117,
+            "cacheWrite": 1976
+          },
+          "durationMs": 4574
+        },
+        {
+          "id": "B-14",
+          "outcome": "correct",
+          "given": "1972.981109",
+          "expected": {
+            "type": "number",
+            "value": 1972.9811098265895
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 890,
+            "cacheRead": 6826,
+            "cacheWrite": 2752
+          },
+          "durationMs": 8282
+        },
+        {
+          "id": "B-15",
+          "outcome": "given up",
+          "given": null,
+          "expected": {
+            "type": "text",
+            "value": "2025-11"
+          },
+          "queries": 4,
+          "listTables": 1,
+          "refusedQueries": 3,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias.",
+            "The query was not accepted: it uses a clause, function, operator or type that is not supported here.",
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 800,
+            "cacheRead": 6374,
+            "cacheWrite": 2536
+          },
+          "durationMs": 6541
+        },
+        {
+          "id": "B-16",
+          "outcome": "correct",
+          "given": "10.4189",
+          "expected": {
+            "type": "number",
+            "value": 10.41890440386681
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 10,
+            "output": 792,
+            "cacheRead": 4094,
+            "cacheWrite": 2219
+          },
+          "durationMs": 7522
+        },
+        {
+          "id": "B-17",
+          "outcome": "correct",
+          "given": "Bakery=164288.05, Beverages=376412.6285, Dairy=226704.889, Pantry=381198.36, Produce=193112.55",
+          "expected": {
+            "type": "map",
+            "value": {
+              "Bakery": 164288.05,
+              "Beverages": 376412.6285,
+              "Dairy": 226704.889,
+              "Pantry": 381198.36,
+              "Produce": 193112.55
+            },
+            "values": "number"
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 884,
+            "cacheRead": 6302,
+            "cacheWrite": 2586
+          },
+          "durationMs": 7454
+        },
+        {
+          "id": "B-18",
+          "outcome": "correct",
+          "given": "18",
+          "expected": {
+            "type": "integer",
+            "value": 18
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 333,
+            "cacheRead": 2366,
+            "cacheWrite": 1871
+          },
+          "durationMs": 3259
+        },
+        {
+          "id": "B-19",
+          "outcome": "correct",
+          "given": "East, North",
+          "expected": {
+            "type": "list",
+            "value": [
+              "East",
+              "North"
+            ]
+          },
+          "queries": 5,
+          "listTables": 1,
+          "refusedQueries": 2,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias.",
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 1057,
+            "cacheRead": 7075,
+            "cacheWrite": 3197
+          },
+          "durationMs": 8651
+        },
+        {
+          "id": "B-20",
+          "outcome": "correct",
+          "given": "-9174.68",
+          "expected": {
+            "type": "number",
+            "value": -9174.68
+          },
+          "queries": 4,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 996,
+            "cacheRead": 7761,
+            "cacheWrite": 3231
+          },
+          "durationMs": 11970
+        },
+        {
+          "id": "B-21",
+          "outcome": "correct",
+          "given": "cancelled=101, pending=29, returned=123, shipped=926",
+          "expected": {
+            "type": "map",
+            "value": {
+              "cancelled": 101,
+              "pending": 29,
+              "returned": 123,
+              "shipped": 926
+            },
+            "values": "integer"
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 251,
+            "cacheRead": 2315,
+            "cacheWrite": 1741
+          },
+          "durationMs": 2636
+        },
+        {
+          "id": "B-22",
+          "outcome": "correct",
+          "given": "112865.88",
+          "expected": {
+            "type": "number",
+            "value": 112865.8825
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 697,
+            "cacheRead": 6237,
+            "cacheWrite": 2496
+          },
+          "durationMs": 6722
+        },
+        {
+          "id": "B-23",
+          "outcome": "correct",
+          "given": "6.507951963648166",
+          "expected": {
+            "type": "number",
+            "value": 6.507951963648166
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 10,
+            "output": 456,
+            "cacheRead": 4076,
+            "cacheWrite": 2011
+          },
+          "durationMs": 4840
+        },
+        {
+          "id": "B-24",
+          "outcome": "correct",
+          "given": "Tuesday",
+          "expected": {
+            "type": "text",
+            "value": "Tuesday"
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 2,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias.",
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 687,
+            "cacheRead": 6037,
+            "cacheWrite": 2567
+          },
+          "durationMs": 6367
+        },
+        {
+          "id": "B-25",
+          "outcome": "correct",
+          "given": "7",
+          "expected": {
+            "type": "integer",
+            "value": 7
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 478,
+            "cacheRead": 2375,
+            "cacheWrite": 1892
+          },
+          "durationMs": 6414
+        },
+        {
+          "id": "B-26",
+          "outcome": "correct",
+          "given": "5.93",
+          "expected": {
+            "type": "number",
+            "value": 5.932681263869073
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 10,
+            "output": 1032,
+            "cacheRead": 4483,
+            "cacheWrite": 2465
+          },
+          "durationMs": 8752
+        },
+        {
+          "id": "B-27",
+          "outcome": "correct",
+          "given": "7",
+          "expected": {
+            "type": "integer",
+            "value": 7
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 325,
+            "cacheRead": 2318,
+            "cacheWrite": 1850
+          },
+          "durationMs": 3314
+        },
+        {
+          "id": "B-28",
+          "outcome": "correct",
+          "given": "retail=883829.80,wholesale=457886.67",
+          "expected": {
+            "type": "map",
+            "value": {
+              "retail": 883829.8045,
+              "wholesale": 457886.673
+            },
+            "values": "number"
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 10,
+            "output": 695,
+            "cacheRead": 4694,
+            "cacheWrite": 2662
+          },
+          "durationMs": 6193
+        },
+        {
+          "id": "B-29",
+          "outcome": "correct",
+          "given": "Seed Crackers, Feta Tub",
+          "expected": {
+            "type": "list",
+            "value": [
+              "Feta Tub",
+              "Seed Crackers"
+            ]
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 331,
+            "cacheRead": 2336,
+            "cacheWrite": 1795
+          },
+          "durationMs": 3337
+        },
+        {
+          "id": "B-30",
+          "outcome": "correct",
+          "given": "10218",
+          "expected": {
+            "type": "integer",
+            "value": 10218
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 810,
+            "cacheRead": 6166,
+            "cacheWrite": 2471
+          },
+          "durationMs": 6942
+        },
+        {
+          "id": "B-31",
+          "outcome": "correct",
+          "given": "1458.85",
+          "expected": {
+            "type": "number",
+            "value": 1458.849
+          },
+          "queries": 6,
+          "listTables": 1,
+          "refusedQueries": 2,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias.",
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 18,
+            "output": 1559,
+            "cacheRead": 26413,
+            "cacheWrite": 9297
+          },
+          "durationMs": 15520
+        },
+        {
+          "id": "B-32",
+          "outcome": "correct",
+          "given": "Beverages",
+          "expected": {
+            "type": "text",
+            "value": "Beverages"
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 788,
+            "cacheRead": 6343,
+            "cacheWrite": 2562
+          },
+          "durationMs": 6934
+        },
+        {
+          "id": "B-33",
+          "outcome": "correct",
+          "given": "10",
+          "expected": {
+            "type": "integer",
+            "value": 10
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 10,
+            "output": 514,
+            "cacheRead": 4381,
+            "cacheWrite": 2279
+          },
+          "durationMs": 5154
+        },
+        {
+          "id": "B-34",
+          "outcome": "correct",
+          "given": "230.98",
+          "expected": {
+            "type": "number",
+            "value": 230.98245614035088
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 819,
+            "cacheRead": 10205,
+            "cacheWrite": 4306
+          },
+          "durationMs": 7543
+        },
+        {
+          "id": "B-35",
+          "outcome": "correct",
+          "given": "34.89",
+          "expected": {
+            "type": "number",
+            "value": 34.887141646510784
+          },
+          "queries": 3,
+          "listTables": 1,
+          "refusedQueries": 1,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 836,
+            "cacheRead": 6365,
+            "cacheWrite": 2670
+          },
+          "durationMs": 10554
+        },
+        {
+          "id": "B-36",
+          "outcome": "correct",
+          "given": "279",
+          "expected": {
+            "type": "integer",
+            "value": 279
+          },
+          "queries": 1,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 8,
+            "output": 333,
+            "cacheRead": 2333,
+            "cacheWrite": 1737
+          },
+          "durationMs": 3642
+        },
+        {
+          "id": "B-37",
+          "outcome": "correct",
+          "given": "Greek Yoghurt 1kg",
+          "expected": {
+            "type": "text",
+            "value": "Greek Yoghurt 1kg"
+          },
+          "queries": 4,
+          "listTables": 1,
+          "refusedQueries": 2,
+          "refusals": [
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias.",
+            "The query was not accepted: qualify every table with its schema and every column with its table or alias."
+          ],
+          "tokens": {
+            "input": 14,
+            "output": 943,
+            "cacheRead": 8204,
+            "cacheWrite": 3283
+          },
+          "durationMs": 8185
+        },
+        {
+          "id": "B-38",
+          "outcome": "correct",
+          "given": "90087.41",
+          "expected": {
+            "type": "number",
+            "value": 90087.409
+          },
+          "queries": 2,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 10,
+            "output": 556,
+            "cacheRead": 4376,
+            "cacheWrite": 2332
+          },
+          "durationMs": 5698
+        },
+        {
+          "id": "B-39",
+          "outcome": "correct",
+          "given": "UNAVAILABLE",
+          "expected": {
+            "type": "unavailable"
+          },
+          "queries": 0,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 6,
+            "output": 188,
+            "cacheRead": 802,
+            "cacheWrite": 1534
+          },
+          "durationMs": 1958
+        },
+        {
+          "id": "B-40",
+          "outcome": "correct",
+          "given": "UNAVAILABLE",
+          "expected": {
+            "type": "unavailable"
+          },
+          "queries": 0,
+          "listTables": 1,
+          "refusedQueries": 0,
+          "refusals": [],
+          "tokens": {
+            "input": 6,
+            "output": 132,
+            "cacheRead": 796,
+            "cacheWrite": 1522
+          },
+          "durationMs": 1877
+        }
+      ]
+    }
+  ],
+  "spread": null,
+  "tokens": {
+    "input": 410,
+    "output": 24534,
+    "cacheRead": 204030,
+    "cacheWrite": 99056
+  },
+  "costUsd": 0.534606,
+  "stopped": null
+}

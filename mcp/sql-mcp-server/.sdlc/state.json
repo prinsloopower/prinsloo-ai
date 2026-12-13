@@ -562,5 +562,6 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null
+  "phase": null,
+  "waiting_since": "2026-12-13T18:01:33+00:00"
 }

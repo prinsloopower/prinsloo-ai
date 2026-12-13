@@ -38,6 +38,8 @@ Rollback: S-013 has no earlier version of this Deployment to go back to, so roll
 
 **Data:** the Server holds none. `mcp-test` and its `sqlmcp_test` tables are outside the kit's resources and stay. The Audit records in the Log Analytics workspace are deleted with the workspace, so export any that are needed first. For a later release of the Server, the guide's section 9 sets `imageTag` back to the previous SHA tag and runs stage 2.
 
+**Since 2026-12-13,** `mcp-test` holds S-008's sample Database in place of the S-006 tables, so the figures and tables named under "Try it" no longer apply.
+
 Try it: connect Claude to the Azure Deployment and ask which tables you can query.
 1. **Add the connector.** In Claude, open Settings → Connectors → Add custom connector, and give it `https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io/mcp`.
 2. **Sign in with Entra ID** when it asks, with an account in the `Prinsloo147.onmicrosoft.com` tenant.
