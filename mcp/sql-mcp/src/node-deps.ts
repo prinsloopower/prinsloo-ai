@@ -3,7 +3,8 @@ import mssql from "mssql";
 import type { Deps } from "./app.js";
 import { value, type RuntimeVariables } from "./config.js";
 import type { Database } from "./engine/database.js";
-import { classifyMssqlError } from "./engine/mssql.js";
+import { classifyMssqlError, MSSQL_VALUE_LIMITS } from "./engine/mssql.js";
+import { mssqlQueryEngine } from "./engine/mssql-query-engine.js";
 import { guardedFetch, type Resolve } from "./node-fetch.js";
 
 /** The Database connection `DATABASE_URL` gives. `parseDatabaseUrl` refuses one without encryption and the certificate check, and `MssqlDatabase` forces both on. */
@@ -84,6 +85,8 @@ export function nodeDeps(env: RuntimeVariables, makeDatabase?: (connection: Mssq
     ...(database ? { database } : {}),
     connectionSetting: "DATABASE_URL",
     classify: classifyMssqlError,
+    queryEngine: async () => mssqlQueryEngine,
+    querySentence: MSSQL_VALUE_LIMITS,
     ...(settings.ok ? {} : { adapterConfigError: settings.variable }),
   };
 }

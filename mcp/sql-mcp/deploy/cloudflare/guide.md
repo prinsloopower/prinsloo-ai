@@ -125,7 +125,7 @@ Staff members sign in with their Entra ID accounts.
 
 ## 6. Making data visible
 
-What the Agent sees is the Allow-list: the Database account's SELECT grants, within the Boundary. The Database administrator grants them in the Supabase SQL editor, or with any tool they already use. Grants take effect on the next Tool call, with no redeploy.
+What the Agent sees is the Allow-list: the Database account's SELECT grants, within the Boundary. The Database administrator grants them in the Supabase SQL editor, or with any tool they already use. Grants take effect on the next Tool call, with no redeploy. An AI tool can answer from what it already said in a conversation without calling the Server, so check a grant or a revoke in a new conversation.
 
 ```
 GRANT USAGE ON SCHEMA sales TO sqlmcp_reader;

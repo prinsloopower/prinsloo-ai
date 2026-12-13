@@ -106,6 +106,55 @@ describe("the Deployment kit's docs", () => {
     expect(staff).toMatch(/sign in again/);
     expect(staff).toMatch(/recorded with your name/);
   });
+
+  it("settings_reference_covers_azure_sources", () => {
+    const settings = read("docs/settings.md");
+    const source = (name: string) => table(settings, "## Variables").find((r) => r[0] === name)?.[4] ?? "";
+    const params = [...read("deploy/azure/app.bicep").matchAll(/^param (\w+) /gm)].map((m) => m[1]!);
+    // Each setting stage 2 sets from a parameter names that parameter, which the template has.
+    const fromParameter: Record<string, string> = {
+      PUBLIC_URL: "publicUrl", IDP_ISSUER: "idpIssuer", IDP_CLIENT_ID: "idpClientId", IDP_SCOPES: "idpScopes",
+      PERMISSION_TIER: "permissionTier", ROW_LIMIT: "rowLimit", REDACTION: "redaction", BOUNDARY: "boundary",
+    };
+    for (const [variable, param] of Object.entries(fromParameter)) {
+      expect(params, param).toContain(param);
+      expect(source(variable), variable).toMatch(new RegExp(`on Azure, stage 2's \`${param}\` parameter`));
+    }
+    // Each secret names the Key Vault secret it is read from.
+    const fromVault: Record<string, string> = { DATABASE_URL: "DATABASE-URL", SERVER_SECRET: "SERVER-SECRET", IDP_CLIENT_SECRET: "IDP-CLIENT-SECRET", SERVER_SECRET_PREVIOUS: "SERVER-SECRET-PREVIOUS" };
+    for (const [variable, secret] of Object.entries(fromVault)) expect(source(variable), variable).toMatch(new RegExp(`on Azure, the Key Vault secret \`${secret}\``));
+    expect(source("ENGINE")).toMatch(/on Azure, `mssql`, set by the stage-2 template/);
+    expect(source("PORT")).toMatch(/on Azure, `8080`, which the stage-2 template's ingress targets/);
+    expect(params).toEqual(expect.arrayContaining(["rotating", "deployStamp"]));
+    expect(settings).toMatch(/`rotating`[^.]*whole of a `SERVER_SECRET` rotation/);
+    expect(settings).toMatch(/`deployStamp`[^.]*never set/);
+    expect(settings).toMatch(/On Azure, a stage-2 deploy is the redeploy every setting change needs/);
+    expect(settings).toContain("[deploy/azure/guide.md](../deploy/azure/guide.md)");
+  });
+
+  it("readme_links_azure_guide", () => {
+    const readme = read("README.md");
+    expect(readme).toMatch(/MS SQL Server[^\n]*Azure[^\n]*\[deploy\/azure\/guide\.md\]\(deploy\/azure\/guide\.md\)/);
+    expect(readme).not.toMatch(/no Deployment kit yet/);
+  });
+
+  it("development_md_lists_azure_cli", () => {
+    const development = read("docs/development.md");
+    expect(development).toMatch(/the Azure CLI with Bicep[^\n]*Azure template tests/);
+    expect(development).toContain("az bicep not found: <n> Azure template tests skipped");
+  });
+
+  it("staff_guide_says_mssql_answers_from_rows", () => {
+    const staff = read("deploy/cloudflare/staff.md");
+    expect(staff).toContain("It shows you figures from the rows themselves.");
+    expect(staff).not.toMatch(/cannot yet answer|list the tables for now/);
+  });
+
+  it("readme_says_mssql_answers_from_rows", () => {
+    const readme = read("README.md");
+    expect(readme).toMatch(/MS SQL Server on Azure SQL Database[^\n]*answers questions from the rows of the tables a Staff member may query/);
+    expect(readme).not.toMatch(/does not yet answer/);
+  });
 });
 
 function escapeRegExp(t: string) {

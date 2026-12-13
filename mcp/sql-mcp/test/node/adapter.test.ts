@@ -177,21 +177,13 @@ describe("the Node adapter serves the shared app", () => {
 
   it("node_adapter_reports_package_version_only", async () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
-    expect(pkg.version).toBe("0.2.0");
+    expect(pkg.version).toBe("0.3.0");
     const h = await nodeHarness();
     const s = await signIn(h);
     const res = await callMcp(h, s.access_token, "/mcp", { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
     const body = (await res.json()) as { result: { serverInfo: { version: string } } };
     expect(body.result.serverInfo.version).toBe(pkg.version);
     expect(SERVER_INFO.version).toBe(pkg.version);
-  });
-
-  it("node_adapter_offers_list_tables_alone", async () => {
-    const h = await nodeHarness();
-    const s = await signIn(h);
-    const res = await callMcp(h, s.access_token);
-    const body = (await res.json()) as { result: { tools: { name: string }[] } };
-    expect(body.result.tools.map((t) => t.name)).toEqual(["list_tables"]);
   });
 
   it("node_adapter_writes_audit_record_to_stdout", async () => {

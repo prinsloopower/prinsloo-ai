@@ -12,7 +12,7 @@ import { answerListing, LIST_TABLES, LIST_TABLES_DESCRIPTION, listing, validateL
 import { answerQuery, QUERY, queryDescription, validateQuery } from "./tools/query.js";
 import { bypassesGrants, visibleObjects } from "./visibility.js";
 
-export const SERVER_INFO = { name: "sql-mcp-server", version: "0.2.0" };
+export const SERVER_INFO = { name: "sql-mcp-server", version: "0.3.0" };
 
 const UNSAFE_ACCOUNT = "Deployment misconfigured: Database account bypasses grants";
 
@@ -30,6 +30,8 @@ export interface ToolContext {
   queryEngine?: () => Promise<QueryEngine>;
   rowLimit: number;
   redaction: boolean;
+  /** The Engine's sentence the query tool's description adds, such as MS SQL Server's value limits. */
+  querySentence?: string;
 }
 
 type CatalogRead = { catalog: Catalog } | { error: unknown };
@@ -73,7 +75,7 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
   const queryEngine = tools.queryEngine;
   if (queryEngine) {
     specs.set(QUERY, {
-      description: queryDescription(tools.rowLimit),
+      description: queryDescription(tools.rowLimit, tools.querySentence),
       inputSchema: { request_text: z.unknown().optional(), sql: z.unknown().optional() },
       prepare(args) {
         const valid = validateQuery(args);

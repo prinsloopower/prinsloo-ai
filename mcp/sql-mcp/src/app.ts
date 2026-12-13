@@ -23,6 +23,8 @@ export interface Deps {
   serverVersion?: string;
   /** Loads the Engine's half of the Query check and of Redaction, once per isolate or process. */
   queryEngine?: () => Promise<QueryEngine>;
+  /** The Engine's sentence for the query tool's description, known without loading the QueryEngine. */
+  querySentence?: string;
   /** The setting naming the Database account in config_invalid lines. */
   connectionSetting?: string;
   /** The runtime's Database error classifier; without one, every Database error is `other`. */
@@ -164,6 +166,7 @@ export function createApp(deps: Deps) {
             : {}),
           rowLimit: config.rowLimit,
           redaction: config.redaction,
+          ...(deps.querySentence ? { querySentence: deps.querySentence } : {}),
         }
       : undefined;
     return handleMcp(c.req.raw, signedIn.staff, tools, deps.serverVersion);

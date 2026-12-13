@@ -5,13 +5,17 @@ import { answerDatabaseError, answerRefusal, isRequestText, REQUEST_TEXT_REFUSAL
 
 export const QUERY = "query";
 
-/** Static apart from the Row limit: names no Object, so the tool list can never reveal one. */
-export function queryDescription(rowLimit: number): string {
-  return (
+/**
+ * Static apart from the Row limit and the Engine's own sentence, which is a constant: names no Object,
+ * so the tool list can never reveal one.
+ */
+export function queryDescription(rowLimit: number, engineSentence?: string): string {
+  const base = (
     `Runs one read-only SELECT you write over the tables list_tables shows, and returns at most ${rowLimit} rows. ` +
     "Qualify every table with its schema and every column with its table or alias. Only built-in functions are supported. " +
     "Pass request_text: the Staff member's question in their own words."
   );
+  return engineSentence ? `${base} ${engineSentence}` : base;
 }
 
 /** One sentence for every plan-layer failure, so none tells an ungranted column from a missing one. */

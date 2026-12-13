@@ -1,4 +1,4 @@
-import type { NamedTable, RefusalCase, StructureCheckResult } from "./database.js";
+import { QUERY_MAX_BYTES, utf8Length, type NamedTable, type RefusalCase, type StructureCheckResult } from "./database.js";
 import { ParseError, type PgParser } from "./pg-parser.js";
 import { SYSTEM_SCHEMA, visibleKey as key, type VisibleObjects, type VisibleTableInfo } from "../visibility.js";
 
@@ -9,9 +9,6 @@ import { SYSTEM_SCHEMA, visibleKey as key, type VisibleObjects, type VisibleTabl
  * `list_tables` shows, never on what is hidden. Passing it is not passing the Query check: the
  * plan layer runs after it, in `PostgresDatabase.query`.
  */
-
-/** Agent-written query text is accepted up to this many bytes. */
-export const QUERY_MAX_BYTES = 64 * 1024;
 
 class Refused extends Error {
   constructor(readonly refusal: RefusalCase) {
@@ -499,8 +496,6 @@ function leftmostNames(node: Node): (string | null)[] {
   while (n.op && n.op !== "SETOP_NONE") n = n.larg as Node;
   return list(n.targetList).map((t) => (unwrap(t)[1].name as string | undefined) ?? null);
 }
-
-export const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 
 /** The one SelectStmt a parse tree holds, if that is all it holds. */
 export function onlySelect(tree: ReturnType<PgParser["parse"]>): Node | undefined {

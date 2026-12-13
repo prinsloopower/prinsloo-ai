@@ -1,5 +1,11 @@
 import type { VisibleObjects } from "../visibility.js";
 
+/** Agent-written query text is accepted up to this many bytes, on every Engine. */
+export const QUERY_MAX_BYTES = 64 * 1024;
+
+/** A text's length in UTF-8 bytes, which the size step counts. */
+export const utf8Length = (s: string) => new TextEncoder().encode(s).length;
+
 /**
  * Whether the Database account can reach every table at once: itself, through any
  * role it is a member of (with or without inherited rights), or through the session it connected as.
@@ -51,7 +57,7 @@ export type StructureCheckResult = { ok: true; tables: NamedTable[] } | { ok: fa
 
 /** An Engine's own half of the Query check and of Redaction: the parts that read its SQL dialect. */
 export interface QueryEngine {
-  /** The Engine's name, as the Agent's sentences give it. */
+  /** The name of the Engine's SQL dialect, as the Agent's sentences give it: "PostgreSQL", "T-SQL". */
   readonly name: string;
   checkStructure(sql: string, visible: VisibleObjects): StructureCheckResult;
   /** The SQL an Audit record keeps: redacted when `on`, as submitted otherwise. */
