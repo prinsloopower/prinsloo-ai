@@ -476,7 +476,7 @@
     {
       "id": "S-008",
       "title": "Measuring MS SQL Server",
-      "status": "reviewed",
+      "status": "deployed",
       "traces": [
         "J-001",
         "R-003",
@@ -502,6 +502,11 @@
           "result": "pass",
           "by": "model",
           "at": "2026-12-13T17:34:15+00:00"
+        },
+        "deploy": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-13T18:01:25+00:00"
         }
       }
     },
@@ -557,6 +562,5 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null,
-  "waiting_since": "2026-12-13T17:38:26+00:00"
+  "phase": null
 }
