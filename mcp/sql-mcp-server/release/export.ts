@@ -185,11 +185,11 @@ function rewrite(to: string) {
   copyFileSync(join(HERE, "LICENSE"), join(to, "LICENSE"));
   copyFileSync(join(HERE, "wrangler.public.jsonc"), join(to, "wrangler.jsonc"));
 
-  // The benchmark and the export stay here. `deploy` would deploy the development config; Operators
+  // The measuring commands and the export stay here. `deploy` would deploy the development config; Operators
   // deploy with `npm run setup -- deploy`.
   const pkgPath = join(to, "package.json");
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts: Record<string, string> };
-  for (const script of ["benchmark", "export", "deploy"]) delete pkg.scripts[script];
+  for (const script of ["benchmark", "visibility", "export", "deploy"]) delete pkg.scripts[script];
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 
   const tsPath = join(to, "tsconfig.json");

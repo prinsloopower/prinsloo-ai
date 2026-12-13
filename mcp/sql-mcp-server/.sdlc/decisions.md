@@ -1434,3 +1434,13 @@ Alternatives rejected: reporting PostgreSQL's visibility run on the 0.1.0 Worker
 Decided by: human | Date: 2026-12-12 | Phase: slice-spec (S-008)
 Rationale: Q-053. The product owner: "Yes". No slice named these two runs, and S-009's Security reviewer relies on both. The load and latency checks in operations.md have no slice yet, and Q-053 stays open for them.
 Alternatives rejected: S-010, which comes after the reviewer has judged a read-only Deployment; a slice of their own, which would deliver nothing a person uses.
+
+## D-175 — Choices made building S-008
+Decided by: model | Date: 2026-12-12 | Phase: build (S-008)
+Rationale: small behaviours the spec leaves open:
+- **The visibility run uses one Sign-in and one connection, and never renews.** The spec wants the grant check on one connection, and a renewal would replace it. An access token lasts an hour, so a run whose prompts wait longer than that ends as incomplete.
+- **Ctrl+C at the first prompt prints the REVOKE too,** worded "If you ran the grant". The run cannot know whether the statement was run.
+- **Only a Database error or a 503 is waited on.** Any other failure of the wake-up call stops the command at once with exit 1.
+- **An unknown option exits 2** in both commands. The benchmark used to ignore one, so a mistyped `--image-tag` would have gone unnoticed.
+- **`bench/README.md` gives the MS SQL Server sample's counts and checksums,** so whoever loads it on Azure can compare them without Docker.
+Alternatives rejected: renewing during the visibility run (two connections); waiting on any failure (two minutes spent on a broken Deployment).

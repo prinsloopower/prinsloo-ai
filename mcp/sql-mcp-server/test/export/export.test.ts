@@ -52,7 +52,7 @@ describe("the clean copy's export", () => {
     const pkg = JSON.parse(read(join(out, "package.json"))) as { scripts: Record<string, string>; version: string };
     for (const script of ["benchmark", "export", "deploy"]) expect(pkg.scripts, script).not.toHaveProperty(script);
     // The package and the Server's own `initialize` report one version.
-    expect(pkg.version).toBe("0.2.0");
+    expect(pkg.version).toBe("0.3.0");
     expect(SERVER_INFO.version).toBe(pkg.version);
     expect(read(join(out, "tsconfig.json"))).not.toMatch(/bench|release/);
     expect(read(join(out, ".gitignore"))).not.toMatch(/bench/);
@@ -103,6 +103,20 @@ describe("the clean copy's export", () => {
     } finally {
       rmSync(join(out, "docs", "planted.bin"));
     }
+  });
+
+  it("export_ships_azure_kit_without_measuring_scripts", () => {
+    expect(exportError).toBeUndefined();
+    const files = listTree(out);
+    for (const f of ["deploy/azure/guide.md", "deploy/azure/base.bicep", "deploy/azure/app.bicep", "example.base.bicepparam", "example.app.bicepparam", "Dockerfile"]) {
+      expect(files, f).toContain(f);
+    }
+    const { scripts } = JSON.parse(read(join(out, "package.json"))) as { scripts: Record<string, string> };
+    expect(scripts).not.toHaveProperty("benchmark");
+    expect(scripts).not.toHaveProperty("visibility");
+    // Nothing that measures, or that only measuring needs, is in the copy.
+    expect(files.filter((f) => /bench|visibility-|sample-db/.test(f))).toEqual([]);
+    expect(checkTree(out)).toEqual([]);
   });
 
   it("export_strips_project_identifiers", () => {
