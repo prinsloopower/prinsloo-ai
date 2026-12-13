@@ -476,7 +476,7 @@
     {
       "id": "S-008",
       "title": "Measuring MS SQL Server",
-      "status": "built",
+      "status": "specified",
       "traces": [
         "J-001",
         "R-003",
@@ -484,7 +484,9 @@
         "R-013"
       ],
       "size_at_creation": "product",
-      "rework": {},
+      "rework": {
+        "review": 1
+      },
       "gates": {
         "slice-spec": {
           "result": "pass",
@@ -495,6 +497,11 @@
           "result": "pass",
           "by": "script",
           "at": "2026-12-13T00:20:38+00:00"
+        },
+        "review": {
+          "result": "fail",
+          "by": "model",
+          "at": "2026-12-13T00:39:12+00:00"
         }
       }
     },
