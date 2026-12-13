@@ -35,7 +35,7 @@ export const INCLUDE = [
   "example.app.bicepparam",
 ];
 /**
- * Within those, what stays here: the benchmark's tests, this export's own, and the MS SQL Server tests
+ * Within those, what stays here: the measuring commands' tests, this export's own, and the MS SQL Server tests
  * that read the read-only list from the pipeline's documents, with the measurements they read.
  */
 export const EXCLUDE = [

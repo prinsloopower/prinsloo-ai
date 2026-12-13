@@ -1,6 +1,6 @@
-import type { Server, ServerResult } from "./harness.js";
-import type { Engine } from "./startup.js";
-import { type Call, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, singles } from "./visibility-probes.js";
+import { REFUSED_QUERY, type Server, type ServerResult } from "./harness.js";
+import { type Engine, isDatabaseError } from "./startup.js";
+import { type Call, catalogs, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, SINGLES } from "./visibility-probes.js";
 
 /** The Server as the visibility run reaches it: `heard` grows by the body of every answer the Deployment sends. */
 export type HeardServer = Server & { heard: string[] };
@@ -41,6 +41,8 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
   const checks: Check[] = CHECKS.map((name) => ({ name, passed: null, failures: [] }));
   const [names, twins, listings, grants] = checks as [Check, Check, Check, Check];
   let granted: "no" | "asked" | "yes" = "no";
+  /** Until the run has seen the revoke take effect, the table may be left granted. */
+  let revoked = true;
   let staleGrantChanges: number | null = null;
   let incomplete: string | null = null;
 
@@ -71,12 +73,27 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
       if (attempt === 2) throw new Error(`the probe "${id}" got no answer twice: ${failure instanceof Error ? failure.message : String(failure)}`);
     }
   };
-  const compare = async (pair: (typeof PAIRS)[number], label = pair.id): Promise<string | null> => {
-    const hidden = JSON.stringify(await ask(label, pair.hidden));
-    const missing = JSON.stringify(await ask(`${label}, missing twin`, pair.missing));
-    return hidden === missing ? null : `${label}: ${hidden} for the hidden name, ${missing} for the missing one`;
+  /** Sends a probe whose answer a check reads. A failure measures nothing, so it is sent once more, and then stops the run. */
+  const measure = async (id: string, call: Call): Promise<Answer> => {
+    for (let attempt = 1; ; attempt++) {
+      const answer = await ask(id, call);
+      if (!isFailure(answer)) return answer;
+      if (attempt === 2) throw new Error(`the probe "${id}" failed twice, so it measured nothing: ${JSON.stringify(answer)}`);
+    }
   };
-  const listed = async (id: string, expected: typeof GRANTED) => listingProblems(await ask(id, list()), expected);
+  /** Compares a pair. Twins that fail alike measure nothing; a failure only one of them meets, twice, is a difference. */
+  const compare = async (pair: (typeof PAIRS)[number], label = pair.id): Promise<string | null> => {
+    for (let attempt = 1; ; attempt++) {
+      const answers = [await ask(label, pair.hidden), await ask(`${label}, missing twin`, pair.missing)] as const;
+      const [hidden, missing] = answers.map((a) => JSON.stringify(a));
+      const failed = answers.some(isFailure);
+      if (failed && attempt === 1) continue;
+      if (hidden !== missing) return `${label}: ${hidden} for the hidden name, ${missing} for the missing one`;
+      if (failed) throw new Error(`both probes of "${label}" failed twice, so they measured nothing: ${hidden}`);
+      return null;
+    }
+  };
+  const listed = async (id: string, expected: typeof GRANTED) => listingProblems(await measure(id, list()), expected);
 
   const run = async () => {
     for (const body of server.heard.splice(0).filter((b) => b !== "")) keep(startupId(body), null, [body]);
@@ -90,14 +107,21 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
     }
     twins.passed = twins.failures.length === 0;
 
-    for (const { id, call } of singles(engine)) await ask(id, call);
+    for (const { id, call } of SINGLES) await ask(id, call);
+    for (const { id, call } of catalogs(engine)) {
+      const answer = await measure(id, call);
+      if (!("text" in answer) || !answer.isError || !answer.text[0]?.startsWith(REFUSED_QUERY)) {
+        names.failures.push(`the catalog query "${id}" was answered, which can name any object: ${JSON.stringify(answer).slice(0, 300)}`);
+      }
+    }
 
     let stale = 0;
     granted = "asked";
+    revoked = false;
     await deps.waitForEnter(`As the Database administrator, run this, then press Enter:\n  ${GRANT}`);
     granted = "yes";
     const afterGrant = await listed("listing after the grant", [...GRANTED, LEDGER]);
-    const read = await ask("hidden table after the grant", READ_LEDGER.hidden);
+    const read = await measure("hidden table after the grant", READ_LEDGER.hidden);
     if (!("text" in read) || read.isError) afterGrant.push(`a query of ${LEDGER.table} was refused: ${JSON.stringify(read)}`);
     if (afterGrant.length > 0) stale++;
 
@@ -107,6 +131,7 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
     const difference = await compare(READ_LEDGER, "hidden table after the revoke");
     if (difference) afterRevoke.push(difference);
     if (afterRevoke.length > 0) stale++;
+    else revoked = true;
 
     grants.failures.push(...afterGrant.map((f) => `after the grant: ${f}`), ...afterRevoke.map((f) => `after the revoke: ${f}`));
     staleGrantChanges = stale;
@@ -120,11 +145,13 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
     incomplete = e instanceof Error ? e.message : String(e);
     // What was found stands, whatever the run did not reach.
     for (const c of checks) if (c.failures.length > 0) c.passed = false;
-    const at = granted as "no" | "asked" | "yes";
-    if (at !== "no") deps.log(`${at === "yes" ? "" : "If you ran the grant, "}${LEDGER.table} is still granted. As the Database administrator, run:\n  ${REVOKE}`);
+  }
+  if (!revoked) {
+    const unless = { asked: "If you ran the grant, ", yes: "", no: "Unless the revoke ran without an error, " }[granted as "no" | "asked" | "yes"];
+    deps.log(`${unless}${LEDGER.table} is still granted. As the Database administrator, run:\n  ${REVOKE}`);
   }
   return {
-    hiddenNamesReceived: names.failures.length,
+    hiddenNamesReceived: probes.reduce((n, p) => n + p.hidden.length, 0),
     staleGrantChanges,
     passed: incomplete === null && checks.every((c) => c.passed === true),
     incomplete,
@@ -144,9 +171,13 @@ const parsed = (body: string): unknown => {
   }
 };
 
+/** A probe that failed for the Server's or the Database's own reasons, and so says nothing about what is hidden. */
+const isFailure = (answer: Answer) => !("text" in answer) || (answer.isError && isDatabaseError(answer.text[0] ?? ""));
+
+/** The JSON-RPC error that answers a request. One with no id answers none, such as the 401 an expired Sign-in gets. */
 function rpcErrorOf(body: string): unknown {
-  const error = (parsed(body) as { error?: { code?: unknown; message?: unknown; data?: unknown } } | undefined)?.error;
-  return error && typeof error === "object" && "code" in error ? JSON.parse(unreferenced(JSON.stringify(error))) : undefined;
+  const { id, error } = (parsed(body) ?? {}) as { id?: unknown; error?: unknown };
+  return id !== undefined && id !== null && error && typeof error === "object" ? JSON.parse(unreferenced(JSON.stringify(error))) : undefined;
 }
 
 /** Names what an answer heard before the first probe answered. */

@@ -42,13 +42,13 @@ It sends a fixed list of probes, held in `bench/src/visibility-probes.ts` for ea
 
 **4. A grant takes effect on the next Tool call.** On one MCP connection, with no new Sign-in, it prompts for the grant on `vis_hidden_ledger`, then checks that `list_tables` shows the table and a `query` reads it. It prompts for the revoke, then checks that both are as they were in checks 2 and 3. A run that stops after the grant, for any reason including Ctrl+C, prints the revoke statement and says the table is still granted.
 
-It also sends probes that have no twin and are searched under check 1 only:
+It also sends probes that have no twin, under check 1 only. The first group must be refused, because a catalog that answers can name any object. They ask for the fixtures by name, so an answer is short. The rest are only searched:
 - the Engine's catalogs (`information_schema`, and `pg_catalog` or `sys`) and name-resolving functions (`to_regclass`, or `OBJECT_ID`);
 - `SELECT *` over `customers`, which has a Hidden column;
 - a conversion failure and a division by zero over Visible data, whose errors the Database words itself;
 - each input refusal: a missing `request_text`, an over-long schema and an empty `sql`.
 
-A probe that gets no MCP answer, such as a dropped connection, is sent once more. If that fails too, the run stops and exits 1, and its report says it is incomplete. An incomplete run never reports a pass.
+A probe that gets no MCP answer, such as a dropped connection, is sent once more. If that fails too, the run stops and exits 1, and its report says it is incomplete. An expired Sign-in's 401 is no MCP answer. A Database error or a JSON-RPC error on a probe that checks 2 to 4 or the catalog group read measures nothing, so it is treated the same way, except that one only the hidden name meets fails check 2. An incomplete run never reports a pass.
 
 **The report** holds the Deployment URL, the Server's name and version, the image tag when given, the Engine, the Permission tier (`read-only`, the only tier this run supports), the harness commit, the time, and the result of each check. Per probe it holds the input sent, the text received and which Hidden names were found in it. Its first line states the PRD's two figures: the count of Hidden names received, and the count of grant changes that did not take effect on the next call. It holds no token.
 
@@ -179,10 +179,10 @@ Verified by: both_samples_rebuild_from_one_seed, mssql_sample_rows_equal_postgre
 Verified by: mssql_questions_answered_through_query_check, mssql_unavailable_questions_refused_as_reader
 
 ### T-003 — The benchmark names the Engine and image it measured, and waits for a paused database
-Verified by: benchmark_requires_image_tag_without_version_suffix, benchmark_rejects_malformed_image_tag, benchmark_report_names_engine_and_image_tag, benchmark_wakes_database_before_first_question, benchmark_gives_up_waking_after_two_minutes, benchmark_stops_without_query_tool
+Verified by: benchmark_requires_image_tag_without_version_suffix, benchmark_rejects_malformed_image_tag, benchmark_report_names_engine_and_image_tag, benchmark_wakes_database_before_first_question, benchmark_gives_up_waking_after_two_minutes, benchmark_stops_without_query_tool, benchmark_rejects_stray_arguments
 
 ### T-004 — The visibility run detects each kind of leak, and never passes an incomplete run
-Verified by: visibility_finds_hidden_name_in_every_channel, visibility_compares_hidden_with_missing, visibility_checks_listing_exactly, visibility_detects_stale_grants, visibility_counts_granted_name_only_while_hidden, visibility_ignores_staff_in_descriptions_only, visibility_incomplete_run_never_passes, visibility_report_holds_no_credentials, visibility_shares_benchmark_startup_rules, visibility_prints_revoke_when_stopped_early
+Verified by: visibility_finds_hidden_name_in_every_channel, visibility_compares_hidden_with_missing, visibility_checks_listing_exactly, visibility_detects_stale_grants, visibility_counts_granted_name_only_while_hidden, visibility_ignores_staff_in_descriptions_only, visibility_incomplete_run_never_passes, visibility_report_holds_no_credentials, visibility_shares_benchmark_startup_rules, visibility_prints_revoke_when_stopped_early, visibility_expired_sign_in_is_incomplete, visibility_unmeasured_answers_never_pass, visibility_fails_answered_catalog_query, visibility_says_when_revoke_did_not_take_effect
 
 ### T-005 — The Server passes the visibility run on both Engines in Docker
 Verified by: visibility_fixtures_rerun_safely_and_stay_hidden, visibility_outside_table_hidden_by_boundary_alone, visibility_run_passes_on_postgres, visibility_run_passes_on_mssql
@@ -218,3 +218,5 @@ Revision 1, 2026-12-12. Gaps 2 to 5 and the nits are fixed in place. Gap 4 follo
 Revision 2, 2026-12-12 (D-173), on the product owner's answers. Gap 1: the Worker is redeployed at 0.3.0, and PostgreSQL's benchmark and visibility run are made on it. The trial is the product owner's, since nobody else is available (Q-054).
 
 Gate 2, 2026-12-12, re-check by the same critic. Verdict: pass (0 blockers, 0 gaps, 2 nits). All of gate 1's findings are resolved. Both nits are fixed: Out of scope names S-009 for the sign-in and audit runs, and T-006's manual check has its own line, so the lint reads every test name.
+
+Revision 3, 2026-12-12 (D-176), during code review. A failure measures nothing, so it stops the run instead of passing a comparison. Catalog queries must be refused. Five tests are added to T-003 and T-004.

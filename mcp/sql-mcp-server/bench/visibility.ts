@@ -6,10 +6,10 @@ import { createInterface } from "node:readline/promises";
 import { machine } from "./src/machine.js";
 import { credentialsInUse } from "./src/report.js";
 import { connectHeard } from "./src/server.js";
-import { signIn as signInTo } from "./src/signin.js";
+import { signIn } from "./src/signin.js";
 import { visibilityCommand } from "./src/visibility-command.js";
 
-const { signIn, ...here } = machine();
+const { signInDeps, ...here } = machine();
 const issued: string[] = [];
 
 // The first Ctrl+C stops the run, which then says what is left to undo. A second ends the process at once.
@@ -21,11 +21,11 @@ process.exitCode = await visibilityCommand(process.argv.slice(2), {
   ...here,
   // One Sign-in and one connection for the whole run, never renewed, so the grant check stays on both.
   connect: async (deploymentUrl) => {
-    const session = await signInTo(deploymentUrl, signIn);
+    const session = await signIn(deploymentUrl, signInDeps);
     issued.push(session.accessToken, session.refreshToken ?? "");
     return connectHeard(deploymentUrl, session.accessToken, fetch);
   },
-  secrets: () => [...credentialsInUse(process.env, signIn.cachePath), ...issued].filter(Boolean),
+  secrets: () => [...credentialsInUse(process.env, signInDeps.cachePath), ...issued],
   waitForEnter: async (message) => {
     const terminal = createInterface({ input: process.stdin, output: process.stdout });
     // The terminal takes Ctrl+C for itself while it waits for a line.

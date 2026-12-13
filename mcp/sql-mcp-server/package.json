@@ -23,7 +23,7 @@
     "export": "tsx release/export.ts",
     "smoke": "node scripts/smoke.mjs",
     "benchmark": "tsx bench/run.ts",
-    "visibility": "tsx bench/visibility.ts"
+    "visibility": "node --import tsx bench/visibility.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",

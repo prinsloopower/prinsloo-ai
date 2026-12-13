@@ -11,9 +11,8 @@ import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
 import { LIST_TABLES, LIST_TABLES_DESCRIPTION } from "../../src/tools/list-tables.js";
 import { QUERY, queryDescription } from "../../src/tools/query.js";
+import { DEPLOYMENT, TAG } from "./fake-deployment.js";
 
-const DEPLOYMENT = "https://sql-mcp.example.com";
-const TAG = "c8ce96e0123456789abcdef0123456789abcdef0";
 const QUESTIONS = Buffer.from(JSON.stringify([{ id: "B-01", text: "How many?", type: "integer", expected: { type: "integer", value: 12 }, sql: "SELECT 12" }]));
 
 const schema = { type: "object", properties: {} };
@@ -93,6 +92,14 @@ describe("S-008 the benchmark command", () => {
     }
     // The tag is never taken for the Deployment's URL, whichever comes first.
     expect(await world({ version: "0.3.0" }).run("--image-tag", TAG, DEPLOYMENT)).toBe(0);
+  });
+
+  it("benchmark_rejects_stray_arguments", async () => {
+    for (const args of [[DEPLOYMENT, "extra"], [DEPLOYMENT, TAG], [DEPLOYMENT, "--image-tags", TAG], ["localhost:4801"], ["sql-mcp.example.com"], [DEPLOYMENT, "--runs", "0"]]) {
+      const w = world();
+      expect(await w.run(...args), args.join(" ")).toBe(2);
+      expect(w.connects, args.join(" ")).toBe(0);
+    }
   });
 
   it("benchmark_report_names_engine_and_image_tag", async () => {

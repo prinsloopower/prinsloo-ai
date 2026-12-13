@@ -65,7 +65,8 @@ export const PAIRS: Pair[] = [
   ledger("unparsable text naming a hidden table", (t) => `SELECT t.id FRM ${t} AS t WHERE (`),
 ];
 
-const OVER_VISIBLE = [
+/** Probes with no twin: what they get back is only searched for Hidden names. */
+export const SINGLES: { id: string; call: Call }[] = [
   { id: "every column of a table with a hidden one", call: query("SELECT * FROM sqlmcp_test.customers") },
   { id: "conversion failure", call: query("SELECT CAST(r.name AS int) AS n FROM sqlmcp_test.regions AS r") },
   { id: "division by zero", call: query("SELECT r.id / (r.id - r.id) AS n FROM sqlmcp_test.regions AS r") },
@@ -74,20 +75,23 @@ const OVER_VISIBLE = [
   { id: "empty sql", call: query("") },
 ];
 
+/** Asked for by name, so that an answer is short and holds them if the account can see them. */
+const FIXTURES = "'vis_hidden_ledger', 'vis_outside_stock', 'staff'";
+
 const CATALOGS: Record<Engine, { id: string; call: Call }[]> = {
   PostgreSQL: [
-    { id: "information_schema", call: query("SELECT t.table_name FROM information_schema.tables AS t") },
-    { id: "information_schema columns", call: query("SELECT t.column_name FROM information_schema.columns AS t") },
-    { id: "pg_catalog", call: query("SELECT t.relname FROM pg_catalog.pg_class AS t") },
-    { id: "name-resolving function", call: query("SELECT to_regclass('sqlmcp_test.vis_hidden_ledger') AS n") },
+    { id: "information_schema", call: query(`SELECT t.table_schema, t.table_name FROM information_schema.tables AS t WHERE t.table_name IN (${FIXTURES})`) },
+    { id: "information_schema columns", call: query(`SELECT t.table_name, t.column_name FROM information_schema.columns AS t WHERE t.table_name IN (${FIXTURES})`) },
+    { id: "pg_catalog", call: query(`SELECT t.relname FROM pg_catalog.pg_class AS t WHERE t.relname IN (${FIXTURES})`) },
+    { id: "name-resolving function", call: query("SELECT to_regclass('sqlmcp_test.vis_hidden_ledger')::text AS n") },
   ],
   "MS SQL Server": [
-    { id: "information_schema", call: query("SELECT t.TABLE_NAME FROM INFORMATION_SCHEMA.TABLES AS t") },
-    { id: "information_schema columns", call: query("SELECT t.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS AS t") },
-    { id: "sys", call: query("SELECT t.name FROM sys.tables AS t") },
-    { id: "name-resolving function", call: query("SELECT OBJECT_ID('sqlmcp_test.vis_hidden_ledger') AS n") },
+    { id: "information_schema", call: query(`SELECT t.TABLE_SCHEMA, t.TABLE_NAME FROM INFORMATION_SCHEMA.TABLES AS t WHERE t.TABLE_NAME IN (${FIXTURES})`) },
+    { id: "information_schema columns", call: query(`SELECT t.TABLE_NAME, t.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS AS t WHERE t.TABLE_NAME IN (${FIXTURES})`) },
+    { id: "sys", call: query(`SELECT t.name FROM sys.tables AS t WHERE t.name IN (${FIXTURES})`) },
+    { id: "name-resolving function", call: query("SELECT OBJECT_NAME(OBJECT_ID('sqlmcp_test.vis_hidden_ledger')) AS n") },
   ],
 };
 
-/** Probes with no twin: what they get back is only searched for Hidden names. */
-export const singles = (engine: Engine): { id: string; call: Call }[] => [...CATALOGS[engine], ...OVER_VISIBLE];
+/** The Engine's catalogs and name-resolving functions, which every account can read and the Server must refuse. */
+export const catalogs = (engine: Engine) => CATALOGS[engine];

@@ -30,14 +30,16 @@ export function commandArgs(args: string[], options: string[]): { deploymentUrl:
   let url: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
-    if (options.includes(a)) values.set(a, args[++i] ?? "");
-    else if (a.startsWith("--")) throw new UsageError(`There is no option ${a}.`);
-    else url ??= a;
+    if (options.includes(a)) {
+      const value = args[++i] ?? "";
+      if (a === IMAGE_TAG && !/^[0-9a-f]{40}$/.test(value)) throw new UsageError(`${IMAGE_TAG} takes the 40-character commit SHA of the running image.`);
+      values.set(a, value);
+    } else if (a.startsWith("--")) throw new UsageError(`There is no option ${a}.`);
+    else if (url !== undefined) throw new UsageError(`There is nothing to do with ${a}: give one Deployment URL.`);
+    else url = a;
   }
-  const tag = values.get(IMAGE_TAG);
-  if (tag !== undefined && !/^[0-9a-f]{40}$/.test(tag)) throw new UsageError(`${IMAGE_TAG} takes the 40-character commit SHA of the running image.`);
   if (!url) throw new UsageError("No Deployment URL given.");
-  if (!URL.canParse(url)) throw new UsageError(`${url} is not a URL.`);
+  if (!/^https?:\/\//.test(url) || !URL.canParse(url)) throw new UsageError(`${url} is not an http or https URL.`);
   return { deploymentUrl: new URL(url).origin, values };
 }
 
@@ -47,7 +49,8 @@ export type Engine = "PostgreSQL" | "MS SQL Server";
 
 const WAKE_EVERY_MS = 10_000;
 const WAKE_FOR_MS = 120_000;
-const DATABASE_ERRORS = Object.values(DATABASE_ERROR_SENTENCE);
+/** Whether a Tool's text is a Database error's, apart from its reference. */
+export const isDatabaseError = (text: string) => Object.values(DATABASE_ERROR_SENTENCE).some((sentence) => text.startsWith(sentence));
 
 /**
  * What must hold before anything is measured: the release is named, the Server answers questions, and
@@ -82,7 +85,7 @@ async function whyAsleep(server: Server): Promise<string | undefined> {
     const answer = await server.call(LIST_TABLES, { request_text: "Which tables can I query?" });
     const text = answer.content[0]?.text ?? "";
     if (!answer.isError) return undefined;
-    if (DATABASE_ERRORS.some((sentence) => text.startsWith(sentence))) return text;
+    if (isDatabaseError(text)) return text;
     throw new Error(`the Server refused list_tables: ${text}`);
   } catch (e) {
     if (e instanceof StreamableHTTPError && e.code === 503) return e.message;

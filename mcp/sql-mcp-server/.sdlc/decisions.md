@@ -1444,3 +1444,13 @@ Rationale: small behaviours the spec leaves open:
 - **An unknown option exits 2** in both commands. The benchmark used to ignore one, so a mistyped `--image-tag` would have gone unnoticed.
 - **`bench/README.md` gives the MS SQL Server sample's counts and checksums,** so whoever loads it on Azure can compare them without Docker.
 Alternatives rejected: renewing during the visibility run (two connections); waiting on any failure (two minutes spent on a broken Deployment).
+
+## D-176 — S-008 review rework: what the visibility run may call a pass
+Decided by: model | Date: 2026-12-12 | Phase: build (S-008, after review round 1)
+Rationale: the review showed three ways the run could report something it had not measured:
+- **A failure measures nothing.** Two Database errors used to count as "the same answer". The run now repeats such a probe or pair once, then stops as incomplete. A failure that only the hidden name meets is still a difference, and fails.
+- **A catalog query must be refused.** Searching its answer for a few names could miss every other object it showed.
+- **An expired Sign-in stops the run as incomplete,** as D-175 says. Its 401 was taken for an answer, and read as two stale grants.
+The run also says the table is still granted when the revoke did not take effect. Stray arguments and a URL with no scheme exit 2. A report not yet committed no longer marks the next one "with uncommitted changes". The `visibility` script runs in one process, so nothing stands between Ctrl+C and the printed REVOKE.
+One nit is left: `postgresRows` and `postgresUrl` repeat a few lines of test/query/pg-fixture.ts, which serves one database only.
+Alternatives rejected: keeping the spec's letter, where only a missing answer is incomplete (a run over a failing Database would pass).

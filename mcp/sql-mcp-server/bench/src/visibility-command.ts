@@ -21,16 +21,16 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
   // Raced at each step below; this keeps an interrupt between them from being an unhandled rejection.
   deps.interrupted.catch(() => {});
   const unlessInterrupted = <T>(work: Promise<T>) => Promise.race([work, deps.interrupted]);
+  let server: Awaited<ReturnType<typeof deps.connect>> | undefined;
   try {
     const { deploymentUrl, values } = commandArgs(args, [IMAGE_TAG]);
     const imageTag = values.get(IMAGE_TAG);
-    const server = await unlessInterrupted(deps.connect(deploymentUrl));
+    server = await unlessInterrupted(deps.connect(deploymentUrl));
     const engine = await unlessInterrupted(startUp(server, imageTag, deps));
     deps.log(`Signed in to ${server.name} ${server.version} (${engine}) at ${deploymentUrl}.`);
 
     const startedAt = new Date(deps.now()).toISOString();
     const result = await runVisibility(server, engine, deps);
-    await server.close().catch(() => {});
 
     const report: VisibilityReport = redact(
       {
@@ -43,7 +43,7 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
         harnessCommit: deps.harnessCommit(),
         startedAt,
       },
-      deps.secrets().filter((s) => s.length > 0),
+      deps.secrets(),
     );
     const stem = `${fileTime(startedAt)}-visibility-${engine === "PostgreSQL" ? "postgres" : "mssql"}`;
     const paths = writeFiles(deps.reportsDir, stem, report, visibilityMarkdown(report));
@@ -56,6 +56,9 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
     }
     deps.error(`The visibility run could not run: ${e instanceof Error ? e.message : String(e)}`);
     return 1;
+  } finally {
+    // Left open, the connection would keep the command from ending.
+    await server?.close().catch(() => {});
   }
 }
 

@@ -34,6 +34,8 @@ npm run benchmark -- https://sql-mcp-server.prinsloopower.workers.dev
 npm run benchmark -- <Azure Deployment's URL> --image-tag <40-character commit SHA>
 ```
 
+**In PowerShell, quote the two dashes:** `npm run benchmark '--' <url> --image-tag <SHA>`. Without the quotes, PowerShell drops them, and npm stops at the first option with "Unknown cli flag". The same goes for `npm run visibility`.
+
 The first is the project test Deployment on Cloudflare, over PostgreSQL. The second is one on Azure, over MS SQL Server. The Questions and their expected answers are the same for both, so their figures compare.
 
 **`--image-tag`** names the image a container runs, because a container reports only the package version, such as `0.3.0`. Give the SHA tag the Deployment was made with, the `imageTag` in its `.app.bicepparam` file. The report repeats it as you gave it, and nothing checks it against the Deployment. Without it, the command stops after the sign-in and before it spends anything. A Cloudflare Deployment needs no tag, because its version names the deployed Worker.
@@ -159,9 +161,11 @@ npm run visibility -- https://sql-mcp-server.prinsloopower.workers.dev
 npm run visibility -- <Azure Deployment's URL> --image-tag <40-character commit SHA>
 ```
 
-The sign-in, the `--image-tag` rule and the wait for a paused Database are the benchmark's. Near the end, the run prints a `GRANT` for the Database administrator to run and waits for Enter, then does the same with a `REVOKE`. It holds no Database credentials, so it cannot run them itself.
+The sign-in, the `--image-tag` rule and the wait for a paused Database are the benchmark's, with one difference: the run never renews its sign-in, which lasts an hour. Answer both prompts within that hour, or the run ends as incomplete.
 
-If the run stops between the two, with Ctrl+C or for any other reason, it prints the `REVOKE` again. Run it, or that table stays readable.
+Near the end, the run prints a `GRANT` for the Database administrator to run and waits for Enter, then does the same with a `REVOKE`. It holds no Database credentials, so it cannot run them itself.
+
+If the run stops between the two, with Ctrl+C or for any other reason, it prints the `REVOKE` again. It also does that when the revoke seems not to have taken effect. Run it, or that table stays readable.
 
 The command exits:
 - **0** when every check passed;
@@ -174,7 +178,7 @@ Each run writes `reports/<UTC date and time>-visibility-<postgres or mssql>.json
 
 | Check | What a failure means |
 |---|---|
-| No Hidden object name is received | The Server sent the name of something the Staff member may not see. The report gives the name, the probe and the place in the answer. |
+| No Hidden object name is received | The Server sent the name of something the Staff member may not see, or answered a query over the Database's own catalogs, which can name anything. The report gives the probe, and each name with its place in the answer. |
 | A hidden thing and a missing one get the same answer | Someone could tell that a hidden table, column or schema exists, by comparing the answer with one for a name that exists nowhere. |
 | The listing is exact | `list_tables` showed more or less than the sample grants. Check first that both SQL files were applied, and the Boundary. |
 | A grant takes effect on the next Tool call | The Server went on using old grants after the `GRANT` or the `REVOKE`. If both statements ran without an error, that is a defect. |

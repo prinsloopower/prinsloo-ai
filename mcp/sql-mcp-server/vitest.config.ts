@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-/** The MS SQL Server integration tests, which make and drop logins on the one Docker server. */
+/** The MS SQL Server integration tests, which make and drop logins and databases on the one Docker server. */
 const MSSQL_INTEGRATION = ["test/mssql/**/*.int.test.ts", "test/**/*.mssql.int.test.ts"];
 
 const shared = {

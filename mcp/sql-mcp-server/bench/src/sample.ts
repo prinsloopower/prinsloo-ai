@@ -106,7 +106,7 @@ const monthIndex = (day: number) => {
 const money = (cents: number) => (cents / 100).toFixed(2);
 const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-/** A table's rows as SQL literals both Engines read alike, apart from the text in `orders` and `products`. */
+/** The generated rows. `lines` and `targets` hold only numbers, which both Engines write alike, so they are SQL already. */
 type SampleRows = {
   customers: { id: number; name: string; region: number; segment: string; joined: string; email: string }[];
   orders: { id: number; customer: number; at: string; status: string }[];
@@ -322,6 +322,7 @@ DROP TABLE IF EXISTS sqlmcp_test.customers;
 DROP TABLE IF EXISTS sqlmcp_test.products;
 DROP TABLE IF EXISTS sqlmcp_test.regions;
 DROP TABLE IF EXISTS sqlmcp_test.staff;
+-- The Docker seed's test table and type, and the visibility run's fixture.
 DROP TABLE IF EXISTS sqlmcp_test.[a.b]]c];
 DROP TABLE IF EXISTS sqlmcp_test.vis_hidden_ledger;
 DROP TYPE IF EXISTS sqlmcp_test.phone;

@@ -12,7 +12,7 @@ export const DEPLOYMENT = "https://sql-mcp.example.com";
 export const TAG = "c8ce96e0123456789abcdef0123456789abcdef0";
 
 /** A JSON-RPC answer as the Deployment sends it, for a test to change before it goes. */
-export type Reply = { result?: Record<string, any>; error?: { code: number; message: string; data?: unknown } };
+export type Reply = { result?: Record<string, any>; error?: { code: number; message: string; data?: unknown }; id?: null; status?: number };
 export type Sent = { method: string; tool?: string; sql: string; schema?: string };
 
 export const isListing = (s: Sent) => s.tool === LIST_TABLES && s.schema === undefined;
@@ -95,7 +95,8 @@ export function world(
     const reply = { result: answer(sent, seesGrant) } as Reply;
     const changed = over.change ? over.change(reply, sent, { granted, call: w.calls.length }) : reply;
     if (changed === null) throw new TypeError("fetch failed");
-    return Response.json({ jsonrpc: "2.0", id: message.id, ...changed });
+    const { status = 200, ...body } = changed;
+    return Response.json({ jsonrpc: "2.0", id: message.id, ...body }, { status });
   };
 
   let interrupt: () => void = () => {};

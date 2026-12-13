@@ -16,6 +16,7 @@ import { READER } from "../mssql/connection.js";
 import { nodeQueryEngine } from "../query/node-parser.js";
 import { baseEnv, Clock, FakeIdentityProvider, type Harness, ORIGIN, signIn } from "../signin/helpers.js";
 import { BENCH, dropPostgres, freshMssqlBench, freshPostgres, mssqlAdmin, mssqlReader, mssqlReaderUrl, postgresRows, postgresUrl, SAMPLE_MSSQL, SAMPLE_POSTGRES } from "./bench-databases.js";
+import { TAG } from "./fake-deployment.js";
 
 // The visibility fixtures and the run against the app itself, on both Engines in Docker, each in a
 // database of its own. Both are here because SQL Server's files run one at a time.
@@ -43,7 +44,7 @@ const ENGINES = {
     reader: () => mssqlReader() as Database,
     deps: (): Deps => nodeDeps(MSSQL_ENV, () => mssqlReader()),
     env: {} as Record<string, string>,
-    args: ["--image-tag", "c8ce96e0123456789abcdef0123456789abcdef0"],
+    args: ["--image-tag", TAG],
   },
 };
 const MSSQL_ENV = { ENGINE: "mssql", DATABASE_URL: mssqlReaderUrl(), PUBLIC_URL: ORIGIN };

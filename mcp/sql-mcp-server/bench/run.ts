@@ -9,13 +9,13 @@ import { machine } from "./src/machine.js";
 import { credentialsInUse } from "./src/report.js";
 import { signedInServer } from "./src/server.js";
 
-const { signIn, ...here } = machine();
+const { signInDeps, ...here } = machine();
 // One browser Sign-in at most, at the start; renewals mid-run use the cached Refresh token only (D-098).
 const issued: string[] = [];
 process.exitCode = await benchmarkCommand(process.argv.slice(2), {
   ...here,
-  connect: (deploymentUrl) => signedInServer(deploymentUrl, signIn, Date.now, issued),
-  secrets: () => [...credentialsInUse(process.env, signIn.cachePath), ...issued].filter(Boolean),
+  connect: (deploymentUrl) => signedInServer(deploymentUrl, signInDeps, Date.now, issued),
+  secrets: () => [...credentialsInUse(process.env, signInDeps.cachePath), ...issued],
   questionFile: readFileSync("bench/questions.json"),
   model: () => {
     const anthropic = new Anthropic();

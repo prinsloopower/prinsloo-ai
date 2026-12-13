@@ -3,13 +3,13 @@ import type { CommandDeps } from "./startup.js";
 import { listenOnLoopback, openSystemBrowser, type SignInDeps } from "./signin.js";
 
 /** The machine a measuring command runs on: its Sign-in, clock, console and git checkout. */
-export function machine(): { signIn: SignInDeps } & Omit<CommandDeps, "connect" | "secrets"> {
+export function machine(): { signInDeps: SignInDeps } & Omit<CommandDeps, "connect" | "secrets"> {
   return {
-    signIn: { fetch, openBrowser: openSystemBrowser, listen: listenOnLoopback, cachePath: "bench/.signin.json" },
+    signInDeps: { fetch, openBrowser: openSystemBrowser, listen: listenOnLoopback, cachePath: "bench/.signin.json" },
     reportsDir: "bench/reports",
     harnessCommit: () => {
       const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
-      const dirty = execFileSync("git", ["status", "--porcelain", "--", "bench", "src"], { encoding: "utf8" }).trim() !== "";
+      const dirty = execFileSync("git", ["status", "--porcelain", "--", "bench", "src", ":(exclude)bench/reports"], { encoding: "utf8" }).trim() !== "";
       return dirty ? `${commit} with uncommitted changes` : commit;
     },
     now: Date.now,

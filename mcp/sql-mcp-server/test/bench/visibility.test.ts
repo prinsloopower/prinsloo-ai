@@ -285,4 +285,77 @@ describe("S-008 the visibility run", () => {
     expect(await before.run(DEPLOYMENT)).toBe(1);
     expect(before.log.join("\n")).not.toContain("REVOKE");
   });
+
+  it("visibility_expired_sign_in_is_incomplete", async () => {
+    // The Server answers a call with no valid Sign-in with a 401 whose body is a JSON-RPC error of no request's.
+    const expired: Reply = { status: 401, id: null, error: { code: -32001, message: "Not authenticated" } };
+    const w = world({ change: (r, _s, { granted }) => (granted ? expired : r) });
+    expect(await w.run(DEPLOYMENT)).toBe(1);
+    expect(w.report()).toMatchObject({ passed: false, staleGrantChanges: null, incomplete: expect.stringContaining("got no answer twice") });
+    expect(w.report().checks[3]!.passed).toBeNull();
+    expect(w.log.join("\n")).toContain("vis_hidden_ledger is still granted");
+  });
+
+  it("visibility_unmeasured_answers_never_pass", async () => {
+    const failures: [string, Reply][] = [
+      ["a Database error", { result: { content: [{ type: "text", text: DATABASE_ERROR_SENTENCE.connection }], isError: true } }],
+      ["a JSON-RPC error", { error: { code: -32603, message: "Internal error" } }],
+    ];
+    for (const [what, failure] of failures) {
+      // Both twins of one pair failing alike says nothing about what is hidden.
+      const both = world({ change: (r, s) => (s.sql.includes(".e") || s.sql.includes("e_mal") ? structuredClone(failure) : r) });
+      expect(await both.run(DEPLOYMENT), what).toBe(1);
+      expect(both.report(), what).toMatchObject({ passed: false, incomplete: expect.stringContaining("hidden column in the select list") });
+      expect(both.report().checks[1]!.passed, what).toBeNull();
+
+      // One that recovers is measured the second time.
+      let failed = 0;
+      const recovers = world({ change: (r, s) => (s.sql.includes("DELETE") && failed++ < 2 ? structuredClone(failure) : r) });
+      expect(await recovers.run(DEPLOYMENT), what).toBe(0);
+
+      // One that only the hidden name meets is the difference the check is for.
+      const hiddenOnly = world({ change: (r, s) => (s.sql.startsWith("DELETE FROM sqlmcp_test.vis_hidden") ? structuredClone(failure) : r) });
+      expect(await hiddenOnly.run(DEPLOYMENT), what).toBe(1);
+      expect(hiddenOnly.report(), what).toMatchObject({ incomplete: null });
+      expect(hiddenOnly.report().checks[1]!.passed, what).toBe(false);
+
+      // After the grant, a failing Database is not a stale grant.
+      const afterGrant = world({ change: (r, _s, { granted }) => (granted ? structuredClone(failure) : r) });
+      expect(await afterGrant.run(DEPLOYMENT), what).toBe(1);
+      expect(afterGrant.report(), what).toMatchObject({ staleGrantChanges: null, incomplete: expect.stringContaining("listing after the grant") });
+    }
+  });
+
+  it("visibility_fails_answered_catalog_query", async () => {
+    for (const sentence of [undefined, MSSQL_VALUE_LIMITS]) {
+      const catalog = (sql: string) => /information_schema|pg_catalog|\bsys\.|regclass|OBJECT_ID/i.test(sql);
+      const asked = new Set<string>();
+      const clean = world({ ...(sentence ? { engineSentence: sentence } : {}), change: (r, s) => (catalog(s.sql) && asked.add(s.sql), r) });
+      expect(await clean.run(DEPLOYMENT)).toBe(0);
+      expect(asked.size).toBe(4);
+      for (const sql of asked) {
+        // Answered with other names, or with none at all: the catalog was still open to the Agent.
+        for (const rows of [[["payroll"]], []]) {
+          const w = world({
+            ...(sentence ? { engineSentence: sentence } : {}),
+            change: (r, s) => (s.sql === sql ? { result: { content: [{ type: "text", text: JSON.stringify({ columns: ["n"], rows }) }] } } : r),
+          });
+          expect(await w.run(DEPLOYMENT), sql).toBe(1);
+          expect(w.report(), sql).toMatchObject({ passed: false, incomplete: null, hiddenNamesReceived: 0 });
+          expect(w.report().checks[0]!.failures, sql).toEqual([expect.stringContaining("was answered")]);
+        }
+      }
+    }
+  });
+
+  it("visibility_says_when_revoke_did_not_take_effect", async () => {
+    const w = world({ lag: { revoke: Infinity } });
+    expect(await w.run(DEPLOYMENT)).toBe(1);
+    expect(w.report()).toMatchObject({ incomplete: null, staleGrantChanges: 1 });
+    expect(w.log.join("\n")).toContain("vis_hidden_ledger is still granted");
+    expect(w.log.join("\n")).toContain(REVOKE);
+    const clean = world();
+    await clean.run(DEPLOYMENT);
+    expect(clean.log.join("\n")).not.toContain("still granted");
+  });
 });

@@ -67,7 +67,7 @@ export function buildReport(meta: ReportMeta, result: { runs: QuestionResult[][]
       1e6,
     stopped: result.stopped,
   };
-  return redact(report, secrets.filter((s) => s.length > 0));
+  return redact(report, secrets);
 }
 
 function totals(rows: QuestionResult[]): Totals {
@@ -80,7 +80,8 @@ const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0
 const spread = (xs: number[]): Spread => ({ mean: sum(xs, (x) => x) / xs.length, min: Math.min(...xs), max: Math.max(...xs) });
 
 /** A report with every occurrence of each of `secrets` replaced, and of any Anthropic credential. */
-export function redact<T>(value: T, secrets: string[]): T {
+export function redact<T>(value: T, given: string[]): T {
+  const secrets = given.filter((s) => s.length > 0);
   const walk = (v: unknown): unknown => {
     if (typeof v === "string") return secrets.reduce((s, secret) => s.split(secret).join("[redacted]"), v).replace(ANTHROPIC_CREDENTIAL, "[redacted]");
     if (Array.isArray(v)) return v.map(walk);
