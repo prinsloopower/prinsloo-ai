@@ -6,3 +6,4 @@ param appName = '<app name>'
 param logRetentionDays = 0 // your Audit record retention policy, in days: 30 to 730
 param operatorPrincipalId = '<your object id in Entra ID>'
 param publicUrl = '' // a custom domain's https:// origin, or empty for the default domain
+param setupMark = '' // the setup command's own: leave it empty when you deploy by hand

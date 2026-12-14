@@ -24,3 +24,6 @@ param boundary = ''
 
 // true for the whole of a SERVER_SECRET rotation, then false again.
 param rotating = false
+
+// The setup command's own. Leave it empty when you deploy by hand.
+param setupMark = ''

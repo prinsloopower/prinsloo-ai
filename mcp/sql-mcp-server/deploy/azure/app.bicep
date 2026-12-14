@@ -30,7 +30,7 @@ param rowLimit string = ''
 param redaction string = ''
 param boundary string = ''
 
-// The setup command's mark, which tags every resource so it finds its own. Leave it out when deploying by hand.
+// The setup command's mark, which tags every resource so it finds its own. Leave it empty when deploying by hand.
 param setupMark string = ''
 
 // True for the whole of a SERVER_SECRET rotation, so the previous key keeps verifying.

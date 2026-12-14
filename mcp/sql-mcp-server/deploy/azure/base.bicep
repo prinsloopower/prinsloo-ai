@@ -21,7 +21,7 @@ param operatorPrincipalId string
 // A custom domain's origin, such as `https://sql.example.com`. Empty means the default domain.
 param publicUrl string = ''
 
-// The setup command's mark, which tags every resource so it finds its own. Leave it out when deploying by hand.
+// The setup command's mark, which tags every resource so it finds its own. Leave it empty when deploying by hand.
 param setupMark string = ''
 
 // True for one run only, on the command line, to bring back a soft-deleted vault of the same name.
