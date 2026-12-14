@@ -214,6 +214,8 @@ Run 2026-12-13. On both, no Hidden object name was received, both grant changes 
 ### T-010 — The product owner deploys on Azure from the public docs, timed
 Verified by: manual — the trial runs as **The deployment trial** says. Its entry is in `docs/deployment-trials.md`, each stall's fix is in the guide and the clean copy, and the trial's resource group, database and app registration are gone. `sql-mcp-test`'s smoke checks pass afterwards.
 
+Run 2026-12-13: failed. The product owner stopped about 45 minutes in, after stage 1, having needed help from outside the docs. R-013 is not met on Azure. The entry is written. Nothing else this task asks for is done: the stalls' fixes and the next trial move to S-014 (D-177), and the trial's Azure resources are still to be removed.
+
 ## Critique findings
 
 Gate 1, 2026-12-12, critique in fresh context. Verdict: hold (0 blockers, 5 gaps, 7 nits).

@@ -48,14 +48,20 @@ Traces: J-004, J-008, R-002, R-004, R-006, R-011, R-015
 After: S-003, S-013
 
 ## S-008 — Measuring MS SQL Server
-Delivers: the project can state, for MS SQL Server as for PostgreSQL, the benchmark's correctness and give-up figures, and that the visibility test run shows no Hidden object names at the read-only tier. One timed Azure deployment by the product owner, from the public docs alone, is recorded in the deployment trial log. The trial by someone new to the project stays owed for the release (D-173, Q-039).
+Delivers: the project can state, for MS SQL Server as for PostgreSQL, the benchmark's correctness and give-up figures, and that the visibility test run shows no Hidden object names at the read-only tier. One timed Azure deployment by the product owner, from the public docs alone, is recorded in the deployment trial log. It failed, and S-014 runs it again (D-177). The trial by someone new to the project stays owed for the release (D-173, Q-039).
 Traces: J-001, R-003, R-012, R-013
 After: S-004, S-007
+
+## S-014 — Deploying on Azure with Claude doing the steps
+Delivers: an Operator opens the Deployment kit in Claude Code and asks it to deploy to Azure. Claude asks for each value it cannot find itself, says what the value is for and where to get it, shows what will be created, and after a yes runs the deployment to its last check: the Database account and its grants, both stages, the Entra registration, the secrets and the smoke checks. The Operator signs in and approves. The Database administrator chooses the tables and columns to grant, who may be the same person. No secret appears in the conversation. An Operator without Claude Code runs the same setup command themselves, with a short guide in numbered steps, and can remove the Deployment the same way. One timed deployment by the product owner, with Claude running the kit's skill and no other help, is deployed, connected and reachable within R-013's hour, and is recorded in the deployment trial log. Cloudflare's kit is unchanged.
+Traces: J-001, R-001, R-003, R-009, R-013
+After: S-008, S-013
+The command opens the Azure SQL server's firewall to the Operator's own address after a yes, and closes it again when done. Claude may see the names of all tables and columns, and never a row (D-179). Answers Q-055 (D-177, D-178). It fixes the stalls of the failed Azure trial, and exports the clean copy again. The trial by someone new to the project stays owed for the release (Q-039).
 
 ## S-009 — A Security reviewer approves a read-only Deployment
 Delivers: a Security reviewer can approve or reject a read-only Deployment on either pairing, knowing what it exposes, who can call it and what it records, and the PRD's reviewer-walkthrough metric is met on a reference Deployment. They can rely on two reports from both test Deployments: the sign-in test run, and the audit check over every record left by test runs made for this slice, within the Host's log retention (D-174). Write tiers are not yet theirs to judge.
 Traces: J-002, J-007, J-008, R-009, R-010, R-011, R-014
-After: S-005, S-008
+After: S-005, S-008, S-014
 
 ## S-010 — Changing and deleting a record
 Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. At read-only there is no write or delete tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170). S-009's audit check also passes over the records the matrix leaves, with no literal value from a write tool's inputs in any of them while Redaction is on.
@@ -139,3 +145,17 @@ Amendment, 2026-12-12, directed by the product owner. On S-008's trial (D-173): 
 Amendment review, 2026-12-12, by a fresh critic. Verdict: hold (0 blockers, 1 gap, 1 nit).
 - **gap — no slice audited the write and delete tools' Audit records.** S-009 comes before those tools exist, and the PRD's audit metric covers Typed tool inputs. S-010's `Delivers:` and `Traces:` lines now carry the check.
 - **nit — Cloudflare's logs from S-008's runs may have expired by S-009.** S-009 now checks the records of runs made for it.
+
+Amendment, 2026-12-13, directed by the product owner (D-177): S-014 is added after S-008 and before S-009, because the timed Azure trial failed. S-008's `Delivers:` line says so, and S-009 now comes after S-014. No other slice changed.
+
+Amendment review, 2026-12-13, by a fresh critic. Verdict: hold (0 blockers, 5 gaps, 3 nits).
+- **gap 1 — the trial has no stated route or pass bar.** S-014 offers two routes, with Claude or the command alone, and R-013 counts outside help as a miss. A failed trial would also satisfy "recorded".
+- **gap 2 — the Database server's network settings are not mentioned.** Granting from the Operator's machine is normally blocked (D-116, D-127, D-133).
+- **gap 3 — the hand-off to another person conflicts with "no secret is printed".** The account's SQL holds its password.
+- **gap 4 — nobody has decided whether Claude may see the names of tables that will not be granted.** D-036 covers results only.
+- **gap 5 — the Operator chose the tables,** which is the Database administrator's decision (R-003, D-074). Reworded.
+- **nits —** S-009 did not wait for S-014 (fixed); D-177 mixed the product owner's words with what followed from them (fixed); "Azure first" is the model's choice, for the product owner to confirm (D-178).
+
+Hold resolved by the product owner, 2026-12-13 (D-179): gap 1 "With Claude", gap 2 "Yes, temporarily", gap 4 "Yes, names only". Gap 3 is resolved in D-178: the command hands over SQL with a placeholder, and a secret goes to the vault or into the Operator's own terminal, never through Claude. S-014 says the rest.
+
+Approved by the product owner, 2026-12-13: "Yes, approve all four", with D-178's choices, Azure first among them.

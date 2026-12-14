@@ -1454,3 +1454,26 @@ Rationale: the review showed three ways the run could report something it had no
 The run also says the table is still granted when the revoke did not take effect. Stray arguments and a URL with no scheme exit 2. A report not yet committed no longer marks the next one "with uncommitted changes". The `visibility` script runs in one process, so nothing stands between Ctrl+C and the printed REVOKE.
 One nit is left: `postgresRows` and `postgresUrl` repeat a few lines of test/query/pg-fixture.ts, which serves one database only.
 Alternatives rejected: keeping the spec's letter, where only a missing answer is incomplete (a run over a failing Database would pass).
+
+## D-177 — Azure gets a setup command and a Claude skill that runs it
+Decided by: human | Date: 2026-12-13 | Phase: verify (S-008, T-010)
+Rationale: the timed Azure trial failed (Q-055, `docs/deployment-trials.md`, Trial 2). Offered a setup command as a slice of its own or a rewritten guide, the product owner chose the first ("Option 1"), and asked for more than a command: "there are way too many manual steps. I want you to create new guides that automate as much as possible, ideally using Claude to run as much of the deployment, whether that is a skill with placeholders for all the variables", with clear instructions on how to get each variable and what to do with it. S-014 delivers it. The option they chose also said that S-008 goes to verification with the trial recorded as failed, and that the new slice ends with a timed trial. That the fixes for the stalls move to S-014 follows from it, and is to be confirmed when S-008 is verified.
+Alternatives rejected: rewriting the guide only, which leaves every value carried by hand.
+
+## D-178 — How S-014 divides the work between the command, Claude and the person
+Decided by: human (confirmed 2026-12-13 at the slices amendment gate) | Date: 2026-12-13 | Phase: slices amendment (S-014)
+Rationale: D-177 leaves open what runs what. These choices shape the slice, and its spec settles the details:
+- **The command does the work, and the skill drives it.** Every step that changes anything is in the setup command, so it is tested, and runs the same with or without Claude. An Operator without Claude Code runs the command themselves.
+- **No secret reaches Claude.** The command makes or receives each secret and writes it to the vault. It never prints one, so none is in Claude's conversation.
+- **The person keeps the decisions:** signing in to Azure, which tables and columns to grant (the Database administrator's choice), and a yes to a plan of what will be created before anything is.
+- **The steps the trial did by hand are automated where the Operator's own rights allow:** the Database account and its grants, and the Entra registration. Where another person holds those rights, the command gives that person exactly what to run, with a placeholder where the secret goes. Whoever makes a secret puts it in the vault themselves, or the Operator types it into their own terminal. It is never sent through Claude.
+- **Azure first.** Cloudflare has a setup command and passed its trial. A skill for it waits until the Azure one has passed.
+Alternatives rejected: a skill that has Claude type the guide's `az` commands itself, which puts secrets in the conversation and cannot be tested; both clouds in one slice.
+
+## D-179 — S-014's trial route, firewall changes, and what Claude may see
+Decided by: human | Date: 2026-12-13 | Phase: slices amendment (S-014)
+Rationale: the product owner chose one option for each of the amendment review's questions:
+- **The timed trial is run with Claude** ("With Claude"). Claude, through the kit's skill, counts as part of the kit and not as outside help, so this narrows D-100 and D-173 for this trial. It must pass within R-013's hour. The command alone is tested, not timed.
+- **The command may change the Azure SQL server's network settings after a yes to the plan** ("Yes, temporarily"). It adds a rule for the Operator's own IP address and removes it when done, even if a step fails. It turns on "Allow Azure services" if it is off, and leaves it on, because the Deployment needs it (D-116).
+- **Claude may see the names of every table and column when the tables are chosen, and never a row** ("Yes, names only"). Claude says first that the names go to Anthropic as part of the conversation. Anyone who objects types in their tables instead. This is the Operator's own Claude at deployment. What the Agent may see on a running Deployment does not change (R-003).
+Alternatives rejected: timing the command alone, or both routes; leaving the network changes to the person; a local file of names for the person to mark.

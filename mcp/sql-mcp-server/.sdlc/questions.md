@@ -315,3 +315,8 @@ Answered in part by the product owner, 2026-12-12: S-009 carries the sign-in and
 Raised by: slice-spec (S-008) | Blocks: verification of S-008 (T-010)
 The backlog asks for someone new to the project, and the PRD for an engineer new to it. The product owner ran the Cloudflare trial instead, with that said in the log (D-100), and the trial by someone new is still owed (Q-039). S-008 cannot be verified as written until a person is found, or the product owner chooses otherwise.
 Answered by the product owner, 2026-12-12: they run it themselves (D-173). The trial by someone new stays owed under Q-039.
+
+## Q-055 — The timed Azure trial failed: is the fix a clearer guide, or a setup command?
+Raised by: build (S-008, T-010) | Blocks: verification of S-008, and R-013 on Azure
+The product owner stopped the trial about 45 minutes in, after stage 1, with sections 5 to 8 still to do. They had needed help from outside the docs several times (`docs/deployment-trials.md`, Trial 2). Cloudflare has a setup command. Azure has a guide only, and whether it needs a command was left to this trial. The options are to rewrite the guide and run the trial again in S-008, or to build an Azure setup command as a slice of its own, with a short guide around it, and run the trial again there.
+Answered by the product owner, 2026-12-13: the setup command, with a Claude skill that runs it (D-177). S-014 delivers it.
