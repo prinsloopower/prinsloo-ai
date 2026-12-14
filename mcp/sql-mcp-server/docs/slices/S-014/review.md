@@ -1,103 +1,72 @@
 # Review — S-014
 
-Round 1. Reviewed: commit 6dc5532 (diff 5c9af80..6dc5532) against the slice spec, each axis in its own fresh context.
-Tests: `npm test` → 594 passed, 0 failed (78 files). `npm run typecheck` passes.
+Round 2. Reviewed: commit ab1b4f4 (diff 5c9af80..ab1b4f4, the rework being 0c9b455..ab1b4f4) against the slice spec, each axis in its own fresh context.
+Tests: `npm test` → 610 passed, 0 failed (78 files). `npx tsc --noEmit` passes.
 
-## blocker — Microsoft Graph calls can go to the wrong Entra directory
-Where: deploy/azure/lib/az.ts:79
-Axis: spec and scope
-`az rest` ignores `--subscription` for Graph and uses the CLI's default subscription and its directory. With a default in one directory and the chosen subscription in another, setup reads the wrong person's id, judges rights in the wrong directory, and registers or deletes Sign-in there. `azure_calls_always_name_the_subscription` only asserts that the flag is present.
+Round 1 (commit 0c9b455) failed with 5 blockers, 13 gaps and 1 nit. Both reviewers checked their own earlier findings: all blockers and gaps are fixed. Of the small points, three repeated literals and one comment remain.
 
-## blocker — plan fails for someone with rights on the resource group only
-Where: deploy/azure/lib/azure-view.ts:149
-Axis: spec and scope
-Listing deleted vaults needs a right on the subscription, and a refusal is not handled. `check` says everything is ready, then `plan` ends in a raw `Forbidden` with no way past it.
-
-## blocker — a Boundary file with line breaks breaks stage 2
-Where: deploy/azure/lib/values.ts:133
-Axis: spec and scope
-The file's text is saved as it is, and its line breaks land inside a Bicep string. `apply` makes everything else first, then fails on a file setup rewrites each time.
-
-## blocker — on Windows, a resource group with an accented name is not recognised, and its tags are overwritten
-Where: deploy/azure/lib/az.ts:42
-Axis: spec and scope
-The CLI writes cp1252 to a pipe and setup reads it as UTF-8. The plan says "create", and `az group create --tags` then replaces the tags of a group setup did not make.
-
-## blocker — handing Sign-in to another person deploys the wrong client secret, and every check passes
-Where: deploy/azure/lib/apply.ts:241
-Axis: spec and scope
-Any secret already in the vault is accepted for the new client ID. The real Sign-in check never uses the secret, so each Staff member's sign-in would fail after setup reports success. The stand-in's check is stronger than the real one, which hid this.
-
-## gap — check does not test the right to register resource providers
-Where: deploy/azure/lib/check.ts:70
-Axis: spec and scope
-It reports them as ready, and `apply` then stops on a raw `AuthorizationFailed`.
-
-## gap — remove deletes nothing when the Database cannot be reached
-Where: deploy/azure/lib/remove.ts:76
-Axis: spec and scope
-A dropped database, or public access turned off, stops `remove` before it lists anything, so the billed Container App stays up.
-
-## gap — a blocked port 1433 is reported as a sleeping database
-Where: deploy/azure/lib/sql.ts:44
-Axis: spec and scope
-Every timeout counts as a pause, so someone on an office network is sent to the Azure portal.
-
-## gap — a refused deletion does not give the reason
-Where: deploy/azure/lib/remove.ts:128
-Axis: spec and scope
-`az resource delete` replaces Azure's error with a general sentence, so a lock or a missing right is never named.
-
-## gap — the plan does not show roles the Database account was added to
-Where: deploy/azure/lib/account.ts:44
-Axis: spec and scope
-A custom role can let the account, and so the Agent, read more than the plan lists.
-
-## gap — two tests prove less than their names say
-Where: test/deploy/azure-setup.test.ts:211
-Axis: spec and scope
-The subscription test and the stand-in's Sign-in check are described above. The stand-in also gives the same rights on every scope, so the resource-group-only route was never exercised.
-
-## gap — build choices missing from the decision record
-Where: .sdlc/decisions.md:1502
-Axis: spec and scope
-D-182 does not say what `remove` does when the Database cannot be read, or that an approved code still runs after a newer plan was made.
-
-## gap — a later plan gives the wrong expiry day for the client secret
-Where: deploy/azure/lib/plan.ts:108
+## blocker — apply reports success when the Database administrator has not made the planned change
+Where: deploy/azure/lib/apply.ts:202
 Axis: standards and naming
-It prints today plus one year for a secret that is kept, so Sign-in could stop months before the day shown.
+When another person makes the Database account, `apply` only tests that the password signs in. On a working Deployment, a plan that takes a table back finishes with "every check passed" while the old grant is still there, and its code is used up. The Operator is told a table is closed, and the Agent can still read it.
 
-## gap — the documented client-secret rotation is undone by the next apply
-Where: deploy/azure/operating.md:338
-Axis: standards and naming
-A secret written by hand has no key tag, so `apply` replaces it while the plan says it is kept.
+## blocker — remove cannot finish for someone without rights on the Entra registration
+Where: deploy/azure/lib/remove.ts:99
+Axis: both
+`plan` allows for a person who may not list registrations, and `remove` does not: it stops before it lists anything, so a Deployment they could make keeps running and billing. Someone who may read the registration but not delete it loses the Azure resources, then stops on a raw refusal at every run, without the steps or the SQL for what is left.
 
-## gap — the prompts do not show what Enter chooses
-Where: deploy/azure/lib/setup.ts:181
+## gap — the SQL for an existing account cannot run when setup cannot read the Database
+Where: deploy/azure/lib/plan.ts:31
 Axis: standards and naming
-The guide says the command suggests an answer. Six values suggest nothing on a first run.
+A Database setup did not read is taken as having no account, so a later plan prints `CREATE USER` for one that exists. The administrator's transaction fails, and this Operator has no working way to change tables.
 
-## gap — the guide says nothing changes before the plan, but the firewall rule can
-Where: deploy/azure/guide.md:60
+## gap — the skill's part on changing a Deployment is wrong for two cases
+Where: deploy/azure/claude/skills/deploy-azure/SKILL.md:85
 Axis: standards and naming
-The temporary rule is added before the plan, after its own yes (D-181). The Security material's summary says the same wrong thing.
+A new version needs `git pull` and `npm ci` first, or the plan changes nothing. A client secret another person made is never renewed by `apply`, so Sign-in would stop when it expires.
 
-## gap — the settings page sends an Operator to the wrong page
-Where: docs/settings.md:3
-Axis: standards and naming
-The settings moved to `operating.md`, and this link still names the guide.
+## gap — later plans ask another person for what they already gave
+Where: deploy/azure/lib/plan.ts:117
+Axis: both
+The client ID, the client secret and the Database account are listed as still to come on every plan, so a finished handover looks like an open one.
 
-## gap — the terminal prompt is a second copy of Cloudflare's
-Where: deploy/azure/setup.ts:32
+## gap — the plan does not show a change to a setting kept in the parameter files, or to retention
+Where: deploy/azure/lib/plan.ts:132
+Axis: both
+With Redaction running as on and the file changed to `off`, the plan says "off, as it is set now". A shorter retention shows only the new number. Someone can approve turning off Redaction without being shown a change.
+
+## gap — tables stops with no next step for someone who cannot open the Database
+Where: deploy/azure/lib/setup.ts:145
 Axis: standards and naming
-This code hides a typed secret and relies on a Node internal, so a fix to one copy would miss the other.
+The message is only that the Database refused the sign-in. It does not say that the tables can be typed instead, and the interactive form ends there.
+
+## gap — the client-id prompt promises the wrong thing for Enter
+Where: deploy/azure/lib/values.ts:164
+Axis: standards and naming
+It is asked only after choosing another person, yet says Enter means setup's own registration. Enter really leaves it until `apply` prints the steps.
+
+## gap — the list of every change leaves out the secret form
+Where: deploy/azure/operating.md:38
+Axis: standards and naming
+`secret` replaces `DATABASE-URL` and `IDP-CLIENT-SECRET` in the vault. The Security material says that page lists every change.
+
+## gap — a temporary firewall rule Azure will not delete during remove is forgotten
+Where: deploy/azure/lib/remove.ts:63
+Axis: spec and scope
+`remove` then deletes the setup file, the only record of the rule, so no later run looks for it, though setup says the next one removes it.
+
+## gap — the secret form leaves a leftover firewall rule in place
+Where: deploy/azure/lib/setup.ts:157
+Axis: spec and scope
+The spec says the next run of any form removes it.
 
 ## nit — small points from both axes
-Where: deploy/azure/lib/survey.ts:226
+Where: deploy/azure/lib/azure-view.ts:153
 Axis: both
-Unused exports; a redundant parameter; repeated literals; advice after declining the firewall that the interactive form cannot follow; `check` naming a command that needs the app name first; no part of the skill on changing a Deployment; misleading comments; three meanings of `check`; a purge failure with no next step; the skill not saying that `check` can remove a leftover rule.
+The directory role lookup leaves out a header Microsoft documents as required; the reviewer rated this a gap, and real Microsoft Graph then answered the same request without it. Repeated literals; the prompts show quotes round `@<file>` that they then refuse; the interactive form asks every question before stopping when the Azure CLI is missing; `check` calls any listing failure a missing sign-in; advice after `config: invalid` that needs a new plan; `remove` naming a registration that was never made; small inaccuracies in three documents and one type; Cloudflare's hidden-prompt message reworded.
 
-Not checked by either: a subscription where a provider was never registered, the new identity's role timing at stage 2, and Ctrl+C in a real Windows console.
+Not checked by either: the refusal a guest gets from a real directory, whether stage 2 returns only once the new revision serves, and everything T-011 and T-012 cover.
 
-Verdict: fail (5 blockers, 13 gaps, 1 nit)
+Upstream: the blockers and most gaps are in one part of the spec, "When another person holds the rights". It describes a first deployment. It does not say what a later plan, `apply` or `remove` does when another person holds a right.
+
+Verdict: fail (2 blockers, 9 gaps, 1 nit)
