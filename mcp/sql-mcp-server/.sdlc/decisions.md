@@ -1477,3 +1477,24 @@ Rationale: the product owner chose one option for each of the amendment review's
 - **The command may change the Azure SQL server's network settings after a yes to the plan** ("Yes, temporarily"). It adds a rule for the Operator's own IP address and removes it when done, even if a step fails. It turns on "Allow Azure services" if it is off, and leaves it on, because the Deployment needs it (D-116).
 - **Claude may see the names of every table and column when the tables are chosen, and never a row** ("Yes, names only"). Claude says first that the names go to Anthropic as part of the conversation. Anyone who objects types in their tables instead. This is the Operator's own Claude at deployment. What the Agent may see on a running Deployment does not change (R-003).
 Alternatives rejected: timing the command alone, or both routes; leaving the network changes to the person; a local file of names for the person to mark.
+
+## D-180 — Choices made specifying S-014
+Decided by: human (confirmed 2026-12-14 before the build) | Date: 2026-12-13 | Phase: slice-spec (S-014)
+Rationale: choices D-177 to D-179 leave open:
+- **A plan with a code, then `apply` with that code.** Claude's shell cannot answer prompts, as Cloudflare's setup asks them. The code ties what runs to what the person said yes to.
+- **Listing the tables may need the firewall opened before there is a plan.** D-181 allows it, with its own yes.
+- **Setup signs in to the Database as the person, with their Azure sign-in.** It asks for no administrator password. It needs them to be a Microsoft Entra administrator of the Database server. Otherwise the Database administrator runs the SQL.
+- **Setup never turns on SQL sign-in for a server that takes Entra sign-in only.** That changes the server for everyone on it, and D-179 does not cover it.
+- **Everything setup makes carries a mark:** a tag on Azure resources and the Entra registration, and an extended property on the Database account, as Cloudflare's role has a comment (D-110). Setup changes and deletes only its own, so it cannot adopt a Deployment made by hand. The templates gain an optional parameter for it.
+- **Removing never deletes a resource group,** even one setup made, because other things may be in it.
+- **The image tag ships in the kit** (`release.json`), so nobody looks it up.
+- **The step-by-step `az` route leaves the guide.** `operating.md` lists every change setup makes, for a reviewer, or anyone who must do one by hand.
+Alternatives rejected: prompts driven through a pseudo-terminal; asking for the Database administrator's password; the `.bicepparam` files filled in by hand.
+
+## D-181 — S-014: reaching the Database before the plan, public network access, and guardrails for Claude
+Decided by: human | Date: 2026-12-14 | Phase: slice-spec (S-014)
+Rationale: the product owner's answers after the spec's first critique:
+- **Setup may add the temporary rule for this computer before there is a plan, after a separate yes** ("Yes, with its own yes"). It reads table names, columns and permissions, and then removes the rule. This widens D-179, which allowed it after the plan's yes.
+- **If public network access is off, setup stops and says where to turn it on** ("Stop and say where"). Turning it on reaches every database on the server and wakes its old firewall rules.
+- **The kit ships Claude Code permission rules** ("Yes, include it") that refuse common ways to read the vault, and ask before deploying or removing. They are a safety net, not a guarantee.
+Alternatives rejected: typing the tables unseen; setup turning public access on; instructions to Claude alone.
