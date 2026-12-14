@@ -121,6 +121,22 @@ describe("stage 1: base.bicep", () => {
     }
   });
 
+  templateTest("azure_templates_tag_resources_only_when_marked", () => {
+    for (const [file, t] of [["base", base], ["app", app]] as const) {
+      expect(t.parameters.setupMark, file).toEqual({ type: "string", defaultValue: "" });
+      // Every resource that can hold a tag: a role assignment cannot, and an `existing` resource is not this template's.
+      const tagged = resources(t).filter((r) => r.type !== "Microsoft.Authorization/roleAssignments" && !(r as { existing?: boolean }).existing);
+      expect(tagged.map((r) => r.type).sort(), file).toEqual(
+        file === "base"
+          ? ["Microsoft.App/managedEnvironments", "Microsoft.KeyVault/vaults", "Microsoft.ManagedIdentity/userAssignedIdentities", "Microsoft.OperationalInsights/workspaces"]
+          : ["Microsoft.App/containerApps"],
+      );
+      for (const r of tagged) expect((r as { tags?: unknown }).tags, `${file}: ${r.type}`).toBe("[variables('tags')]");
+      // Empty, it adds no tag.
+      expect(t.variables?.tags, file).toBe("[if(empty(parameters('setupMark')), createObject(), createObject('sql-mcp-setup', parameters('setupMark')))]");
+    }
+  });
+
   it.skipIf(process.env.AZURE_TEMPLATE_SKIP_CHECK === "1")("bicep_tests_skip_visibly_without_az", () => {
     // This file again, in a child whose PATH holds only Node, so az cannot be found.
     const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "path"));
@@ -280,7 +296,8 @@ describe("stage 2: app.bicep", () => {
       const text = readFileSync(`example.${stage}.bicepparam`, "utf8");
       expect(text, stage).toMatch(new RegExp(`^using 'deploy/azure/${stage}\\.bicep'$`, "m"));
       const named = [...text.matchAll(/^param (\w+) =/gm)].map((m) => m[1]!).sort();
-      const perRun = ["deployStamp", "recoverVault"];
+      // setupMark is the setup command's own, and a Deployment made by hand has none.
+      const perRun = ["deployStamp", "recoverVault", "setupMark"];
       expect(named, stage).toEqual(Object.keys(t.parameters).filter((p) => !perRun.includes(p)).sort());
       for (const p of perRun) expect(text, `${stage}: ${p}`).not.toMatch(new RegExp(`\\b${p}\\b`));
     }

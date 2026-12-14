@@ -591,6 +591,7 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null,
-  "waiting_since": "2026-12-14T12:41:52+00:00"
+  "phase": "build",
+  "phase_paused_s": 0,
+  "phase_started_at": "2026-12-14T17:48:35+00:00"
 }

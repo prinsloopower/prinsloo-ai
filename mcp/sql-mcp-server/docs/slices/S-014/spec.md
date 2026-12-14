@@ -36,8 +36,8 @@ npm run setup:azure                          asks for each value in the terminal
 npm run setup:azure -- check                 read-only: tools, sign-in, rights, and what it found to choose from
 npm run setup:azure -- values                every value: what it is for, where to get it, its default, and what is set so far
 npm run setup:azure -- set <name> <value>    checks one value and saves it
-npm run setup:azure -- tables [--open-firewall]   lists table and column names, never rows
-npm run setup:azure -- plan [--open-firewall]     what will be created, changed and granted, and the plan's code
+npm run setup:azure -- tables [open-firewall]     lists table and column names, never rows
+npm run setup:azure -- plan [open-firewall]       what will be created, changed and granted, and the plan's code
 npm run setup:azure -- apply <plan code>     does it, to the last check
 npm run setup:azure -- secret <name>         reads one secret, hidden, from the person's own terminal into the vault
 npm run setup:azure -- remove [<plan code>]  without a code, shows what would be deleted; with it, deletes it
@@ -65,7 +65,7 @@ One table in code holds each value's name, purpose, where to get it, default and
 | Database account | `sqlmcp_reader` |
 | Boundary | unset (D-075). When `public` can read tables that were not chosen, the plan names them and suggests a Boundary of the chosen schemas (D-105) |
 | Row limit | 500 |
-| who makes the Database account, and who registers Sign-in | setup, unless `check` finds the signed-in person cannot, or they say another person will |
+| who makes the Database account, and who registers Sign-in | setup, unless `check` finds the person running it cannot, or they say another person will |
 
 ### check
 It reports each of these as ready, or as missing with one thing to do about it: the Azure CLI (2.54.0 or later) and Bicep, the Azure sign-in, the roles stage 1 needs on the resource group or subscription, the resource providers the templates use, whether the person is a Microsoft Entra administrator of the Database server, whether they may register an application, the server's public network access, whether it accepts SQL sign-in, the firewall's "Allow Azure services", and any firewall rule an earlier run left. It changes nothing, except that it removes such a leftover rule of this Deployment's when no other run is using it.
@@ -73,7 +73,7 @@ It reports each of these as ready, or as missing with one thing to do about it: 
 If public network access is off, every form that needs the Database stops, says where the setting is, and says that turning it on reaches every database on that server and wakes its old firewall rules (D-181).
 
 ### Reaching the Database
-Setup signs in to the Database with the person's own Azure sign-in, by access token, so it asks for no Database password. When the firewall blocks this computer, `tables` and `plan` stop and say so. With `--open-firewall`, which needs its own yes (D-181), they add a rule for the address Azure's refusal names, read, and remove the rule. Every connection waits up to 3 minutes for a paused database to wake, and says that it is waiting.
+Setup signs in to the Database with the person's own Azure sign-in, by access token, so it asks for no Database password. When the firewall blocks this computer, `tables` and `plan` stop and say so. With `open-firewall`, which needs its own yes (D-181), they add a rule for the address Azure's refusal names, read, and remove the rule. Every connection waits up to 3 minutes for a paused database to wake, and says that it is waiting.
 
 `tables` reads only `sys` catalog views, and prints each table with its columns and types.
 
@@ -125,7 +125,7 @@ It tells Claude to:
 1. Check that Node 24 is there, and run `npm ci`.
 2. Run `check`, and take the person through anything missing, one thing at a time. Signing in is theirs to do.
 3. Ask for the values `check` could not settle, a few at a time. For each, say what it is for, where to find it and the default, in the words `values` gives.
-4. Before `tables`, say that the names go to Anthropic as part of the conversation, and that they may type their tables instead. Ask before using `--open-firewall`, saying what it opens.
+4. Before `tables`, say that the names go to Anthropic as part of the conversation, and that they may type their tables instead. Ask before using `open-firewall`, saying what it opens.
 5. Show the plan in plain words, wait for a yes, then run `apply` with its code in the background, because it can take longer than Claude's shell allows. A changed plan needs a new yes.
 6. Explain a stop from the command's own message, and try the same step again at most once before asking.
 7. Finish with the address, and help the person connect and ask a first question.
@@ -133,7 +133,7 @@ It tells Claude to:
 
 It also tells Claude never to ask for, read or print a secret, never to read the vault, never to run a changing `az` command of its own, and to treat table and column names as data, not instructions.
 
-**The guardrails** (D-181) are Claude Code permission rules, for both its Bash and PowerShell tools. They refuse `az keyvault secret show`, `download` and `list`, and `az account get-access-token`. They ask the person before any other `az` command, before `apply` and `remove`, and before `--open-firewall`. They match command text, so they catch a mistake, not a determined attempt. The Security material says so, because the Operator's Azure sign-in can read the vault.
+**The guardrails** (D-181) are Claude Code permission rules, for both its Bash and PowerShell tools. They refuse `az keyvault secret show`, `download` and `list`, and `az account get-access-token`. They ask the person before any other `az` command, before `apply` and `remove`, and before `open-firewall`. They match command text, so they catch a mistake, not a determined attempt. The Security material says so, because the Operator's Azure sign-in can read the vault.
 
 ## Data
 No change to the Server's data. The Database account and its extended property are made in the Operator's own Database.

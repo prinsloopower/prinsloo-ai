@@ -1,5 +1,5 @@
 // Stage 2's parameters. Copy this file beside itself as <app name>.app.bicepparam, which is
-// gitignored, fill in each value, and deploy it as deploy/azure/guide.md describes.
+// gitignored, fill in each value, and deploy it as deploy/azure/operating.md describes.
 using 'deploy/azure/app.bicep'
 
 param appName = '<app name>'

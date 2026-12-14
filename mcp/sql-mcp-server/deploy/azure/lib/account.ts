@@ -1,0 +1,186 @@
+import { type SqlSession, SetupStopped } from "./deps.js";
+import { MARK } from "./names.js";
+import { type Chosen, shownName, shownTable } from "./values.js";
+
+/** A name in SQL, whatever characters it holds. */
+export const quoteName = (name: string) => `[${name.replace(/]/g, "]]")}]`;
+export const quoteText = (text: string) => `N'${text.replace(/'/g, "''")}'`;
+const onTable = (t: { schema: string; table: string }) => `${quoteName(t.schema)}.${quoteName(t.table)}`;
+
+export type CatalogTable = { schema: string; table: string; columns: { name: string; type: string }[] };
+
+/** Every user table with its columns, from the catalog alone: no row of any table is read. */
+export const CATALOG_SQL = `SELECT s.name AS schema_name, t.name AS table_name, c.name AS column_name,
+  CASE
+    WHEN ty.name IN ('nvarchar', 'nchar') THEN ty.name + '(' + CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(c.max_length / 2 AS varchar(10)) END + ')'
+    WHEN ty.name IN ('varchar', 'char', 'varbinary', 'binary') THEN ty.name + '(' + CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(c.max_length AS varchar(10)) END + ')'
+    WHEN ty.name IN ('decimal', 'numeric') THEN ty.name + '(' + CAST(c.precision AS varchar(3)) + ',' + CAST(c.scale AS varchar(3)) + ')'
+    ELSE ty.name
+  END AS column_type
+FROM sys.tables t
+JOIN sys.schemas s ON s.schema_id = t.schema_id
+JOIN sys.columns c ON c.object_id = t.object_id
+JOIN sys.types ty ON ty.user_type_id = c.user_type_id
+WHERE t.is_ms_shipped = 0
+ORDER BY s.name, t.name, c.column_id;`;
+
+/** What every database user can read through the `public` role, beyond SQL Server's own objects. */
+export const PUBLIC_SQL = `SELECT p.class, COALESCE(s.name, os.name) AS schema_name, o.name AS object_name
+FROM sys.database_permissions p
+LEFT JOIN sys.schemas s ON p.class = 3 AND s.schema_id = p.major_id
+LEFT JOIN sys.all_objects o ON p.class = 1 AND o.object_id = p.major_id
+LEFT JOIN sys.schemas os ON os.schema_id = o.schema_id
+WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(N'public') AND p.state IN ('G', 'W') AND p.permission_name IN (N'SELECT', N'CONTROL')
+  AND (p.class IN (0, 3) OR (p.class = 1 AND o.is_ms_shipped = 0))
+ORDER BY schema_name, object_name;`;
+
+/** The account, if it exists, with the mark setup gave it. */
+export const userSql = (account: string) => `SELECT u.type, u.authentication_type, CAST(x.value AS nvarchar(400)) AS mark
+FROM sys.database_principals u
+LEFT JOIN sys.extended_properties x ON x.class = 4 AND x.major_id = u.principal_id AND x.name = ${quoteText(MARK)}
+WHERE u.name = ${quoteText(account)};`;
+
+/** What the account holds itself, one row for each grant or denial. */
+export const heldSql = (account: string) => `SELECT p.class, RTRIM(p.state) AS state, p.permission_name, COALESCE(s.name, os.name) AS schema_name, o.name AS object_name, c.name AS column_name
+FROM sys.database_permissions p
+LEFT JOIN sys.schemas s ON p.class = 3 AND s.schema_id = p.major_id
+LEFT JOIN sys.all_objects o ON p.class = 1 AND o.object_id = p.major_id
+LEFT JOIN sys.schemas os ON os.schema_id = o.schema_id
+LEFT JOIN sys.columns c ON p.class = 1 AND p.minor_id > 0 AND c.object_id = p.major_id AND c.column_id = p.minor_id
+WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(${quoteText(account)})
+ORDER BY p.class, schema_name, object_name, column_name, p.permission_name;`;
+
+export type Held = { class: number; state: string; permission_name: string; schema_name: string | null; object_name: string | null; column_name: string | null };
+export type Account = { state: "absent" } | { state: "unmarked" } | { state: "ours"; held: Held[] };
+
+/** What the Database holds that a plan depends on. */
+export type DatabaseView = { tables: CatalogTable[]; publicReads: string[]; account: Account };
+
+export async function readCatalog(session: SqlSession): Promise<CatalogTable[]> {
+  const rows = await session.query<{ schema_name: string; table_name: string; column_name: string; column_type: string }>(CATALOG_SQL);
+  const tables = new Map<string, CatalogTable>();
+  for (const r of rows) {
+    const key = JSON.stringify([r.schema_name, r.table_name]);
+    const t = tables.get(key) ?? { schema: r.schema_name, table: r.table_name, columns: [] };
+    t.columns.push({ name: r.column_name, type: r.column_type });
+    tables.set(key, t);
+  }
+  return [...tables.values()];
+}
+
+export async function readAccount(session: SqlSession, account: string, mark: string): Promise<Account> {
+  const [user] = await session.query<{ type: string; authentication_type: number; mark: string | null }>(userSql(account));
+  if (!user) return { state: "absent" };
+  if (user.mark !== mark) return { state: "unmarked" };
+  return { state: "ours", held: await session.query<Held>(heldSql(account)) };
+}
+
+export async function readDatabase(session: SqlSession, account: string, mark: string): Promise<DatabaseView> {
+  const publicRows = await session.query<{ class: number; schema_name: string | null; object_name: string | null }>(PUBLIC_SQL);
+  return {
+    tables: await readCatalog(session),
+    publicReads: publicRows.map((r) =>
+      r.class === 0 ? "every table in the database" : r.class === 3 ? `every table in the schema ${shownName(r.schema_name!)}` : shownTable({ schema: r.schema_name!, table: r.object_name! }),
+    ),
+    account: await readAccount(session, account, mark),
+  };
+}
+
+/** The chosen tables as the Database spells them. A name that differs only in case is taken as that table's. */
+export function matchTables(chosen: Chosen[], tables: CatalogTable[]): Chosen[] {
+  const problems: string[] = [];
+  const pick = <T>(all: T[], nameOf: (t: T) => string, wanted: string): T | undefined => {
+    const loose = all.filter((t) => nameOf(t).toLowerCase() === wanted.toLowerCase());
+    return all.find((t) => nameOf(t) === wanted) ?? (loose.length === 1 ? loose[0] : undefined);
+  };
+  const matched = chosen.map((c) => {
+    const t = pick(tables, shownTable, shownTable(c));
+    if (!t) {
+      problems.push(`there is no table ${shownTable(c)}`);
+      return c;
+    }
+    const columns = c.columns?.map((wanted) => {
+      const column = pick(t.columns, (x) => x.name, wanted);
+      if (!column) problems.push(`${shownTable(t)} has no column ${shownName(wanted)}`);
+      return column?.name ?? wanted;
+    });
+    // In the table's own order, so the same columns chosen in another order are the same choice.
+    return { schema: t.schema, table: t.table, ...(columns ? { columns: t.columns.map((x) => x.name).filter((n) => columns.includes(n)) } : {}) };
+  });
+  if (problems.length > 0) throw new SetupStopped(`The Database does not match the tables you chose: ${problems.join("; ")}. See them with npm run setup:azure -- tables, then set tables again.`);
+  return matched.sort((a, b) => (shownTable(a) < shownTable(b) ? -1 : 1));
+}
+
+export type AccountChange = { revoke: string[]; grant: string[]; notes: string[] };
+
+const isSelect = (h: Held) => h.class === 1 && h.permission_name === "SELECT";
+const sameTable = (h: Held, t: { schema: string; table: string }) => h.schema_name === t.schema && h.object_name === t.table;
+
+/**
+ * The statements that take the account from what it holds to exactly the chosen tables, columns and
+ * `SHOWPLAN`. A denial is the Database administrator's, so it is never lifted: one on a chosen table stops.
+ */
+export function accountChange(account: string, chosen: Chosen[], held: Held[]): AccountChange {
+  const to = `TO ${quoteName(account)};`;
+  const from = (h: Held) => `FROM ${quoteName(account)}${h.state === "W" ? " CASCADE" : ""};`;
+  const revoke: string[] = [];
+  const grant: string[] = [];
+  const notes: string[] = [];
+  const denied = held.filter((h) => h.state === "D");
+  const given = held.filter((h) => h.state !== "D");
+
+  for (const t of chosen) {
+    if (denied.some((h) => isSelect(h) && sameTable(h, t) && (h.column_name === null || !t.columns || t.columns.includes(h.column_name)))) {
+      throw new SetupStopped(`The Database administrator has denied ${account} something in ${shownTable(t)}, and setup does not lift a denial. Leave it out of the tables, or have the Database administrator lift it, then plan again.`);
+    }
+    const now = given.filter((h) => isSelect(h) && sameTable(h, t));
+    const columns = now.map((h) => h.column_name).filter((c): c is string => c !== null);
+    const whole = now.some((h) => h.column_name === null);
+    const asChosen = now.every((h) => h.state === "G") && (t.columns ? !whole && columns.length === t.columns.length && t.columns.every((c) => columns.includes(c)) : whole && columns.length === 0);
+    if (asChosen) continue;
+    // Revoking on the table takes its column grants with it, so what is granted next is all there is.
+    if (now.length > 0) revoke.push(`REVOKE SELECT ON ${onTable(t)} ${from(now.find((h) => h.state === "W") ?? now[0]!)}`);
+    grant.push(`GRANT SELECT ON ${onTable(t)}${t.columns ? ` (${t.columns.map(quoteName).join(", ")})` : ""} ${to}`);
+  }
+  for (const h of given) {
+    if (h.class === 0) {
+      if (h.permission_name !== "CONNECT" && h.permission_name !== "SHOWPLAN") revoke.push(`REVOKE ${h.permission_name} ${from(h)}`);
+    } else if (h.class === 1 && h.schema_name !== null && h.object_name !== null) {
+      if (isSelect(h) && chosen.some((t) => sameTable(h, t))) continue;
+      const column = h.column_name === null ? "" : ` (${quoteName(h.column_name)})`;
+      revoke.push(`REVOKE ${h.permission_name} ON ${onTable({ schema: h.schema_name, table: h.object_name })}${column} ${from(h)}`);
+    } else if (h.class === 3 && h.schema_name !== null) {
+      revoke.push(`REVOKE ${h.permission_name} ON SCHEMA::${quoteName(h.schema_name)} ${from(h)}`);
+    } else {
+      notes.push(`${account} also holds ${h.permission_name} on something setup does not manage. The Server may refuse the account until the Database administrator revokes it.`);
+    }
+  }
+  if (!given.some((h) => h.class === 0 && h.permission_name === "SHOWPLAN")) grant.push(`GRANT SHOWPLAN ${to}`);
+  return { revoke, grant, notes };
+}
+
+/**
+ * Makes the account, or changes the one setup made, in one transaction: the account, its mark and its
+ * grants are all there, or none is. An account that does not carry the mark stops it.
+ */
+export function accountSql(o: { account: string; mark: string; exists: boolean; password?: string; change: AccountChange }): string {
+  const user = quoteName(o.account);
+  const start = o.exists
+    ? [
+        `IF NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 4 AND major_id = DATABASE_PRINCIPAL_ID(${quoteText(o.account)}) AND name = ${quoteText(MARK)} AND CAST(value AS nvarchar(400)) = ${quoteText(o.mark)})`,
+        `  THROW 50001, 'This Database account was not made by setup for this Deployment, so it was not changed.', 1;`,
+        ...(o.password === undefined ? [] : [`ALTER USER ${user} WITH PASSWORD = ${quoteText(o.password)};`]),
+      ]
+    : [
+        `CREATE USER ${user} WITH PASSWORD = ${quoteText(o.password ?? "<password>")};`,
+        `EXEC sys.sp_addextendedproperty @name = ${quoteText(MARK)}, @value = ${quoteText(o.mark)}, @level0type = N'USER', @level0name = ${quoteText(o.account)};`,
+      ];
+  return ["SET XACT_ABORT ON;", "BEGIN TRANSACTION;", ...start, ...o.change.revoke, ...o.change.grant, "COMMIT TRANSACTION;"].join("\n");
+}
+
+/** Drops the account only if it carries this Deployment's mark; any other of that name is left alone. */
+export const dropAccountSql = (account: string, mark: string) =>
+  [
+    `IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 4 AND major_id = DATABASE_PRINCIPAL_ID(${quoteText(account)}) AND name = ${quoteText(MARK)} AND CAST(value AS nvarchar(400)) = ${quoteText(mark)})`,
+    `  DROP USER ${quoteName(account)};`,
+  ].join("\n");

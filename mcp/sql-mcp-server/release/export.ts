@@ -48,20 +48,23 @@ export const EXCLUDE = [
   "test/mssql/ownership-views.sql",
   "test/mssql/azure-ownership-views.txt",
 ];
+/** Claude Code's skill and permission rules for an Operator's clone, and where Claude Code looks for them there. They would act here if they sat there. */
+const CLAUDE = "deploy/azure/claude/";
+const CLAUDE_IN_COPY = ".claude/";
 /** Docker's test CA and server certificate and their keys, made on the developer's machine and never shipped. */
 const TEST_CERTIFICATES = "test/mssql/certs/";
-/** Files the export writes itself rather than copies. */
-export const WRITTEN = ["LICENSE", "wrangler.jsonc", ".gitignore", ".gitattributes"];
+/** Files the export writes itself, or puts somewhere other than where they are here. */
+export const WRITTEN = ["LICENSE", "wrangler.jsonc", ".gitignore", ".gitattributes", ".claude/settings.json", ".claude/skills/deploy-azure/SKILL.md"];
 /**
  * The copy's .gitignore, and the one definition of a local file: what a tried copy holds that the
  * copy does not own. Installed packages, Wrangler's state, local secrets (`.dev.vars*` and `.env*`),
- * build output and Operator files: each Worker's Wrangler file and each Azure Deployment's two parameter
- * files. `.dev.vars.example` and the example parameter files are the copy's own, so they are re-included.
+ * build output and Operator files: each Worker's Wrangler file, and each Azure Deployment's two parameter
+ * files and setup file. `.dev.vars.example` and the example parameter files are the copy's own, so they are re-included.
  * Docker's test certificates are ignored too, though a re-export, which replaces `test/`, does not keep them.
  */
 export const GITIGNORE = [
   "node_modules/", ".wrangler/", ".dev.vars*", "!.dev.vars.example", ".env*", "dist/", "/wrangler.*.jsonc",
-  "/*.base.bicepparam", "/*.app.bicepparam", "!/example.base.bicepparam", "!/example.app.bicepparam", TEST_CERTIFICATES,
+  "/*.base.bicepparam", "/*.app.bicepparam", "/*.setup.json", "!/example.base.bicepparam", "!/example.app.bicepparam", TEST_CERTIFICATES,
 ];
 
 /** A top-level name GITIGNORE ignores: the last pattern that matches decides, as in git. */
@@ -114,8 +117,9 @@ export function exportTree(from: string, to: string, include: string[] = INCLUDE
     // NUL-delimited, so git neither quotes nor escapes a path.
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: from, encoding: "utf8" }).split("\0").filter(Boolean);
     for (const f of tracked.filter((t) => listed(t, include))) {
-      mkdirSync(dirname(join(staging, f)), { recursive: true });
-      copyFileSync(join(from, f), join(staging, f));
+      const copy = join(staging, f.startsWith(CLAUDE) ? CLAUDE_IN_COPY + f.slice(CLAUDE.length) : f);
+      mkdirSync(dirname(copy), { recursive: true });
+      copyFileSync(join(from, f), copy);
     }
     rewrite(staging);
     const problems = checkTree(staging);

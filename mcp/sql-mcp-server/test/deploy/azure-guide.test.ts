@@ -4,7 +4,8 @@ import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { table } from "../markdown.js";
 
 const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : "");
-const guide = () => read("deploy/azure/guide.md");
+// Named for the guide these parts came from: they are on the reference page now, with the same sections.
+const guide = () => read("deploy/azure/operating.md");
 /** The guide's section headed `## <n>. …`, up to the next one. */
 const section = (n: number) => guide().split(/^## /m).find((s) => s.startsWith(`${n}. `)) ?? "";
 /** What comes before section 1. */

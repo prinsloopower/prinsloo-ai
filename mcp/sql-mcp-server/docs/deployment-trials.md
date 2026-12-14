@@ -1,11 +1,11 @@
 # Deployment trial log
 
-The PRD measures deployment time from timed runs by an engineer new to the project, working from the docs alone. The hour ends when the Deployment is deployed, connected to the Database and reachable (R-013). Sign-in and granting tables fall outside it, and their times are recorded too. On Azure, the guide puts granting tables and registering with Entra ID before the Deployment is reachable, so both are timed, and an entry gives the total and the total without them. The second figure is held to the hour.
+The PRD measures deployment time from timed runs by an engineer new to the project, working from the docs alone. The hour ends when the Deployment is deployed, connected to the Database and reachable (R-013). Sign-in and granting tables fall outside it, and their times are recorded too. On Azure, the guide puts granting tables and registering with Entra ID before the Deployment is reachable, so both are timed, and an entry gives the total and the total without them. The second figure is held to the hour. From S-014 on, granting and registering are inside setup's `apply`, so the total alone is held to it.
 
 One entry per trial, newest first. Each entry gives:
 - who ran it, and how new to the project they were;
 - the date, the commit, and the Database (host and project, never credentials);
-- on Cloudflare, the Workers plan. On Azure, the image tag, the database's service tier, and which of the tools in the guide's section 1 were already installed;
+- on Cloudflare, the Workers plan. On Azure, the image tag, the database's service tier, and which of the tools in the guide's "What you need" were already installed;
 - the clock time at each point: opening the README; the smoke checks passing, which ends R-013's hour; the Sign-in smoke checks passing; and the first question answered in an AI tool. On Azure, also the start and end of granting the tables, and of registering with Entra ID;
 - every place they stalled or needed something the docs did not give, with what was changed in the docs as a result. A stall that needed help from outside the docs means R-013 was not met;
 - on Azure, whether the trial showed a need for a setup command, as Cloudflare has (D-116).
@@ -15,7 +15,7 @@ One entry per trial, newest first. Each entry gives:
 - **Code:** commit 244842b, from a fresh clone of the public repository's `mcp/sql-mcp`. The Database was an Azure SQL Database made for the trial, holding the benchmark's sample. Its service tier is General Purpose serverless, 2 vCores (`GP_S_Gen5_2`), pausing after 60 minutes idle. The tools already installed were not recorded. There is no image tag, because stage 2 was not reached.
 - **Result:** R-013 not met. The product owner stopped about 45 minutes in, with stage 1 deployed and sections 5 to 8 of the guide still to do. They had also needed help from outside the docs several times, which fails the trial whatever the time.
 - **Times:** about 45 minutes to the end of stage 1, as the product owner reported it. The start and end of granting the tables were not recorded, so there is no figure without them. Entra registration, the smoke checks, Sign-in and the first question were not reached.
-- **Stalls.** The guide is not changed yet (Q-055):
+- **Stalls,** as they were in the guide of that commit:
   - section 1's commands were run in PowerShell. That the guide needs bash is the last item of a list;
   - section 1's role check failed with `MissingSubscription`. The guide does not say that the first two commands print the values the third one takes;
   - section 2's `$(READER_PASSWORD)` was run in the portal's query editor, which does not fill it in, and Azure refused it as a weak password. What to do in the query editor comes only after the `sqlcmd` command;
@@ -26,6 +26,16 @@ One entry per trial, newest first. Each entry gives:
   - section 4's passage on a soft-deleted vault reads as a step. Nothing says to skip it when stage 1 succeeds.
 - **The product owner's verdict:** there are several steps, the guide "isn't clear at all", and it does not show which parts are instructions and which are information.
 - **A setup command (D-116):** the trial points to one. Most stalls were values carried by hand from one command to the next, or placeholders to replace. Q-055 puts the choice to the product owner.
+- **What removed each stall** (S-014, the rewritten guide and `npm run setup:azure`, reviewed 2026-12-14 before the next trial):
+  - bash needed: no command the guide gives depends on the shell. Setup starts the Azure CLI without one, and its forms were tried from PowerShell and Git Bash;
+  - the role check: `check` looks up the rights itself, and names the missing one and who can give it. Nothing is copied between commands;
+  - `$(READER_PASSWORD)` in the query editor: setup makes the password and the account. If a Database administrator does it instead, the printed SQL has `<password>` in one place, and the plan says to replace it;
+  - example grants that look ready to run: the guide has no SQL. Tables are chosen from the Database's own list, and a name that is not there is refused before anything changes;
+  - grants missing, with no way to check: the plan lists each table and column, and `apply` makes the account hold exactly those;
+  - the copy command run from the wrong folder: there is no file to copy. Setup run from another folder says which one it needs;
+  - another file name, and unfilled parameters: setup writes both parameter files from checked values;
+  - the soft-deleted vault passage read as a step: setup finds such a vault and recovers it, and the plan says so. The passage is on the reference page, not in the guide;
+  - instructions mixed with information: the guide's deploying, connecting and removing parts are numbered steps. Everything else is on the reference page.
 
 ## Trial 1 — 2026-11-05, the product owner
 - **Who:** the product owner. Not new to the project, so this trial does not stand for R-013's engineer new to it; the product owner chose to count it (verification of S-005).

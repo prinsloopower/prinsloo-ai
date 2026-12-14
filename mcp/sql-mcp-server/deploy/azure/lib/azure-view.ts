@@ -1,0 +1,156 @@
+import { Azure, isForbidden } from "./az.js";
+import { SetupStopped } from "./deps.js";
+import { MARK, PROVIDERS, type ResourceKey, resourcesOf } from "./names.js";
+
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const SQL_API = "2021-11-01";
+
+export type Subscription = { id: string; name: string; tenantId: string };
+export type SqlServer = {
+  id: string;
+  name: string;
+  group: string;
+  address: string;
+  location: string;
+  publicAccess: boolean;
+  /** It accepts Entra sign-in only, so no Database account with a password can sign in. */
+  entraOnly: boolean;
+  admin?: { sid: string; login: string; isGroup: boolean };
+};
+export type Group = { name: string; location: string };
+
+/** The subscriptions the Azure sign-in reaches. */
+export async function subscriptions(azure: Azure): Promise<Subscription[]> {
+  const all = await azure.json<(Subscription & { state: string; cloudName: string })[]>(["account", "list"]);
+  if (all.length === 0) throw new SetupStopped("Azure needs you to sign in. Run az login, choose the right account in the browser, then run the same command again.");
+  return all.filter((s) => s.state === "Enabled" && s.cloudName === "AzureCloud").map(({ id, name, tenantId }) => ({ id, name, tenantId }));
+}
+
+export async function sqlServers(azure: Azure): Promise<SqlServer[]> {
+  type Raw = {
+    id: string;
+    name: string;
+    location: string;
+    properties: {
+      fullyQualifiedDomainName: string;
+      publicNetworkAccess?: string;
+      administrators?: { sid?: string; login?: string; principalType?: string; azureADOnlyAuthentication?: boolean };
+    };
+  };
+  const all = await azure.list<Raw>(`/subscriptions/${azure.subscription}/providers/Microsoft.Sql/servers?api-version=${SQL_API}&$expand=administrators/activedirectory`);
+  return all.map((s) => {
+    const a = s.properties.administrators;
+    return {
+      id: s.id,
+      name: s.name,
+      group: /\/resourceGroups\/([^/]+)\//i.exec(s.id)![1]!,
+      address: s.properties.fullyQualifiedDomainName,
+      location: s.location.toLowerCase().replace(/\s+/g, ""),
+      publicAccess: s.properties.publicNetworkAccess !== "Disabled",
+      entraOnly: a?.azureADOnlyAuthentication === true,
+      ...(a?.sid ? { admin: { sid: a.sid, login: a.login ?? a.sid, isGroup: a.principalType !== "User" } } : {}),
+    };
+  });
+}
+
+export async function databases(azure: Azure, server: SqlServer): Promise<string[]> {
+  const all = await azure.list<{ name: string }>(`${server.id}/databases?api-version=${SQL_API}`);
+  return all.map((d) => d.name).filter((n) => n !== "master");
+}
+
+export async function groups(azure: Azure): Promise<Group[]> {
+  const all = await azure.list<Group>(`/subscriptions/${azure.subscription}/resourcegroups?api-version=2021-04-01`);
+  return all.map(({ name, location }) => ({ name, location }));
+}
+
+export const groupId = (subscription: string, group: string) => `/subscriptions/${subscription}/resourceGroups/${group}`;
+
+/** The firewall rule that is "Allow Azure services and resources to access this server". */
+export const AZURE_SERVICES_RULE = "AllowAllWindowsAzureIps";
+export async function allowsAzureServices(azure: Azure, server: SqlServer): Promise<boolean> {
+  const rules = await azure.list<{ properties: { startIpAddress: string; endIpAddress: string } }>(`${server.id}/firewallRules?api-version=${SQL_API}`);
+  return rules.some((r) => r.properties.startIpAddress === "0.0.0.0" && r.properties.endIpAddress === "0.0.0.0");
+}
+
+export async function missingProviders(azure: Azure): Promise<string[]> {
+  const states = await Promise.all(
+    PROVIDERS.map(async (p) => (await azure.get<{ registrationState: string }>(`/subscriptions/${azure.subscription}/providers/${p}?api-version=2021-04-01`))?.registrationState),
+  );
+  return PROVIDERS.filter((_, i) => states[i] !== "Registered");
+}
+
+/** Whether the person may do each action at a scope: a resource group, a server or the subscription. */
+export async function may(azure: Azure, scope: string, actions: string[]): Promise<boolean> {
+  const held = await azure.list<{ actions: string[]; notActions: string[] }>(`${scope}/providers/Microsoft.Authorization/permissions?api-version=2022-04-01`);
+  const covers = (pattern: string, action: string) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i").test(action);
+  return actions.every((a) => held.some((h) => h.actions.some((p) => covers(p, a)) && !h.notActions.some((p) => covers(p, a))));
+}
+
+/** What stage 1 creates, and the two roles it gives on the vault. */
+export const CREATE_ACTIONS = [
+  "Microsoft.Resources/deployments/write",
+  "Microsoft.App/containerApps/write",
+  "Microsoft.App/managedEnvironments/write",
+  "Microsoft.OperationalInsights/workspaces/write",
+  "Microsoft.ManagedIdentity/userAssignedIdentities/write",
+  "Microsoft.KeyVault/vaults/write",
+];
+export const ASSIGN_ACTIONS = ["Microsoft.Authorization/roleAssignments/write"];
+export const FIREWALL_ACTIONS = ["Microsoft.Sql/servers/firewallRules/write", "Microsoft.Sql/servers/firewallRules/delete"];
+
+/** The object id, in Entra ID, of the person running setup. */
+export async function myId(azure: Azure): Promise<string> {
+  const me = await azure.get<{ id: string }>(`${GRAPH}/me?$select=id`);
+  if (!me) throw new SetupStopped("Setup needs a person's Azure sign-in, not a service principal's. Run az login, then run the same command again.");
+  return me.id;
+}
+
+/** Whether the person is the server's Microsoft Entra administrator, or in the group that is. */
+export async function isDatabaseAdmin(azure: Azure, server: SqlServer, me: string): Promise<boolean> {
+  if (!server.admin) return false;
+  if (server.admin.sid === me) return true;
+  if (!server.admin.isGroup) return false;
+  const found = await azure.send<{ value: string[] }>("post", `${GRAPH}/me/checkMemberGroups`, { groupIds: [server.admin.sid] });
+  return found.value.includes(server.admin.sid);
+}
+
+const APP_ROLES = new Set(["Global Administrator", "Application Administrator", "Cloud Application Administrator", "Application Developer"]);
+
+/** Whether the person may register an application: the directory lets every member, or a role lets them. */
+export async function mayRegister(azure: Azure): Promise<boolean> {
+  const policy = await azure.get<{ defaultUserRolePermissions?: { allowedToCreateApps?: boolean } }>(`${GRAPH}/policies/authorizationPolicy?$select=defaultUserRolePermissions`).catch((e) => {
+    if (isForbidden(e)) return undefined;
+    throw e;
+  });
+  if (policy?.defaultUserRolePermissions?.allowedToCreateApps) return true;
+  const roles = await azure.list<{ displayName: string }>(`${GRAPH}/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=displayName`);
+  return roles.some((r) => APP_ROLES.has(r.displayName));
+}
+
+export type Resource = { id: string; name: string; location: string; tags?: Record<string, string> | null; properties: Record<string, unknown> };
+export type Found = { key: ResourceKey; label: string; name: string; id: string; api: string; state: "absent" | "ours" | "other"; resource?: Resource };
+
+/** Each resource the templates would make, as it is now: absent, carrying this Deployment's mark, or something else's. */
+export async function findResources(azure: Azure, group: string, app: string, mark: string): Promise<Found[]> {
+  const scope = groupId(azure.subscription!, group);
+  return Promise.all(
+    resourcesOf(scope, app).map(async ({ key, label, name, type, api }) => {
+      const id = `${scope}/providers/${type}/${name}`;
+      const resource = await azure.get<Resource>(`${id}?api-version=${api}`);
+      const state = !resource ? "absent" : resource.tags?.[MARK] === mark ? "ours" : "other";
+      return { key, label, name, id, api, state, ...(resource ? { resource } : {}) } as Found;
+    }),
+  );
+}
+
+export type DeletedVault = { name: string; location: string; ours: boolean };
+/** A soft-deleted vault of this name. Names are the same for the same resource group and app name alone. */
+export async function deletedVault(azure: Azure, name: string, mark: string): Promise<DeletedVault | undefined> {
+  const all = await azure.list<{ name: string; properties: { location: string; tags?: Record<string, string> | null } }>(
+    `/subscriptions/${azure.subscription}/providers/Microsoft.KeyVault/deletedVaults?api-version=2023-07-01`,
+  );
+  const vault = all.find((v) => v.name === name);
+  return vault && { name, location: vault.properties.location, ours: vault.properties.tags?.[MARK] === mark };
+}
+
+export const graph = (path: string) => `${GRAPH}${path}`;

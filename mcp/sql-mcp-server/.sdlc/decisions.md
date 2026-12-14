@@ -1498,3 +1498,18 @@ Rationale: the product owner's answers after the spec's first critique:
 - **If public network access is off, setup stops and says where to turn it on** ("Stop and say where"). Turning it on reaches every database on the server and wakes its old firewall rules.
 - **The kit ships Claude Code permission rules** ("Yes, include it") that refuse common ways to read the vault, and ask before deploying or removing. They are a safety net, not a guarantee.
 Alternatives rejected: typing the tables unseen; setup turning public access on; instructions to Claude alone.
+
+## D-182 — Choices made building S-014
+Decided by: model | Date: 2026-12-14 | Phase: build (S-014)
+Rationale: the spec leaves these open, or a test on a real shell or a real service showed it could not work as written:
+- **`open-firewall` is a word, not an option,** and a Boundary can be given as schema names. PowerShell drops the `--` that npm needs before an option, and takes the quotes out of JSON, so `plan --open-firewall` and `set boundary '{"schemas":…}'` both failed there. The option and the JSON still work where the shell allows them. The guardrails match either.
+- **Setup stops at a denial.** If the Database administrator has denied the account something in a chosen table, setup says so and changes nothing. It never lifts a denial.
+- **A firewall rule counts as in use** when the process that made it still runs on this computer, or when another computer made it less than 2 hours ago. A run killed elsewhere can therefore leave its rule for up to 2 hours.
+- **If Azure refuses to remove that rule at the end, the run still succeeds,** says so, and leaves it to the next run of any form.
+- **Registering Sign-in also makes the application's entry in the directory** (its service principal), which the portal does by itself and Microsoft Graph does not.
+- **Settings an Operator wrote into the parameter files by hand are kept:** the address, the scopes, the Permission tier, Redaction and `rotating`. The plan lists each. Everything else comes from setup's values.
+- **A Deployment renamed before anything is made keeps its values.** After that, a new name starts a new Deployment.
+- **When two people must each do a part, `apply` asks for both at once,** so one round of messages is enough.
+- **Claude never starts the skill by itself.** Only typing `/deploy-azure` does.
+- **`operating.md` keeps the old guide's section numbers,** so its tests and the Security material still point at the right places. The table of changes comes before them.
+Alternatives rejected: documenting a different command for each shell; failing a finished Deployment over a leftover rule.

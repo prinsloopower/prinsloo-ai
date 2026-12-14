@@ -1,6 +1,6 @@
 // Stage 1 of an Azure Deployment: the Log Analytics workspace, the Container Apps environment, the
 // managed identity and the Key Vault, with roles on the vault only. Deploy it into an existing
-// resource group with `az deployment group create`, as deploy/azure/guide.md describes. It fixes the
+// resource group with `az deployment group create`, as deploy/azure/operating.md describes. It fixes the
 // Deployment's URL, so the Identity provider's redirect URI can be registered before stage 2.
 
 // The Container App's name, which stage 2 takes too: lowercase letters, digits and dashes.
@@ -21,14 +21,19 @@ param operatorPrincipalId string
 // A custom domain's origin, such as `https://sql.example.com`. Empty means the default domain.
 param publicUrl string = ''
 
+// The setup command's mark, which tags every resource so it finds its own. Leave it out when deploying by hand.
+param setupMark string = ''
+
 // True for one run only, on the command line, to bring back a soft-deleted vault of the same name.
 param recoverVault bool = false
 
 var location = resourceGroup().location
+var tags = empty(setupMark) ? {} : { 'sql-mcp-setup': setupMark }
 
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-${appName}'
   location: location
+  tags: tags
   properties: {
     sku: {
       name: 'PerGB2018'
@@ -41,6 +46,7 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: 'cae-${appName}'
   location: location
+  tags: tags
   properties: {
     appLogsConfiguration: {
       destination: 'log-analytics'
@@ -55,12 +61,14 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'id-${appName}'
   location: location
+  tags: tags
 }
 
 // Purge protection is left off, so a removed Deployment's vault can be purged and its name reused.
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: 'kv-${uniqueString(resourceGroup().id, appName)}'
   location: location
+  tags: tags
   properties: {
     tenantId: subscription().tenantId
     sku: {

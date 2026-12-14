@@ -52,7 +52,7 @@ On Azure, a stage-2 deploy is the redeploy every setting change needs: it starts
 
 ## Monitoring
 
-Nothing in the Server pages anyone. Alerting is the Host platform's job, configured by the Operator. Audit records are never an alert's payload; alerts carry counts only. The Cloudflare guide's section 8 says where to watch each signal on Cloudflare, and the Azure guide's section 11 on Azure.
+Nothing in the Server pages anyone. Alerting is the Host platform's job, configured by the Operator. Audit records are never an alert's payload; alerts carry counts only. The Cloudflare guide's section 8 says where to watch each signal on Cloudflare, and section 11 of [the Azure reference page](../deploy/azure/operating.md) on Azure.
 
 | signal | source | a human is called when |
 |---|---|---|
@@ -69,4 +69,4 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 - **A leaked `SERVER_SECRET`.** Rotate without setting `SERVER_SECRET_PREVIOUS`. Every Staff member signs in again, and every Conversation token is void.
 - **`IDP_CLIENT_SECRET` and the Database account's password** rotate at their source. On Cloudflare, `npm run setup -- signin` and `npm run setup -- password` carry the new value to the Deployment. No token depends on them.
 
-On Azure, the Azure guide's section 10 gives each rotation as commands, with the checks that confirm the new value is live.
+On Azure, section 10 of [the Azure reference page](../deploy/azure/operating.md) gives each rotation as commands, with the checks that confirm the new value is live.

@@ -25,7 +25,18 @@ A Deployment on Cloudflare needs:
 
 Following [the Cloudflare guide](deploy/cloudflare/guide.md), a Deployment should be deployed, connected and reachable within an hour. Sign-in and granting tables come after that.
 
-A Deployment on Azure needs an Azure subscription, an Azure SQL Database, and the Azure CLI 2.54.0 or later with Bicep. [The Azure guide](deploy/azure/guide.md)'s section 1 lists the roles and the people it needs.
+To deploy on Azure, with Claude doing the steps:
+1. Install Claude Code, Node 24, git and the Azure CLI. [The Azure guide](deploy/azure/guide.md) links each one, and lists the rights you need.
+2. Get the code, go to its folder, and sign in to Azure:
+
+   ```
+   git clone https://github.com/prinsloopower/prinsloo-ai.git
+   cd prinsloo-ai/mcp/sql-mcp
+   az login
+   ```
+3. Start Claude Code there with `claude`, and type `/deploy-azure`. Claude asks for what it needs, shows you a plan, and deploys when you say yes.
+
+Without Claude Code, the same guide gives the one command that asks you the same questions.
 
 ## For security reviewers
 

@@ -14,7 +14,7 @@ describe("S-008 the release measured", () => {
   });
 
   it("azure_guide_names_the_current_image", () => {
-    const guide = readFileSync("deploy/azure/guide.md", "utf8");
+    const guide = readFileSync("deploy/azure/operating.md", "utf8");
     const line = guide.split(/\r?\n/).find((l) => l.startsWith("- `imageTag`:"))!;
     expect(line).toContain(`\`${RELEASE}\``);
     // An older version's SHA can name an image that answers no questions.

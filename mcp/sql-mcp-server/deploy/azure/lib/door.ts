@@ -1,0 +1,156 @@
+import { type Azure, isNotFound } from "./az.js";
+import { type SqlAuth, type SqlSession, SetupStopped } from "./deps.js";
+import { sha256 } from "./names.js";
+import type { SqlServer } from "./azure-view.js";
+import { connectProblem } from "./sql.js";
+import type { Store } from "./store.js";
+
+const WAKE_MS = 3 * 60_000;
+const RETRY_MS = 5_000;
+/** Longer than any run takes. A rule older than this is not in use, wherever it was opened. */
+const RULE_LIFE_MS = 2 * 3_600_000;
+const RULES_API = "2021-11-01";
+
+/** The firewall stopped this computer, and this run was not told it may open it. */
+export class FirewallBlocked extends SetupStopped {}
+/** The Database refused a sign-in, which is not the same as not being reachable. */
+export class SignInRefused extends SetupStopped {}
+
+export const publicAccessOff = (server: string) =>
+  new SetupStopped(
+    `The Database server ${server} does not accept connections from public networks, so neither setup nor the Deployment can reach it. ` +
+      `The setting is in the Azure portal, on that SQL server, under Networking, Public access. ` +
+      `Turning it on reaches every database on the server, and makes its existing firewall rules apply again, so setup leaves that to whoever looks after the server.`,
+  );
+
+const prefixOf = (subscription: string, app: string) => `${"sql-mcp-setup-"}${sha256(`${subscription}/${app}`).slice(0, 10)}-`;
+const hostOf = (host: string) => sha256(host).slice(0, 8);
+
+/**
+ * The way to the Database. When the firewall blocks this computer and the run may open it, a rule for
+ * this computer's address is added, and `close` removes it. The rule's name says which computer and
+ * process made it, and when, so a later run can tell one left behind from one in use.
+ */
+export class Door {
+  private rule: string | undefined;
+  private readonly sessions: SqlSession[] = [];
+
+  constructor(
+    private readonly azure: Azure,
+    private readonly store: Store,
+    private readonly app: string,
+    readonly server: SqlServer,
+    private readonly mayOpen: boolean,
+  ) {}
+
+  private get run() {
+    return this.azure.run;
+  }
+
+  /** A connection to a database on the server. Waits up to 3 minutes for a paused one to wake. */
+  async connect(database: string, auth: SqlAuth): Promise<SqlSession> {
+    if (!this.server.publicAccess) throw publicAccessOff(this.server.name);
+    let until = this.run.deps.now() + WAKE_MS;
+    let said = false;
+    for (;;) {
+      try {
+        const session = await this.run.orStop(this.run.deps.connect({ server: this.server.address, database }, auth));
+        this.sessions.push(session);
+        return session;
+      } catch (e) {
+        if (e instanceof SetupStopped) throw e;
+        const problem = connectProblem(e);
+        if (problem.kind === "public_access_off") throw publicAccessOff(this.server.name);
+        if (problem.kind === "refused") throw new SignInRefused(`The database ${database} on ${this.server.name} refused the sign-in.`);
+        if (problem.kind === "unreachable") {
+          throw new SetupStopped(`Setup could not reach ${this.server.address}: ${this.run.clean(String((e as Error)?.message ?? e))}. Check this computer's network, and that outbound port 1433 is open, then run the same command again.`);
+        }
+        if (problem.kind === "firewall" && !this.rule) {
+          if (!this.mayOpen) {
+            throw new FirewallBlocked(
+              `The Database server's firewall blocks this computer (${problem.address}). ` +
+                `Run the same command with open-firewall after it to let setup add a rule for this one address, read what it needs, and remove the rule again.`,
+            );
+          }
+          await this.open(problem.address);
+          until = this.run.deps.now() + WAKE_MS;
+          continue;
+        }
+        if (this.run.deps.now() >= until) {
+          throw new SetupStopped(
+            problem.kind === "firewall"
+              ? `The Database server still refuses this computer after 3 minutes, though setup added a rule for it. Run the same command again.`
+              : `The database ${database} did not wake within 3 minutes. Check it in the Azure portal, then run the same command again.`,
+          );
+        }
+        if (!said) this.run.step(problem.kind === "firewall" ? "Waiting for the new firewall rule to take effect." : `Waiting for the database ${database} to wake. It can take a minute or two.`);
+        said = true;
+        await this.run.wait(RETRY_MS);
+      }
+    }
+  }
+
+  private async open(address: string) {
+    const { host, pid } = this.run.deps.process;
+    const name = `${prefixOf(this.azure.subscription!, this.app)}${hostOf(host)}-${pid}-${this.run.deps.now().toString(36)}`;
+    this.run.step(`Adding a temporary firewall rule for this computer (${address}) on ${this.server.name}.`);
+    // Recorded before it is made, so whatever happens next, this run or a later one looks for it.
+    this.rule = name;
+    this.store.update(this.app, (s) => (s.openRule = { subscription: this.azure.subscription!, group: this.server.group, server: this.server.name, name }));
+    await this.azure.command([
+      "sql", "server", "firewall-rule", "create", "--resource-group", this.server.group, "--server", this.server.name,
+      "--name", name, "--start-ip-address", address, "--end-ip-address", address,
+    ]);
+  }
+
+  /** Ends the connections and removes this run's rule, after success, failure and Ctrl+C alike. */
+  async close(): Promise<void> {
+    for (const s of this.sessions.splice(0)) await s.close().catch(() => undefined);
+    if (!this.rule) return;
+    const name = this.rule;
+    this.rule = undefined;
+    if (await removeRule(this.azure, this.store, this.app, this.server, name)) this.run.step("Removed the temporary firewall rule.");
+  }
+}
+
+async function removeRule(azure: Azure, store: Store, app: string, server: { group: string; name: string }, name: string): Promise<boolean> {
+  try {
+    await azure.command(["sql", "server", "firewall-rule", "delete", "--resource-group", server.group, "--server", server.name, "--name", name], { evenIfStopped: true });
+  } catch (e) {
+    if (!isNotFound(e)) {
+      azure.run.say(`Azure did not remove the temporary firewall rule ${name} on ${server.name}. The next run of setup removes it. You can also delete it in the Azure portal, on the SQL server, under Networking.`);
+      return false;
+    }
+  }
+  if (store.read(app)?.openRule?.name === name) store.update(app, (s) => delete s.openRule);
+  return true;
+}
+
+/** Whether the run that opened a rule may still be using it. */
+function inUse(name: string, prefix: string, me: { host: string; pid: number; isRunning(pid: number): boolean }, now: number): boolean {
+  const m = /^([0-9a-f]{8})-(\d+)-([0-9a-z]+)$/.exec(name.slice(prefix.length));
+  if (!m) return false;
+  const [, host, pid, since] = m;
+  if (now - parseInt(since!, 36) > RULE_LIFE_MS) return false;
+  // On another computer, only its age can tell.
+  if (host !== hostOf(me.host)) return true;
+  return Number(pid) !== me.pid && me.isRunning(Number(pid));
+}
+
+/** Removes any rule an earlier run of this Deployment's left behind, and leaves one that is in use. */
+export async function removeLeftoverRules(azure: Azure, store: Store, app: string, server: SqlServer): Promise<void> {
+  const prefix = prefixOf(azure.subscription!, app);
+  for (const rule of await azure.list<{ name: string }>(`${server.id}/firewallRules?api-version=${RULES_API}`)) {
+    if (!rule.name.startsWith(prefix) || inUse(rule.name, prefix, azure.run.deps.process, azure.run.deps.now())) continue;
+    if (await removeRule(azure, store, app, server, rule.name)) azure.run.say(`Removed a temporary firewall rule that an earlier run left on ${server.name}.`);
+  }
+}
+
+/** The same for the forms that do not otherwise look at Azure: only a rule this computer recorded is looked for. */
+export async function removeRecordedRule(azureFor: (subscription: string) => Azure, store: Store, app: string): Promise<void> {
+  const rule = store.read(app)?.openRule;
+  if (!rule) return;
+  const azure = azureFor(rule.subscription);
+  if (inUse(rule.name, prefixOf(rule.subscription, app), azure.run.deps.process, azure.run.deps.now())) return;
+  if (await removeRule(azure, store, app, { group: rule.group, name: rule.server }, rule.name)) azure.run.say(`Removed a temporary firewall rule that an earlier run left on ${rule.server}.`);
+}

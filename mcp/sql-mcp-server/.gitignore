@@ -8,6 +8,7 @@ bench/.signin.json
 /wrangler.*.jsonc
 /*.base.bicepparam
 /*.app.bicepparam
+/*.setup.json
 !/example.base.bicepparam
 !/example.app.bicepparam
 test/mssql/certs/

@@ -119,6 +119,25 @@ describe("the clean copy's export", () => {
     expect(checkTree(out)).toEqual([]);
   });
 
+  it("export_ships_azure_setup_and_skill", () => {
+    expect(exportError).toBeUndefined();
+    const files = listTree(out);
+    for (const f of ["deploy/azure/setup.ts", "deploy/azure/lib/setup.ts", "deploy/azure/operating.md", "deploy/azure/release.json", "test/deploy/azure-setup.test.ts"]) expect(files, f).toContain(f);
+    // The skill and its guardrails act in an Operator's clone, where Claude Code looks for them, and not in this folder.
+    for (const f of [".claude/skills/deploy-azure/SKILL.md", ".claude/settings.json"]) expect(files, f).toContain(f);
+    expect(files.filter((f) => f.startsWith("deploy/azure/claude/"))).toEqual([]);
+    expect(existsSync(".claude/skills/deploy-azure")).toBe(false);
+    for (const f of ["skills/deploy-azure/SKILL.md", "settings.json"]) expect(read(join(out, ".claude", f))).toBe(read(join("deploy/azure/claude", f)));
+    expect((JSON.parse(read(join(out, "package.json"))) as { scripts: Record<string, string> }).scripts["setup:azure"]).toBe("tsx deploy/azure/setup.ts");
+    // What setup writes stays out of the copy's git, and a re-export keeps it.
+    expect(read(join(out, ".gitignore")).split("\n")).toContain("/*.setup.json");
+    expect(keep("sql-mcp.setup.json")).toBe(true);
+    // The image the kit deploys was built from a commit of this package at the same version.
+    const release = JSON.parse(read("deploy/azure/release.json")) as { version: string; imageTag: string };
+    const built = execFileSync("git", ["show", `${release.imageTag}:./package.json`], { encoding: "utf8" });
+    expect((JSON.parse(built) as { version: string }).version).toBe(release.version);
+  });
+
   it("export_strips_project_identifiers", () => {
     const wrangler = read(join(out, "wrangler.jsonc"));
     expect(wrangler).not.toMatch(/IDP_ISSUER|IDP_CLIENT_ID|BOUNDARY/);

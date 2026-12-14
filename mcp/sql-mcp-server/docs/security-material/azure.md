@@ -1,6 +1,6 @@
 # Azure: what a Deployment on Azure adds
 
-This section is for a Security reviewer of a Deployment on Azure, which serves MS SQL Server from an Azure Container App against Azure SQL Database. It covers what the Azure Deployment kit sets up around the Server: where secrets live and who can read them, how a changed secret reaches the running Server, what the network allows, and what is logged and for how long. What the Agent can see, and the account check, are in [visibility.md](visibility.md). Who can call the Server is in [sign-in.md](sign-in.md).
+This section is for a Security reviewer of a Deployment on Azure, which serves MS SQL Server from an Azure Container App against Azure SQL Database. It covers what the Azure Deployment kit sets up around the Server: where secrets live and who can read them, how a changed secret reaches the running Server, what the network allows, what is logged and for how long, what the setup command can change, and what Claude sees if it runs that command. What the Agent can see, and the account check, are in [visibility.md](visibility.md). Who can call the Server is in [sign-in.md](sign-in.md).
 
 ## In short
 
@@ -8,6 +8,7 @@ This section is for a Security reviewer of a Deployment on Azure, which serves M
 - The Container App reads them through a managed identity of its own, which can read secrets in that one vault and do nothing else.
 - Every deploy starts a new revision of the Container App, which reads every secret again, and the Operator confirms a rotated secret is live.
 - The Database server's firewall must let Azure services in, which lets any Azure-hosted client reach its login endpoint, though not past authentication.
+- The setup command makes every change from a plan the Operator approves, and touches nothing it did not make. Claude can run it for the Operator, and is never shown a secret or a row.
 - Audit records go to a Log Analytics workspace in the Operator's subscription, kept for as many days as the Operator chooses, at least 30.
 
 ## Who holds which role
@@ -29,7 +30,7 @@ The vault keeps deleted secrets for 7 days, the shortest Key Vault allows. Purge
 | the previous key, `SERVER_SECRET_PREVIOUS`, during a rotation only | `SERVER-SECRET-PREVIOUS` | the Container App, through its identity |
 | the Identity provider client's secret, `IDP_CLIENT_SECRET` | `IDP-CLIENT-SECRET` | the Container App, through its identity |
 
-The Container App refers to each one by name, without a version, so it reads the current value. Neither template takes a secret as a parameter, so no secret appears in a deployment's history in Azure. The guide has the Operator write each one from a file deleted straight afterwards, never on a command line, and generate `SERVER_SECRET` from 32 random bytes. The Operator's own parameter files hold no secret, and are kept out of git.
+The Container App refers to each one by name, without a version, so it reads the current value. Neither template takes a secret as a parameter, so no secret appears in a deployment's history in Azure. The setup command writes each one to the vault in the body of an encrypted request, and makes `SERVER_SECRET` from 32 random bytes. An Operator who works by hand writes each one from a file deleted straight afterwards, never on a command line. The Operator's own parameter files hold no secret, and are kept out of git.
 
 The Database account is a contained user with a password in the Azure SQL Database, and the Server refuses any other kind, the Container App's managed identity included, as [visibility.md](visibility.md) explains.
 
@@ -56,6 +57,28 @@ The Container App runs on the consumption plan, which has no fixed outbound addr
 The Container App's liveness probe is a TCP connection to port 8080. It is not a request to `/healthz`, which also checks the Database, because that would restart a healthy container whenever the Database could not be reached. The Operator watches `/healthz` from outside instead, with an HTTPS monitor of their choice, and is told to call a human at 3 failures in a row.
 
 The Container App serves HTTPS only. Its ingress redirects plain HTTP to HTTPS, so a client's first plain-HTTP request, headers included, still crosses the network before the redirect.
+
+## The setup command
+
+`npm run setup:azure` makes a Deployment and changes or removes it. It runs on the Operator's own computer, with the Operator's own Azure sign-in, so it can do what that person can do and no more. It is a separate program from the Server, which never runs any of it.
+
+- **A plan before any change.** It prints what it will create, change and grant, with a code. It makes those changes only when it is given that code, and refuses if the values, the grants or what is in Azure have changed since.
+- **What it can reach.** In Azure, the resource group it was given, the Database server's firewall, and the registration of resource providers for the subscription. In Entra ID, one application registration and its entry in the directory. In the Database, one account and its grants. [The Azure reference page](../../deploy/azure/operating.md) lists every change, with the call or SQL behind it.
+- **What it leaves alone.** It marks what it makes, and changes or deletes nothing without this Deployment's mark. It never deletes a resource group, a Database server or a database, never gives a role beyond the two above, never lifts a denial, and never changes whether the Database server accepts public connections or sign-in with a password.
+- **How it signs in to the Database.** With an access token for the Operator's own Azure sign-in, over an encrypted connection whose certificate is checked. It asks for no administrator password. It reads SQL Server's catalog: the names and types of tables and columns, and who is granted what. It reads no row of any table.
+- **The firewall.** When the Database server's firewall blocks the Operator's computer, setup adds a rule for that one address and removes it when the command ends, after a failure or an interruption too. If the command is killed outright, the rule stays until setup next runs. Reading the Database needs the Operator's yes to that rule. Approving a plan includes it.
+- **Secrets.** Setup makes the Server's secret, the Database account's password and the client secret. It holds each in memory, and sends it only in the body of an encrypted request to the Database or the vault. It prints none, writes none to a file, and puts none on a command line. A secret that another person made is typed by the Operator, hidden, and goes straight to the vault.
+
+Once a Deployment is made, setup is not needed for it to run, and nothing of setup's stays in the Server.
+
+## What Claude sees
+
+The kit has a skill for Claude Code, `/deploy-azure`, with which Claude runs the setup command and asks the Operator for what it needs. Using it is a choice: the same command works without Claude.
+
+- **What goes to Anthropic.** What the Operator types, and what setup prints, are part of the conversation: the names and ids of the subscription, the resource groups, the Database server and the database, the plan, and error messages. If the Operator agrees to list the Database's tables, the table and column names go to Anthropic too. The skill has Claude say so first, and offer that the Operator types the tables they want instead.
+- **What does not.** The setup command never shows a secret or a row of data, to Claude or to the Operator. A secret from another person is typed in the Operator's own terminal, not in the conversation.
+- **What Claude may run.** The kit's permission rules for Claude Code refuse the commands that read the vault's secrets or get an access token. They make Claude Code ask the Operator before any other `az` command, before setup applies a plan or removes a Deployment, and before it opens the firewall.
+- **The limit of that.** Those rules match the text of a command, so they stop a mistake, but not a determined attempt: the same thing can be written another way. The Operator's Azure sign-in can read the vault, and Claude Code runs commands as the Operator. So the Operator reads each command Claude Code asks about before approving it. An organisation that does not accept this can run the setup command without Claude, with the same result.
 
 ## Logs and retention
 
