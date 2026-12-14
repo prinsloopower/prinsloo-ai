@@ -519,7 +519,7 @@
     {
       "id": "S-014",
       "title": "Deploying on Azure with Claude doing the steps",
-      "status": "specified",
+      "status": "built",
       "traces": [
         "J-001",
         "R-001",
@@ -536,6 +536,11 @@
           "result": "pass",
           "by": "model",
           "at": "2026-12-14T12:41:52+00:00"
+        },
+        "build": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-14T20:08:40+00:00"
         }
       }
     },
@@ -591,7 +596,5 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": "build",
-  "phase_paused_s": 0,
-  "phase_started_at": "2026-12-14T17:48:35+00:00"
+  "phase": null
 }
