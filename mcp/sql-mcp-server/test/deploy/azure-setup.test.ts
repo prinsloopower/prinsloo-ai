@@ -9,7 +9,7 @@ import { UsageError } from "../../deploy/azure/lib/deps.js";
 import { uniqueString } from "../../deploy/azure/lib/names.js";
 import { VALUES, formatTables, parseTables } from "../../deploy/azure/lib/values.js";
 import { connectionString, readConnection } from "../../deploy/azure/lib/vault.js";
-import { ADDRESS, APP, GROUP, ME, OTHER_SUB, SERVER_ID, SUB, TOKENS, VALUES_SET, type World, azureWorld, mark, stopped } from "./azure-world.js";
+import { ADDRESS, APP, GROUP, ME, OTHER_SUB, OTHER_TENANT, SERVER_ID, SUB, TOKENS, VALUES_SET, type World, azureWorld, mark, stopped } from "./azure-world.js";
 
 const CLIENT_ID = "dddddddd-0000-4000-8000-000000000001";
 const tempRules = (w: World) => [...w.state.rules.keys()].filter((n) => n.startsWith("sql-mcp-setup-"));
@@ -18,6 +18,8 @@ const vaultOf = (w: World) => w.state.vaults.get(w.vaultName)!;
 const grants = (w: World, account = "sqlmcp_reader") =>
   w.database().users.get(account)!.held.filter((h) => h.permission_name !== "CONNECT").map((h) => [h.permission_name, h.schema_name && `${h.schema_name}.${h.object_name}`, h.column_name].filter(Boolean).join(" ")).sort();
 const PLANNED = ["SELECT sales.customers id", "SELECT sales.customers name", "SELECT sales.orders", "SHOWPLAN"];
+/** One plain setting of the running Server. */
+const setting = (w: World, name: string) => (w.resource("Microsoft.App/containerApps", APP)!.properties.template.containers[0].env as { name: string; value: string }[]).find((e) => e.name === name)?.value;
 /** A world whose Deployment is set up and passing. */
 async function deployed(): Promise<World> {
   const w = azureWorld();
@@ -90,6 +92,23 @@ describe("the values setup needs", () => {
     await made.run("set", "app-name", "sql-two");
     expect(made.files.has(`${APP}.setup.json`)).toBe(true);
     expect((JSON.parse(made.files.get("sql-two.setup.json")!) as typeof saved).values).toEqual({ "app-name": "sql-two" });
+  });
+
+  it("azure_boundary_file_fits_one_parameter", async () => {
+    const w = azureWorld();
+    w.files.set("boundary.json", '{\r\n\t"schemas": ["sales"],\r\n\t"exclude": [["sales", "o\'hara"]]\r\n}\r\n');
+    await w.ready({ boundary: "@boundary.json" });
+    await w.run("apply", await w.plan());
+    // A string in a parameter file ends on its own line, so a file written over several lines still has to fit one.
+    expect(w.files.get(`${APP}.app.bicepparam`)).toMatch(/^param boundary = '.*'$/m);
+    expect(JSON.parse(setting(w, "BOUNDARY")!)).toEqual({ schemas: ["sales"], exclude: [["sales", "o'hara"]] });
+    // A setting added by hand keeps its line breaks when setup writes the file again.
+    const file = `${APP}.app.bicepparam`;
+    w.files.set(file, w.files.get(file)!.replace("param redaction = ''", "param redaction = 'one\\n\\ttwo'"));
+    await w.run("apply", await w.plan());
+    expect(setting(w, "REDACTION")).toBe("one\n\ttwo");
+    await w.run("apply", await w.plan());
+    expect(setting(w, "REDACTION")).toBe("one\n\ttwo");
   });
 
   it("azure_setup_file_never_holds_a_secret", async () => {
@@ -191,7 +210,7 @@ describe("check", () => {
     const installed = new Set([String.raw`C:\Program Files\Azure\CLI2\wbin\az.cmd`, String.raw`C:\Program Files\Azure\CLI2\python.exe`]);
     const exists = (p: string) => installed.has(p);
     // On Windows, az.cmd is found on PATH, and the Python beside it runs: Node starts no .cmd without a shell.
-    expect(findAz({ Path: path }, "win32", exists)).toEqual({ command: String.raw`C:\Program Files\Azure\CLI2\python.exe`, before: ["-IBm", "azure.cli"], env: { AZ_INSTALLER: "MSI" } });
+    expect(findAz({ Path: path }, "win32", exists)).toEqual({ command: String.raw`C:\Program Files\Azure\CLI2\python.exe`, before: ["-X", "utf8", "-IBm", "azure.cli"], env: { AZ_INSTALLER: "MSI" } });
     expect(findAz({ Path: String.raw`C:\Windows` }, "win32", exists)).toBeUndefined();
     expect(findAz({ PATH: "/usr/bin" }, "linux", exists)).toEqual({ command: "az", before: [], env: {} });
     const started: { command: string; args: string[]; options: Record<string, unknown> }[] = [];
@@ -199,13 +218,55 @@ describe("check", () => {
     // A real child, which prints its arguments back: ids and quotes arrive as given, whatever the shell would do to them.
     const fake = ((command: string, args: string[], options: Record<string, unknown>) => {
       started.push({ command, args, options });
-      return spawn(process.execPath, ["-e", "console.log(JSON.stringify(process.argv.slice(1)))", "--", ...args.slice(2)], options);
+      return spawn(process.execPath, ["-e", "console.log(JSON.stringify(process.argv.slice(1)))", "--", ...args.slice(args.indexOf("azure.cli") + 1)], options);
     }) as unknown as typeof spawn;
     const awkward = ["rest", "--url", `${SERVER_ID}?api-version=1&$expand=a`, "--body", '{"a":"b c \\"d\\" %PATH% ^& |"}'];
     const result = await azRunner(fake, signal, { ...process.env, PATH: path, Path: undefined }, "win32", exists)(awkward);
     expect(JSON.parse(result.stdout)).toEqual(awkward);
     expect(started[0]!.options.shell).toBe(false);
     await expect(azRunner(fake, signal, {}, "win32", exists)(["version"])).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("azure_cli_output_is_read_as_utf8", async () => {
+    // The CLI's Python would otherwise write the Windows code page, and a name with an accent would not be recognised.
+    expect(findAz({ Path: String.raw`C:\CLI2\wbin` }, "win32", (p) => !p.endsWith("az.exe"))!.before.join(" ")).toContain("-X utf8");
+    // A character whose bytes arrive in two pieces is still one character.
+    const script = `const b = Buffer.from('{"name":"Café-é"}'); let i = 0; const next = () => i < b.length && process.stdout.write(b.subarray(i, ++i), () => setTimeout(next, 5)); next();`;
+    const fake = ((_: string, __: string[], options: Record<string, unknown>) => spawn(process.execPath, ["-e", script], options)) as unknown as typeof spawn;
+    const result = await azRunner(fake, new AbortController().signal, process.env, "linux")(["group", "list"]);
+    expect(JSON.parse(result.stdout)).toEqual({ name: "Café-é" });
+  });
+
+  it("azure_directory_calls_follow_the_subscription", async () => {
+    const w = azureWorld();
+    // The CLI's default subscription belongs to another organisation, and `az rest` asks its directory about everything in Entra ID.
+    w.state.subscriptions.unshift({ ...w.state.subscriptions[0]!, id: OTHER_SUB, name: "Fabrikam", tenantId: OTHER_TENANT });
+    await w.ready({ subscription: SUB });
+    await w.run("check");
+    expect(w.output()).toContain("ready    your Azure sign-in as contoso-sql's Microsoft Entra administrator");
+    await w.run("apply", await w.plan());
+    expect(w.output()).toContain("every check passed");
+    expect(w.files.get(`${APP}.base.bicepparam`)).toContain(`param operatorPrincipalId = '${ME}'`);
+    expect(w.state.registrations.size).toBe(1);
+    await w.run("remove", await w.removal());
+    expect([w.state.registrations.size, w.state.strayRegistrations.size]).toEqual([0, 0]);
+  });
+
+  it("azure_check_reports_provider_rights", async () => {
+    const w = azureWorld();
+    w.state.groups.set(GROUP, { name: GROUP, location: "westeurope", tags: {} });
+    await w.ready();
+    // Owner of the resource group, with nothing on the subscription.
+    w.state.subscriptionActions = [];
+    await w.run("check");
+    expect(w.output()).toMatch(/MISSING {2}the resource providers Microsoft\.OperationalInsights, which you cannot register\n.*Ask whoever manages it to run, once: az provider register --namespace Microsoft\.OperationalInsights/);
+    expect(w.output()).toContain("1 thing needs doing first");
+    // apply says the same, rather than passing on Azure's refusal.
+    expect(await stopped(w.run("apply", await w.plan()))).toMatch(/cannot register the resource provider Microsoft\.OperationalInsights.*az provider register --namespace Microsoft\.OperationalInsights/s);
+    w.state.providers.set("Microsoft.OperationalInsights", "Registered");
+    w.said.length = 0;
+    await w.run("check");
+    expect(w.output()).toContain("Everything setup needs is ready");
   });
 
   it("azure_calls_always_name_the_subscription", async () => {
@@ -369,6 +430,29 @@ describe("reaching the Database", () => {
     expect(asleep.state.now - from).toBeGreaterThanOrEqual(180_000);
     expect(asleep.state.now - from).toBeLessThan(200_000);
     expect(tempRules(asleep)).toEqual([]);
+  });
+
+  it("azure_blocked_port_is_not_called_a_pause", async () => {
+    const w = azureWorld();
+    await w.ready();
+    w.state.portBlocked = true;
+    const from = w.state.now;
+    const message = await stopped(w.run("tables", "open-firewall"));
+    expect(message).toMatch(/did not answer within 3 minutes.*network blocks outbound port 1433/);
+    expect(w.state.now - from).toBeLessThan(220_000);
+    // Nothing sends the person to the Azure portal to look for a sleeping database.
+    expect(message + w.output()).not.toMatch(/wake|portal/);
+    // A database that stops answering while it wakes is still a sleeping one.
+    const waking = azureWorld();
+    await waking.ready();
+    waking.database().pausedFor = 1_000;
+    const connect = waking.deps.connect;
+    let calls = 0;
+    waking.deps.connect = async (t, a) => {
+      if (++calls % 2 === 0) throw Object.assign(new Error("Failed to connect"), { code: "ETIMEOUT" });
+      return connect(t, a);
+    };
+    expect(await stopped(waking.run("tables", "open-firewall"))).toContain("did not wake within 3 minutes");
   });
 });
 
@@ -537,6 +621,61 @@ describe("plan", () => {
     expect(warning).not.toContain("sales.orders");
     expect(warning).toContain('set boundary "sales"');
   });
+
+  it("azure_plan_names_the_accounts_roles", async () => {
+    const w = await deployed();
+    await w.run("set", "row-limit", "100");
+    const code = await w.plan();
+    expect(w.output()).not.toContain("WARNING");
+    // Someone adds the account to a role after the plan was made: what it can read is no longer what the plan said.
+    w.database().users.get("sqlmcp_reader")!.roles = ["hr_readers", "odd]role"];
+    expect(await stopped(w.run("apply", code))).toContain("has changed since that plan");
+    await w.plan();
+    const warning = w.output().split("\n").find((l) => l.includes("WARNING")) ?? "";
+    expect(warning).toContain("was added to the roles hr_readers, [odd]]role], so the Agent can read whatever those roles can");
+    expect(warning).toContain("ALTER ROLE [hr_readers] DROP MEMBER [sqlmcp_reader]; ALTER ROLE [odd]]role] DROP MEMBER [sqlmcp_reader];");
+  });
+
+  it("azure_plan_works_with_resource_group_rights", async () => {
+    /** Someone who owns the resource group and has no right on the subscription. */
+    const owner = async () => {
+      const w = azureWorld();
+      w.state.groups.set(GROUP, { name: GROUP, location: "westeurope", tags: {} });
+      w.state.providers.set("Microsoft.OperationalInsights", "Registered");
+      w.state.subscriptionActions = [];
+      await w.ready();
+      return w;
+    };
+    const w = await owner();
+    const code = await w.plan();
+    expect(w.output()).toMatch(/NOT CHECKED: whether a vault of that name was deleted in the last 7 days/);
+    await w.run("apply", code);
+    expect(w.output()).toContain("every check passed");
+    await w.run("remove", await w.removal());
+    expect(w.state.resources.size).toBe(0);
+    expect(w.output()).toMatch(/Azure removes it for good 7 days on.*if you may see deleted vaults there; if not, choose another app name/s);
+    // The name is still held by the vault just deleted, which this person cannot see: stage 1 finds out, and says what to do.
+    await w.ready();
+    const message = await stopped(w.run("apply", await w.plan()));
+    expect(message).toMatch(/Stage 1 did not finish.*you may not see or recover it.*set app-name <name>.*Key Vault Contributor/s);
+  });
+
+  it("azure_plan_gives_the_secrets_own_expiry", async () => {
+    const w = await deployed();
+    expect(w.output()).toContain("create: its client secret, which goes straight into the vault, and expires one year on, on 2027-12-14");
+    w.state.now += 100 * 86_400_000;
+    await w.plan();
+    expect(w.output()).toContain("keep: its client secret, which expires on 2027-12-14");
+    expect(w.output()).not.toContain("2028");
+    // Close to its end, the plan says that apply replaces it, and gives the new day.
+    w.state.now += 220 * 86_400_000;
+    await w.plan();
+    expect(w.output()).toMatch(/replace: its client secret, which is missing, expired or in its last 60 days\. The new one .* on 2028-10-30/);
+    // Someone who may not read the vault is told that the day is not known.
+    w.state.roleDelay = 1_000;
+    await w.plan();
+    expect(w.output()).toContain("NOT CHECKED: setup could not read the vault, so it cannot say when the client secret expires");
+  });
 });
 
 describe("apply", () => {
@@ -667,6 +806,40 @@ describe("apply", () => {
     expect(w.output()).toContain("every check passed");
   });
 
+  it("azure_client_secret_is_renewed_before_it_expires", async () => {
+    const w = await deployed();
+    const registration = [...w.state.registrations.values()][0]!;
+    const [first] = registration.passwordCredentials;
+    w.state.now += 100 * 86_400_000;
+    await w.run("apply", await w.plan());
+    expect(registration.passwordCredentials).toEqual([first]);
+    w.state.now += 220 * 86_400_000;
+    const code = await w.plan();
+    w.changes.length = 0;
+    await w.run("apply", code);
+    finished(w);
+    expect(registration.passwordCredentials).toHaveLength(1);
+    expect(registration.passwordCredentials[0]!.keyId).not.toBe(first!.keyId);
+    expect(w.clientSecretRunning()).toBe(vaultOf(w).get("IDP-CLIENT-SECRET")!.value);
+    // Staff members can sign in throughout: the old one goes only when the Server runs with the new one.
+    expect(w.changes.filter((c) => /secret|stage 2/i.test(c))).toEqual(["graph: add client secret", "vault: write IDP-CLIENT-SECRET", "az deployment group create stage 2", "graph: remove client secret"]);
+  });
+
+  it("azure_never_retags_an_existing_group", async () => {
+    const w = azureWorld();
+    await w.ready();
+    const code = await w.plan();
+    // It appears after setup has looked: Azure's create command would replace the tags it has.
+    const az = w.deps.az;
+    w.deps.az = async (args) => {
+      if (args[0] === "provider") w.state.groups.set(GROUP, { name: GROUP, location: "westeurope", tags: { owner: "finance" } });
+      return az(args);
+    };
+    expect(await stopped(w.run("apply", code))).toMatch(/There is a resource group sql-mcp-rg now, which the plan was going to create, so it was not changed/);
+    expect(w.state.groups.get(GROUP)!.tags).toEqual({ owner: "finance" });
+    expect(w.state.resources.size).toBe(0);
+  });
+
   it("azure_changed_database_gets_a_new_connection", async () => {
     const w = await deployed();
     w.state.databases.set("archive", { ...w.database(), users: new Map([["dbo", { type: "S", held: [] }]]) });
@@ -730,6 +903,21 @@ describe("apply", () => {
     await busy.run("apply", planned);
     finished(busy);
     expect(busy.output()).toContain("Waiting for an earlier run of this stage to finish in Azure");
+    // The Deployment's own identity gets its role in stage 1 too, and stage 2 can fail until it takes effect.
+    const identity = azureWorld();
+    await identity.ready();
+    const soon = await identity.plan();
+    identity.state.identityDelay = 5;
+    await identity.run("apply", soon);
+    finished(identity);
+    expect(identity.said.filter((t) => /Waiting for the Deployment's role on the vault/.test(t))).toHaveLength(1);
+    const stuck = azureWorld();
+    await stuck.ready();
+    const planned2 = await stuck.plan();
+    stuck.state.identityDelay = 10_000;
+    const since = stuck.state.now;
+    expect(await stopped(stuck.run("apply", planned2))).toMatch(/Stage 2 did not finish.*using Managed identity/);
+    expect(stuck.state.now - since).toBeLessThan(700_000);
   });
 
   it("azure_never_takes_over_unmarked_resources", async () => {
@@ -782,8 +970,8 @@ describe("apply", () => {
     };
     const clean = await deployed();
     for (const token of Object.values(TOKENS)) expect(clean.secrets).toContain(token);
-    // The two access tokens, the password, the connection string that holds it, the Server's secret and Entra's.
-    expect(clean.secrets.size).toBe(6);
+    // The three access tokens, the password, the connection string that holds it, the Server's secret and Entra's.
+    expect(clean.secrets.size).toBe(7);
     await clean.run("remove", await clean.removal());
     leaks(clean, "a whole run");
     // Whatever Azure, the vault or the Database says when it fails, with every secret in it.
@@ -881,12 +1069,12 @@ describe("when another person holds the rights", () => {
   });
 
   it("azure_apply_waits_for_handed_off_secret", async () => {
-    const w = azureWorld({ answers: { "database-password": ["wrong-password", "their-password"], "idp-client-secret": "their-client-secret" } });
+    const w = azureWorld({ answers: { "database-password": ["too-early", "wrong-password", "their-password"], "idp-client-secret": "their-client-secret" } });
     w.state.server.adminSid = "someone-else";
     w.state.mayCreateApps = false;
     await w.ready();
     // Before stage 1 there is no vault to put a secret in.
-    expect(await stopped(w.run("secret", "idp-client-secret"))).toContain("no vault yet");
+    expect(await stopped(w.run("secret", "database-password"))).toContain("no vault yet");
     const code = await w.plan();
     // Both people's parts are asked for at once, so one round of messages is enough.
     const first = await stopped(w.run("apply", code));
@@ -897,9 +1085,9 @@ describe("when another person holds the rights", () => {
     w.state.registrations.set("theirs", { id: "theirs", appId: CLIENT_ID, displayName: "x", tags: [], web: { redirectUris: [`${ADDRESS_OF}/oauth/callback`] }, passwordCredentials: [{ keyId: "k", displayName: "x", endDateTime: "2028-01-01T00:00:00Z" }], secrets: new Map([["k", "their-client-secret"]]) });
     w.state.servicePrincipals.add(CLIENT_ID);
     await w.run("secret", "database-password");
-    await w.run("secret", "idp-client-secret");
     await w.run("set", "client-id", CLIENT_ID);
-    expect(w.asked.filter((p) => p.hidden).map((p) => p.key)).toEqual(["idp-client-secret", "database-password", "idp-client-secret"]);
+    await w.run("secret", "idp-client-secret");
+    expect(w.asked.filter((p) => p.hidden).map((p) => p.key)).toEqual(["database-password", "database-password", "idp-client-secret"]);
     // The wrong password is caught here, and the same code carries on once it is right.
     expect(await stopped(w.run("apply", code))).toContain("The Database refused sqlmcp_reader with the password in the vault");
     await w.run("secret", "database-password");
@@ -908,6 +1096,37 @@ describe("when another person holds the rights", () => {
     expect(w.statements.filter((s) => /CREATE|ALTER|GRANT|REVOKE/.test(s))).toEqual([]);
     expect(w.state.registrations.size).toBe(1);
     for (const secret of w.secrets) expect(`${w.output()}${[...w.files.values()].join()}${w.calls.flat().join()}`).not.toContain(secret);
+  });
+
+  it("azure_handed_off_secret_belongs_to_its_client_id", async () => {
+    const w = azureWorld({ answers: { "idp-client-secret": ["first-of-theirs", "second-of-theirs"] } });
+    await w.ready();
+    await w.run("apply", await w.plan());
+    const ours = [...w.state.registrations.values()][0]!;
+    const theirs = (appId: string) => {
+      w.state.registrations.set(appId, { id: appId, appId, displayName: "x", tags: [], web: { redirectUris: [`${ADDRESS_OF}/oauth/callback`] }, passwordCredentials: [], secrets: new Map() });
+      w.state.servicePrincipals.add(appId);
+    };
+    // Sign-in moves to another person's registration. The vault still holds the secret of setup's own, and no check would notice.
+    theirs(CLIENT_ID);
+    await w.run("set", "sign-in-by", "administrator");
+    expect(await stopped(w.run("secret", "idp-client-secret"))).toContain("set client-id");
+    await w.run("set", "client-id", CLIENT_ID);
+    const code = await w.plan();
+    expect(w.output()).toMatch(new RegExp(`left behind: the registration setup made earlier, with the client ID ${ours.appId}`));
+    expect(await stopped(w.run("apply", code))).toContain(`not one given for the client ID ${CLIENT_ID}`);
+    await w.run("secret", "idp-client-secret");
+    await w.run("apply", code);
+    expect([setting(w, "IDP_CLIENT_ID"), w.clientSecretRunning()]).toEqual([CLIENT_ID, "first-of-theirs"]);
+    // The same when they register another one later.
+    const another = CLIENT_ID.replace(/1$/, "2");
+    theirs(another);
+    await w.run("set", "client-id", another);
+    const next = await w.plan();
+    expect(await stopped(w.run("apply", next))).toContain("secret idp-client-secret");
+    await w.run("secret", "idp-client-secret");
+    await w.run("apply", next);
+    expect([setting(w, "IDP_CLIENT_ID"), w.clientSecretRunning()]).toEqual([another, "second-of-theirs"]);
   });
 });
 
@@ -948,6 +1167,13 @@ describe("remove", () => {
     await limited.run("remove", await limited.removal());
     expect(limited.output()).toMatch(/Azure removes it for good 7 days on/);
     expect(limited.files.has(`${APP}.setup.json`)).toBe(false);
+    // Whatever else keeps Azure from purging it, the rest still goes, and the reason is given.
+    const stuck = await deployed();
+    const real = stuck.deps.az;
+    stuck.deps.az = async (args) => (args[1] === "purge" ? { code: 1, stdout: "", stderr: "ERROR: (Conflict) The vault is protected" } : real(args));
+    await stuck.run("remove", await stuck.removal());
+    expect(stuck.output()).toContain("Azure did not do it now: ERROR: (Conflict) The vault is protected");
+    expect([stuck.state.registrations.size, stuck.database().users.has("sqlmcp_reader")]).toEqual([0, false]);
     // Stopped at any point, the same code finishes the removal.
     const total = (await (async () => { const x = await deployed(); x.changes.length = 0; await x.run("remove", await x.removal()); return x; })()).changes.length;
     for (let at = 1; at <= total; at++) {
@@ -959,6 +1185,67 @@ describe("remove", () => {
       if (x.files.has(`${APP}.setup.json`)) await x.run("remove", c);
       expect([x.state.resources.size, x.state.registrations.size, x.state.deletedVaults.size, x.database().users.has("sqlmcp_reader"), tempRules(x)], `stopped at ${at}`).toEqual([0, 0, 0, false, []]);
     }
+  });
+
+  it("azure_remove_works_without_the_database", async () => {
+    // Whatever happened to the Database, the Deployment that bills can still go.
+    const cases: [string, (w: World) => void, RegExp][] = [
+      ["the database is gone", (w) => void w.state.databases.delete("sales"), /sales is no longer on contoso-sql/],
+      ["the server is gone", (w) => void (w.state.serverGone = true), /contoso-sql is no longer in this subscription/],
+      ["public access is off", (w) => void (w.state.server.publicNetworkAccess = "Disabled"), /does not accept connections from public networks/],
+      ["the port is blocked", (w) => void (w.state.portBlocked = true), /outbound port 1433/],
+      ["the sign-in is refused", (w) => void (w.state.server.adminSid = "someone-else"), /cannot open the Database/],
+    ];
+    for (const [what, arrange, why] of cases) {
+      const w = await deployed();
+      await w.run("set", "database", "sales");
+      await w.run("set", "database-server", "contoso-sql");
+      arrange(w);
+      const code = await w.removal();
+      expect(w.output(), what).toMatch(/NOT CHECKED: whether the Database account sqlmcp_reader is in sales on contoso-sql/);
+      await w.run("remove", code);
+      expect([w.state.resources.size, w.state.registrations.size, w.state.deletedVaults.size, tempRules(w).length], what).toEqual([0, 0, 0, 0]);
+      expect(w.output(), what).toMatch(why);
+      expect(w.output(), what).toContain("DROP USER [sqlmcp_reader];");
+      expect(w.files.has(`${APP}.setup.json`), what).toBe(false);
+    }
+    // It was read for the list, and cannot be reached when its turn comes.
+    const w = await deployed();
+    const code = await w.removal();
+    const az = w.deps.az;
+    w.deps.az = async (args) => {
+      if (args.includes("purge")) w.state.portBlocked = true;
+      return az(args);
+    };
+    await w.run("remove", code);
+    expect(w.output()).toMatch(/The Database did not drop the account sqlmcp_reader.*DROP USER \[sqlmcp_reader\];/s);
+    expect(w.state.registrations.size).toBe(0);
+  });
+
+  it("azure_remove_names_why_a_deletion_failed", async () => {
+    const w = await deployed();
+    w.state.locked.add(`log-${APP}`);
+    const code = await w.removal();
+    const message = await stopped(w.run("remove", code));
+    expect(message).toMatch(new RegExp(`Azure did not delete the Log Analytics workspace log-${APP}: .*following scope\\(s\\) are locked: 'keep-it'`));
+    expect(message).toContain("run the same command again to carry on");
+    expect(w.files.has(`${APP}.setup.json`)).toBe(true);
+    // With the lock gone, the same code carries on.
+    w.state.locked.clear();
+    await w.run("remove", code);
+    expect(w.state.resources.size).toBe(0);
+    // One that Azure never finishes deleting is reported, rather than waited for without end.
+    const slow = await deployed();
+    const next = await slow.removal();
+    const get = slow.deps.az;
+    slow.deps.az = async (args) => {
+      const r = await get(args);
+      for (const going of slow.state.deleting.values()) going.left = 1;
+      return r;
+    };
+    const from = slow.state.now;
+    expect(await stopped(slow.run("remove", next))).toMatch(/still there after 30 minutes/);
+    expect(slow.state.now - from).toBeLessThan(32 * 60_000);
   });
 
   it("azure_remove_needs_its_plan_code", async () => {
@@ -1009,6 +1296,26 @@ describe("setup without Claude Code", () => {
       expect(await stopped(no.run()), key).toContain(expected);
       expect(no.changes.filter((c) => !c.startsWith("az sql server firewall-rule")), key).toEqual([]);
     }
+  });
+
+  it("azure_prompts_show_what_enter_chooses", async () => {
+    const answers = { "app-name": APP, "resource-group": GROUP, "audit-retention-days": "90", tables: VALUES_SET.tables!, subscription: ["", SUB], "open-firewall": "yes", apply: "no" };
+    const w = azureWorld({ answers });
+    w.state.subscriptions.push({ ...w.state.subscriptions[0]!, id: OTHER_SUB, name: "Fabrikam" });
+    await stopped(w.run());
+    const prompt = (key: string) => w.asked.find((p) => p.key === key)!;
+    for (const name of ["region", "database-account", "boundary", "row-limit", "account-by", "sign-in-by"]) {
+      expect(prompt(name).text, name).toContain(`Press Enter for: ${VALUES.find((v) => v.name === name)!.default}.`);
+    }
+    // Nothing is promised where Enter chooses nothing: a value with no default, or several to choose from.
+    for (const name of ["app-name", "audit-retention-days", "tables", "subscription"]) expect(prompt(name).text, name).not.toContain("Press Enter");
+    expect(w.asked.filter((p) => p.key === "subscription")).toHaveLength(2);
+    // On a second run the saved value is what Enter keeps, and the terminal shows it beside the prompt.
+    w.asked.length = 0;
+    Object.assign(answers, { subscription: undefined });
+    await stopped(w.run());
+    expect([prompt("row-limit").default, prompt("row-limit").text.includes("Press Enter")]).toEqual([undefined, true]);
+    expect([prompt("audit-retention-days").default, prompt("subscription").default]).toEqual(["90", SUB]);
   });
 
   it("azure_setup_exits_2_on_wrong_arguments", async () => {

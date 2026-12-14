@@ -519,7 +519,7 @@
     {
       "id": "S-014",
       "title": "Deploying on Azure with Claude doing the steps",
-      "status": "built",
+      "status": "specified",
       "traces": [
         "J-001",
         "R-001",
@@ -529,7 +529,8 @@
       ],
       "size_at_creation": "product",
       "rework": {
-        "slice-spec": 1
+        "slice-spec": 1,
+        "review": 1
       },
       "gates": {
         "slice-spec": {
@@ -541,6 +542,11 @@
           "result": "pass",
           "by": "script",
           "at": "2026-12-14T20:08:40+00:00"
+        },
+        "review": {
+          "result": "fail",
+          "by": "model",
+          "at": "2026-12-14T20:19:34+00:00"
         }
       }
     },

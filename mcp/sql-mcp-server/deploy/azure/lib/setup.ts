@@ -9,11 +9,10 @@ import { markOf } from "./names.js";
 import { plan } from "./plan.js";
 import { remove } from "./remove.js";
 import { type Opened, findDatabase, findServer, openDeployment } from "./survey.js";
+import { CLIENT_TAG } from "./sign-in.js";
 import { Store } from "./store.js";
-import { InvalidValue, VALUES, type Value, shownName, shownTable, valueNamed } from "./values.js";
+import { DEFAULT_ACCOUNT, InvalidValue, VALUES, type Value, shownName, shownTable, valueNamed } from "./values.js";
 import { Vault, connectionString } from "./vault.js";
-
-export type { AzureDeps };
 
 export const FORMS = [
   ["", "asks for each value in the terminal, then runs the forms below in order"],
@@ -30,7 +29,7 @@ export const FORMS = [
 /** The secrets another person can supply, and the vault's names for them. */
 const SECRETS = ["database-password", "idp-client-secret"] as const;
 
-export const usage = () => `Usage:\n${FORMS.map(([form, what]) => `  ${`npm run setup:azure${form && ` -- ${form}`}`.padEnd(56)}${what}`).join("\n")}`;
+const usage = () => `Usage:\n${FORMS.map(([form, what]) => `  ${`npm run setup:azure${form && ` -- ${form}`}`.padEnd(56)}${what}`).join("\n")}`;
 
 /** The setup command. Throws `SetupStopped` when it stops part-way, and `UsageError` for wrong arguments. */
 export async function setupAzure(args: string[], deps: AzureDeps): Promise<void> {
@@ -156,7 +155,14 @@ async function tables(o: Opened, mayOpen: boolean): Promise<void> {
 
 /** `secret`: one secret another person supplied, from the terminal straight into the vault. */
 async function putSecret(run: Run, name: (typeof SECRETS)[number]): Promise<void> {
-  // Asked for first, so a terminal that cannot hide it stops this before anything else happens.
+  const store = new Store(run.deps.files);
+  const app = store.current();
+  const values = app ? store.read(app)!.values : {};
+  // The secret is stored with the client ID it belongs to, so one for an earlier registration is never used with another.
+  if (name === "idp-client-secret" && !values["client-id"]) {
+    throw new SetupStopped(`Save the Application (client) ID this secret belongs to first: npm run setup:azure -- set client-id <Application (client) ID>${values["sign-in-by"] === "setup" ? "\nThis Deployment's Sign-in is registered by setup, which makes its own secret. For another person's: npm run setup:azure -- set sign-in-by administrator" : ""}`);
+  }
+  // Asked for before Azure is called, so a terminal that cannot hide it stops this before anything else happens.
   const what = name === "database-password" ? "The Database account's password" : "The client secret's Value";
   const value = run.hide(await run.deps.ask({ key: name, text: `${what} (hidden)`, hidden: true }));
   if (!value) throw new SetupStopped("Nothing was typed, so nothing was changed.");
@@ -166,11 +172,11 @@ async function putSecret(run: Run, name: (typeof SECRETS)[number]): Promise<void
   const vault = group && (await findResources(o.azure, group, o.app, markOf(o.subscription.id, group, o.app))).find((r) => r.key === "vault" && r.state === "ours");
   if (!vault) throw new SetupStopped("The Deployment has no vault yet. Run apply first: it makes the vault, then says when this secret is needed.");
   const target = await Vault.open(o.azure, vault.name, true);
-  if (name === "idp-client-secret") await target.put("IDP-CLIENT-SECRET", value);
+  if (name === "idp-client-secret") await target.put("IDP-CLIENT-SECRET", value, { [CLIENT_TAG]: values["client-id"]! });
   else {
     const server = await findServer(o);
     const database = await findDatabase(o, server);
-    await target.put("DATABASE-URL", connectionString({ server: server.address, database, account: o.saved.values["database-account"] ?? "sqlmcp_reader", password: value }));
+    await target.put("DATABASE-URL", connectionString({ server: server.address, database, account: o.saved.values["database-account"] ?? DEFAULT_ACCOUNT, password: value }));
   }
   run.say(`Stored in the vault ${vault.name}. ${o.saved.approved ? `Carry on with: npm run setup:azure -- apply ${o.saved.approved.code}` : "Make a plan to use it: npm run setup:azure -- plan"}`);
 }
@@ -178,10 +184,18 @@ async function putSecret(run: Run, name: (typeof SECRETS)[number]): Promise<void
 /** The form with no arguments: the same values and steps, asked for in the terminal. */
 async function interactive(run: Run): Promise<void> {
   const { deps } = run;
-  const ask = async (value: Value, extra: Partial<Prompt>) => {
+  const ask = async (value: Value, offered: string[] | undefined, saved: string | undefined) => {
+    // "The only one there is" is no answer when there are several.
+    const fallback = offered && offered.length > 1 ? undefined : value.default;
+    const enter = saved === undefined && fallback ? `\n  Press Enter for: ${fallback}.` : "";
     for (;;) {
-      const answer = await deps.ask({ key: value.name, text: `${value.name}: ${value.purpose}.\n  From: ${value.source}.\n  ${value.name}`, ...extra });
-      if (!answer && value.default) return;
+      const answer = await deps.ask({
+        key: value.name,
+        text: `${value.name}: ${value.purpose}.\n  From: ${value.source}.${enter}\n  ${value.name}`,
+        ...(offered && offered.length > 0 ? { choices: offered } : {}),
+        ...(saved === undefined ? {} : { default: saved || "none" }),
+      });
+      if (!answer && fallback) return;
       try {
         save(run, value, answer);
         return;
@@ -192,15 +206,14 @@ async function interactive(run: Run): Promise<void> {
     }
   };
   const yes = async (key: string, text: string) => (await deps.ask({ key, text: `${text} (yes/no)`, default: "no" })).toLowerCase() === "yes";
-  /** Runs a form, and if the firewall blocks it, asks before running it again with the firewall opened. */
-  const opening = async <T>(work: (mayOpen: boolean) => Promise<T>): Promise<T> => {
+  /** Runs a form, and if the firewall blocks it, asks before running it again with the firewall opened. `refused` is for a no. */
+  const opening = async <T>(work: (mayOpen: boolean) => Promise<T>, refused: (address: string) => T): Promise<T> => {
     try {
       return await work(false);
     } catch (e) {
       if (!(e instanceof FirewallBlocked)) throw e;
-      run.say(e.message);
-      if (!(await yes("open-firewall", "Add a temporary firewall rule for this computer, read the Database, and remove the rule?"))) throw e;
-      return await work(true);
+      run.say(`The Database server's firewall blocks this computer (${e.address}).`);
+      return (await yes("open-firewall", "Add a temporary firewall rule for this one address, read the Database, and remove the rule?")) ? await work(true) : refused(e.address);
     }
   };
 
@@ -219,14 +232,21 @@ async function interactive(run: Run): Promise<void> {
     if (value.default && saved === undefined && offered?.length === 1) continue;
     if (value.name === "client-id" && store.require().saved.values["sign-in-by"] !== "administrator") continue;
     if (value.name === "tables" && (await yes("list-tables", "List the Database's tables and columns, by name only, to choose from?"))) {
-      await opening(async (mayOpen) => tables(await openDeployment(run), mayOpen));
+      await opening(
+        async (mayOpen) => tables(await openDeployment(run), mayOpen),
+        () => run.say("The tables are not listed. Type them instead."),
+      );
     }
-    const fallback = saved !== undefined ? saved || "none" : undefined;
-    await ask(value, { ...(offered && offered.length > 0 && value.name !== "resource-group" ? { choices: offered } : {}), ...(fallback !== undefined ? { default: fallback } : {}) });
+    await ask(value, value.name === "resource-group" ? undefined : offered, saved);
     // What there is to choose from depends on the subscription and the server.
     if (value.name === "subscription" || value.name === "database-server") choices = await check(run);
   }
-  const code = await opening(async (mayOpen) => plan(await openDeployment(run), mayOpen));
+  const code = await opening(
+    async (mayOpen) => plan(await openDeployment(run), mayOpen),
+    (address) => {
+      throw new SetupStopped(`Setup cannot make a plan while the Database server's firewall blocks this computer, so nothing was changed. Your answers are saved. Run npm run setup:azure again and say yes, or ask whoever looks after the server to let ${address} in.`);
+    },
+  );
   if (!(await yes("apply", "Run this plan?"))) throw new SetupStopped(`Nothing was changed. To run this plan later: npm run setup:azure -- apply ${code}`);
   await apply(await openDeployment(run), code);
 }

@@ -18,7 +18,7 @@ export interface AzureDeps {
   /** The Azure CLI, started with an argument array and no shell. */
   az(args: string[]): Promise<RunResult>;
   connect(target: SqlTarget, auth: SqlAuth): Promise<SqlSession>;
-  /** Used for Key Vault alone, so a secret goes in a request's body and never on a command line. */
+  /** Used for Key Vault, so a secret goes in a request's body and never on a command line, and for Microsoft Graph. */
   fetch: typeof fetch;
   script(path: CheckScript, url: string): Promise<RunResult>;
   ask(prompt: Prompt): Promise<string>;
@@ -89,4 +89,5 @@ export class Run {
   }
 }
 
-const interrupted = () => new SetupStopped("setup was interrupted. Run the same command again to carry on from here.");
+export const INTERRUPTED = "setup was interrupted. Run the same command again to carry on from here.";
+const interrupted = () => new SetupStopped(INTERRUPTED);

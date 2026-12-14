@@ -50,8 +50,15 @@ LEFT JOIN sys.columns c ON p.class = 1 AND p.minor_id > 0 AND c.object_id = p.ma
 WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(${quoteText(account)})
 ORDER BY p.class, schema_name, object_name, column_name, p.permission_name;`;
 
+/** The roles the account was added to. Setup adds it to none, and what a role may read is not among its own grants. */
+export const rolesSql = (account: string) => `SELECT r.name AS role_name
+FROM sys.database_role_members m
+JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+WHERE m.member_principal_id = DATABASE_PRINCIPAL_ID(${quoteText(account)})
+ORDER BY r.name;`;
+
 export type Held = { class: number; state: string; permission_name: string; schema_name: string | null; object_name: string | null; column_name: string | null };
-export type Account = { state: "absent" } | { state: "unmarked" } | { state: "ours"; held: Held[] };
+export type Account = { state: "absent" } | { state: "unmarked" } | { state: "ours"; held: Held[]; roles: string[] };
 
 /** What the Database holds that a plan depends on. */
 export type DatabaseView = { tables: CatalogTable[]; publicReads: string[]; account: Account };
@@ -72,7 +79,9 @@ export async function readAccount(session: SqlSession, account: string, mark: st
   const [user] = await session.query<{ type: string; authentication_type: number; mark: string | null }>(userSql(account));
   if (!user) return { state: "absent" };
   if (user.mark !== mark) return { state: "unmarked" };
-  return { state: "ours", held: await session.query<Held>(heldSql(account)) };
+  const held = await session.query<Held>(heldSql(account));
+  const roles = await session.query<{ role_name: string }>(rolesSql(account));
+  return { state: "ours", held, roles: roles.map((r) => r.role_name) };
 }
 
 export async function readDatabase(session: SqlSession, account: string, mark: string): Promise<DatabaseView> {

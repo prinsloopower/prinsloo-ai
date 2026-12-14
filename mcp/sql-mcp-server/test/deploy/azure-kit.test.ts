@@ -74,9 +74,9 @@ describe("Claude's skill for Azure", () => {
       for (const command of ["az keyvault secret show", "az keyvault secret download", "az keyvault secret list", "az account get-access-token"]) {
         expect(deny, command).toContain(`${shell}(${command} *)`);
       }
+      // The star after `setup:azure` matches npm's own `--`, which PowerShell drops, or nothing.
       for (const command of ["az *", "npm run setup:azure *apply *", "npm run setup:azure *remove *", "npm run setup:azure *open-firewall*"]) expect(ask, command).toContain(`${shell}(${command})`);
     }
-    // Typed with or without npm's own `--`, which PowerShell drops.
     // They only narrow: the kit approves nothing on the person's behalf.
     expect(allow ?? []).toEqual([]);
     expect(read("docs/security-material/azure.md")).toMatch(/match(?:es)? the text of a command[^.]*mistake[^.]*not a determined attempt/);
@@ -84,6 +84,23 @@ describe("Claude's skill for Azure", () => {
 });
 
 describe("the Azure guide", () => {
+  it("azure_guide_discloses_the_rule_before_the_plan", () => {
+    const section = (title: string) => guide().split(/^## /m).find((s) => s.startsWith(title)) ?? "";
+    for (const title of ["Deploy with Claude", "Deploy without Claude"]) {
+      const text = section(title);
+      // The one change that can come before the plan has its own yes, and no sentence says nothing can.
+      const rule = text.search(/temporary (?:firewall )?rule/);
+      expect(rule, title).toBeGreaterThan(-1);
+      expect(rule, title).toBeLessThan(text.search(/\bthe plan\b/));
+      expect(text, title).toMatch(/its own yes/);
+    }
+    for (const [page, text] of [["the guide", guide()], ["the Security material", read("docs/security-material/azure.md")]] as const) {
+      for (const sentence of text.split(/(?<=[.!?])\s+/).filter((s) => /(?:nothing|no change)[^.]*(?:before|until)/i.test(s) && /creat|chang/.test(s))) {
+        expect(sentence, page).toMatch(/temporary|except|but/);
+      }
+    }
+  });
+
   it("azure_guide_values_match_code", () => {
     const rows = table(guide(), "## What you are asked for");
     expect(rows).toEqual(VALUES.map((v) => [`\`${v.name}\``, v.purpose, v.source, v.default ?? "none: you are asked"]));
@@ -120,13 +137,11 @@ describe("the Azure reference page", () => {
     await w.run("set", "tables", "sales.orders");
     await w.run("apply", await w.plan());
     await w.run("remove", await w.removal());
-    const commands = w.calls.filter((c) => !/^(?:version|bicep|account)$/.test(c[0]!) && !(c[0] === "rest" && (c[2] === "get" || c[4]!.includes("checkMember"))));
-    const named = new Set(
-      commands.map((c) => {
-        if (c[0] === "rest") return `az rest --method ${c[2]} ${c[4]!.replace("https://graph.microsoft.com/v1.0", "").replace(/object-\d+/, "<object id>")}`;
-        return `az ${c.slice(0, c.findIndex((a) => a.startsWith("-"))).join(" ")}`;
-      }),
-    );
+    const commands = w.calls.filter((c) => !/^(?:version|bicep|account)$/.test(c[0]!) && !(c[0] === "rest" && c[2] === "get"));
+    const named = new Set([
+      ...commands.map((c) => (c[0] === "rest" ? `az rest --method ${c[2]}` : `az ${c.slice(0, c.findIndex((a) => a.startsWith("-"))).join(" ")}`)),
+      ...w.graphRequests.filter((r) => !r.startsWith("GET ") && !r.includes("checkMember")).map((r) => r.replace(/object-\d+/, "<object id>")),
+    ]);
     expect(named.size).toBeGreaterThanOrEqual(13);
     for (const command of named) expect(how, command).toContain(command);
     for (const secret of ["SERVER-SECRET", "DATABASE-URL", "IDP-CLIENT-SECRET"]) expect(how, secret).toContain(`PUT https://<vault>.vault.azure.net/secrets/${secret}`);

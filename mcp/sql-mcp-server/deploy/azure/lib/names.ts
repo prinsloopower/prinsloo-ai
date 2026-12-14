@@ -9,7 +9,7 @@ export function canonical(value: unknown): string {
   );
 }
 
-/** The tag on an Azure resource, and the extended property on the Database account, that hold the mark. */
+/** The tag on an Azure resource, and the extended property on the Database account, that hold the mark. Setup's other names start with it. */
 export const MARK = "sql-mcp-setup";
 /** How setup knows its own: this Deployment's subscription, resource group and app name, in lower case because Azure ignores case. */
 export const markOf = (subscription: string, group: string, app: string) => `${subscription}/${group}/${app}`.toLowerCase();

@@ -8,7 +8,7 @@ This section is for a Security reviewer of a Deployment on Azure, which serves M
 - The Container App reads them through a managed identity of its own, which can read secrets in that one vault and do nothing else.
 - Every deploy starts a new revision of the Container App, which reads every secret again, and the Operator confirms a rotated secret is live.
 - The Database server's firewall must let Azure services in, which lets any Azure-hosted client reach its login endpoint, though not past authentication.
-- The setup command makes every change from a plan the Operator approves, and touches nothing it did not make. Claude can run it for the Operator, and is never shown a secret or a row.
+- The setup command makes its changes from a plan the Operator approves, and changes nothing that it did not make. One change can come before the plan: a temporary firewall rule for the Operator's computer, which needs its own yes. Claude can run it for the Operator, and is never shown a secret or a row.
 - Audit records go to a Log Analytics workspace in the Operator's subscription, kept for as many days as the Operator chooses, at least 30.
 
 ## Who holds which role
@@ -62,8 +62,8 @@ The Container App serves HTTPS only. Its ingress redirects plain HTTP to HTTPS, 
 
 `npm run setup:azure` makes a Deployment and changes or removes it. It runs on the Operator's own computer, with the Operator's own Azure sign-in, so it can do what that person can do and no more. It is a separate program from the Server, which never runs any of it.
 
-- **A plan before any change.** It prints what it will create, change and grant, with a code. It makes those changes only when it is given that code, and refuses if the values, the grants or what is in Azure have changed since.
-- **What it can reach.** In Azure, the resource group it was given, the Database server's firewall, and the registration of resource providers for the subscription. In Entra ID, one application registration and its entry in the directory. In the Database, one account and its grants. [The Azure reference page](../../deploy/azure/operating.md) lists every change, with the call or SQL behind it.
+- **A plan first.** It prints what it will create, change and grant, with a code. It makes those changes only when it is given that code, and refuses if the values, the grants or what is in Azure have changed since. Only the temporary firewall rule below can come before the plan.
+- **What it can reach.** In Azure, the resource group it was given, the Database server's firewall, and the registration of resource providers for the subscription. In Entra ID, in the directory of the chosen subscription, one application registration and its entry in the directory. In the Database, one account and its grants. [The Azure reference page](../../deploy/azure/operating.md) lists every change, with the call or SQL behind it.
 - **What it leaves alone.** It marks what it makes, and changes or deletes nothing without this Deployment's mark. It never deletes a resource group, a Database server or a database, never gives a role beyond the two above, never lifts a denial, and never changes whether the Database server accepts public connections or sign-in with a password.
 - **How it signs in to the Database.** With an access token for the Operator's own Azure sign-in, over an encrypted connection whose certificate is checked. It asks for no administrator password. It reads SQL Server's catalog: the names and types of tables and columns, and who is granted what. It reads no row of any table.
 - **The firewall.** When the Database server's firewall blocks the Operator's computer, setup adds a rule for that one address and removes it when the command ends, after a failure or an interruption too. If the command is killed outright, the rule stays until setup next runs. Reading the Database needs the Operator's yes to that rule. Approving a plan includes it.

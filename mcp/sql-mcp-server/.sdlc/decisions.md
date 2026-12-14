@@ -1512,4 +1512,9 @@ Rationale: the spec leaves these open, or a test on a real shell or a real servi
 - **When two people must each do a part, `apply` asks for both at once,** so one round of messages is enough.
 - **Claude never starts the skill by itself.** Only typing `/deploy-azure` does.
 - **`operating.md` keeps the old guide's section numbers,** so its tests and the Security material still point at the right places. The table of changes comes before them.
-Alternatives rejected: documenting a different command for each shell; failing a finished Deployment over a leftover rule.
+- **`remove` goes ahead without the Database.** If the database or its server is gone, public access is off, or it cannot be reached, setup deletes everything else and prints the SQL that drops the account. Otherwise a Deployment that bills could not be removed.
+- **An approved code still works after a newer plan is made,** until `apply` finishes or `remove` runs. It runs only what its own plan showed, and is refused if a value has changed since.
+- **A client secret setup made is replaced by the first `apply` in its last 60 days.** The old one is deleted only once the Server runs with the new one, so nobody's Sign-in is interrupted.
+- **What a person may not see is marked NOT CHECKED, and does not stop the plan.** Deleted vaults and resource providers belong to the subscription, so someone with rights on the resource group alone may not see them. If one is in the way, stage 1 stops and says what to do.
+- **A role the Database account was added to is shown, not undone.** The plan warns that the Agent can read what the role can, and gives the SQL.
+Alternatives rejected: documenting a different command for each shell; failing a finished Deployment over a leftover rule; keeping `remove` back until the Database answers.

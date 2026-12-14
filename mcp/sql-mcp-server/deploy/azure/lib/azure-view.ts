@@ -1,8 +1,8 @@
-import { Azure, isForbidden } from "./az.js";
+import { type Azure, CallFailed, isForbidden } from "./az.js";
 import { SetupStopped } from "./deps.js";
+import type { Graph } from "./graph.js";
 import { MARK, PROVIDERS, type ResourceKey, resourcesOf } from "./names.js";
 
-const GRAPH = "https://graph.microsoft.com/v1.0";
 const SQL_API = "2021-11-01";
 
 export type Subscription = { id: string; name: string; tenantId: string };
@@ -58,6 +58,10 @@ export async function databases(azure: Azure, server: SqlServer): Promise<string
   return all.map((d) => d.name).filter((n) => n !== "master");
 }
 
+/** Where a resource group is, as Azure gives it. */
+const groupUrl = (subscription: string, group: string) => `/subscriptions/${subscription}/resourcegroups/${group}?api-version=2021-04-01`;
+export const groupExists = async (azure: Azure, group: string) => (await azure.get(groupUrl(azure.subscription!, group))) !== undefined;
+
 export async function groups(azure: Azure): Promise<Group[]> {
   const all = await azure.list<Group>(`/subscriptions/${azure.subscription}/resourcegroups?api-version=2021-04-01`);
   return all.map(({ name, location }) => ({ name, location }));
@@ -72,16 +76,34 @@ export async function allowsAzureServices(azure: Azure, server: SqlServer): Prom
   return rules.some((r) => r.properties.startIpAddress === "0.0.0.0" && r.properties.endIpAddress === "0.0.0.0");
 }
 
-export async function missingProviders(azure: Azure): Promise<string[]> {
+/** The resource providers that are not registered, and those whose state this person may not see. */
+export async function missingProviders(azure: Azure): Promise<{ missing: string[]; unseen: string[] }> {
   const states = await Promise.all(
-    PROVIDERS.map(async (p) => (await azure.get<{ registrationState: string }>(`/subscriptions/${azure.subscription}/providers/${p}?api-version=2021-04-01`))?.registrationState),
+    PROVIDERS.map((p) =>
+      azure.get<{ registrationState: string }>(`/subscriptions/${azure.subscription}/providers/${p}?api-version=2021-04-01`).then(
+        (found) => found?.registrationState,
+        (e) => {
+          if (isForbidden(e)) return "unseen";
+          throw e;
+        },
+      ),
+    ),
   );
-  return PROVIDERS.filter((_, i) => states[i] !== "Registered");
+  return { missing: PROVIDERS.filter((_, i) => states[i] !== "Registered" && states[i] !== "unseen"), unseen: PROVIDERS.filter((_, i) => states[i] === "unseen") };
 }
+
+/** Registering one is a right on the subscription, which rights on a resource group do not give. */
+export const mayRegisterProviders = (azure: Azure, providers: string[]) => may(azure, `/subscriptions/${azure.subscription}`, providers.map((p) => `${p}/register/action`));
+export const askToRegister = (providers: string[]) =>
+  `That is a right on the whole subscription. Ask whoever manages it to run, once: ${providers.map((p) => `az provider register --namespace ${p}`).join(", then ")}`;
 
 /** Whether the person may do each action at a scope: a resource group, a server or the subscription. */
 export async function may(azure: Azure, scope: string, actions: string[]): Promise<boolean> {
-  const held = await azure.list<{ actions: string[]; notActions: string[] }>(`${scope}/providers/Microsoft.Authorization/permissions?api-version=2022-04-01`);
+  const held = await azure.list<{ actions: string[]; notActions: string[] }>(`${scope}/providers/Microsoft.Authorization/permissions?api-version=2022-04-01`).catch((e) => {
+    // Someone with no rights at a scope may not ask what they are.
+    if (isForbidden(e)) return [];
+    throw e;
+  });
   const covers = (pattern: string, action: string) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i").test(action);
   return actions.every((a) => held.some((h) => h.actions.some((p) => covers(p, a)) && !h.notActions.some((p) => covers(p, a))));
 }
@@ -99,31 +121,36 @@ export const ASSIGN_ACTIONS = ["Microsoft.Authorization/roleAssignments/write"];
 export const FIREWALL_ACTIONS = ["Microsoft.Sql/servers/firewallRules/write", "Microsoft.Sql/servers/firewallRules/delete"];
 
 /** The object id, in Entra ID, of the person running setup. */
-export async function myId(azure: Azure): Promise<string> {
-  const me = await azure.get<{ id: string }>(`${GRAPH}/me?$select=id`);
-  if (!me) throw new SetupStopped("Setup needs a person's Azure sign-in, not a service principal's. Run az login, then run the same command again.");
-  return me.id;
+export async function myId(graph: Graph): Promise<string> {
+  try {
+    const me = await graph.get<{ id: string }>("/me?$select=id");
+    if (me) return me.id;
+  } catch (e) {
+    // What Microsoft Graph answers to a sign-in that is not a person's.
+    if (!(e instanceof CallFailed && e.status === 400)) throw e;
+  }
+  throw new SetupStopped("Setup needs a person's Azure sign-in, not a service principal's. Run az login, then run the same command again.");
 }
 
 /** Whether the person is the server's Microsoft Entra administrator, or in the group that is. */
-export async function isDatabaseAdmin(azure: Azure, server: SqlServer, me: string): Promise<boolean> {
+export async function isDatabaseAdmin(graph: Graph, server: SqlServer, me: string): Promise<boolean> {
   if (!server.admin) return false;
   if (server.admin.sid === me) return true;
   if (!server.admin.isGroup) return false;
-  const found = await azure.send<{ value: string[] }>("post", `${GRAPH}/me/checkMemberGroups`, { groupIds: [server.admin.sid] });
+  const found = await graph.send<{ value: string[] }>("POST", "/me/checkMemberGroups", { groupIds: [server.admin.sid] });
   return found.value.includes(server.admin.sid);
 }
 
 const APP_ROLES = new Set(["Global Administrator", "Application Administrator", "Cloud Application Administrator", "Application Developer"]);
 
 /** Whether the person may register an application: the directory lets every member, or a role lets them. */
-export async function mayRegister(azure: Azure): Promise<boolean> {
-  const policy = await azure.get<{ defaultUserRolePermissions?: { allowedToCreateApps?: boolean } }>(`${GRAPH}/policies/authorizationPolicy?$select=defaultUserRolePermissions`).catch((e) => {
+export async function mayRegister(graph: Graph): Promise<boolean> {
+  const policy = await graph.get<{ defaultUserRolePermissions?: { allowedToCreateApps?: boolean } }>("/policies/authorizationPolicy?$select=defaultUserRolePermissions").catch((e) => {
     if (isForbidden(e)) return undefined;
     throw e;
   });
   if (policy?.defaultUserRolePermissions?.allowedToCreateApps) return true;
-  const roles = await azure.list<{ displayName: string }>(`${GRAPH}/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=displayName`);
+  const roles = await graph.list<{ displayName: string }>("/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=displayName");
   return roles.some((r) => APP_ROLES.has(r.displayName));
 }
 
@@ -144,13 +171,19 @@ export async function findResources(azure: Azure, group: string, app: string, ma
 }
 
 export type DeletedVault = { name: string; location: string; ours: boolean };
-/** A soft-deleted vault of this name. Names are the same for the same resource group and app name alone. */
-export async function deletedVault(azure: Azure, name: string, mark: string): Promise<DeletedVault | undefined> {
-  const all = await azure.list<{ name: string; properties: { location: string; tags?: Record<string, string> | null } }>(
-    `/subscriptions/${azure.subscription}/providers/Microsoft.KeyVault/deletedVaults?api-version=2023-07-01`,
-  );
-  const vault = all.find((v) => v.name === name);
-  return vault && { name, location: vault.properties.location, ours: vault.properties.tags?.[MARK] === mark };
+/**
+ * A soft-deleted vault of this name. Names are the same for the same resource group and app name alone.
+ * Seeing deleted vaults is a right on the subscription: "unseen" is the answer for a person without it.
+ */
+export async function deletedVault(azure: Azure, name: string, mark: string): Promise<DeletedVault | "unseen" | undefined> {
+  try {
+    const all = await azure.list<{ name: string; properties: { location: string; tags?: Record<string, string> | null } }>(
+      `/subscriptions/${azure.subscription}/providers/Microsoft.KeyVault/deletedVaults?api-version=2023-07-01`,
+    );
+    const vault = all.find((v) => v.name === name);
+    return vault && { name, location: vault.properties.location, ours: vault.properties.tags?.[MARK] === mark };
+  } catch (e) {
+    if (isForbidden(e)) return "unseen";
+    throw e;
+  }
 }
-
-export const graph = (path: string) => `${GRAPH}${path}`;

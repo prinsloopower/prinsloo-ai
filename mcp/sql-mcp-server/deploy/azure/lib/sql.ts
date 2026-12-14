@@ -32,7 +32,7 @@ export async function connectSql(target: SqlTarget, auth: SqlAuth): Promise<SqlS
 }
 
 /** Why a connection failed, as far as setup acts on it. */
-export type ConnectProblem = { kind: "firewall"; address: string } | { kind: "public_access_off" | "paused" | "refused" | "unreachable" };
+export type ConnectProblem = { kind: "firewall"; address: string } | { kind: "public_access_off" | "paused" | "no_answer" | "refused" | "unreachable" };
 
 /** SQL Server's own words decide, because at connect time the driver keeps no error number. */
 export function connectProblem(error: unknown): ConnectProblem {
@@ -40,8 +40,9 @@ export function connectProblem(error: unknown): ConnectProblem {
   const address = /Client with IP address '([\d.]+)' is not allowed/.exec(message)?.[1];
   if (address) return { kind: "firewall", address };
   if (/Deny Public Network Access/i.test(message)) return { kind: "public_access_off" };
-  // A paused database answers this, or does not answer in time, until it has woken.
-  if (/is not currently available/i.test(message) || code === "ETIMEOUT") return { kind: "paused" };
+  if (/is not currently available/i.test(message)) return { kind: "paused" };
+  // A paused database can also do this while it wakes, and so does a network that blocks the port.
+  if (code === "ETIMEOUT") return { kind: "no_answer" };
   if (/Login failed|Cannot open database|The login failed/i.test(message)) return { kind: "refused" };
   return { kind: "unreachable" };
 }

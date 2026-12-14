@@ -44,7 +44,7 @@ npm run setup:azure -- remove [<plan code>]  without a code, shows what would be
   exit:  0 done; 1 stopped, with what happened and what to do; 2 wrong arguments
 ```
 
-Every form but the first runs without a prompt, because Claude's shell cannot answer one. `secret` is the exception: it needs a terminal that can hide input, and refuses otherwise, as Cloudflare's does (D-109). It works the same from PowerShell, Windows Terminal, Git Bash, macOS and Linux. It starts the Azure CLI with an argument array and no shell, so no id is rewritten and no value is quoted by hand. On Windows the CLI is a `.cmd` file, which Node will not start without a shell, so setup finds that file and runs the Python beside it, as the file itself does. Every `az` call names the subscription, and the CLI's own default is never changed.
+Every form but the first runs without a prompt, because Claude's shell cannot answer one. `secret` is the exception: it needs a terminal that can hide input, and refuses otherwise, as Cloudflare's does (D-109). It works the same from PowerShell, Windows Terminal, Git Bash, macOS and Linux. It starts the Azure CLI with an argument array and no shell, so no id is rewritten and no value is quoted by hand. On Windows the CLI is a `.cmd` file, which Node will not start without a shell, so setup finds that file and runs the Python beside it, as the file itself does. Every `az` call names the subscription, and the CLI's own default is never changed. Requests to Entra ID go to Microsoft Graph with a token for that subscription's directory, because `az rest` would use the default subscription's.
 
 ### The values
 One table in code holds each value's name, purpose, where to get it, default and check. The prompts, `values` and the guide's table all come from it, and a test keeps the guide's equal. Saved values go to `<app name>.setup.json` in the kit's folder. It is gitignored and never holds a secret. Losing it loses nothing: setup finds its own resources by their mark, and asks for the values again.
@@ -68,7 +68,7 @@ One table in code holds each value's name, purpose, where to get it, default and
 | who makes the Database account, and who registers Sign-in | setup, unless `check` finds the person running it cannot, or they say another person will |
 
 ### check
-It reports each of these as ready, or as missing with one thing to do about it: the Azure CLI (2.54.0 or later) and Bicep, the Azure sign-in, the roles stage 1 needs on the resource group or subscription, the resource providers the templates use, whether the person is a Microsoft Entra administrator of the Database server, whether they may register an application, the server's public network access, whether it accepts SQL sign-in, the firewall's "Allow Azure services", and any firewall rule an earlier run left. It changes nothing, except that it removes such a leftover rule of this Deployment's when no other run is using it.
+It reports each of these as ready, or as missing with one thing to do about it: the Azure CLI (2.54.0 or later) and Bicep, the Azure sign-in, the roles stage 1 needs on the resource group or subscription, the resource providers the templates use and the right to register those that are missing, whether the person is a Microsoft Entra administrator of the Database server, whether they may register an application, the server's public network access, whether it accepts SQL sign-in, the firewall's "Allow Azure services", and any firewall rule an earlier run left. It changes nothing, except that it removes such a leftover rule of this Deployment's when no other run is using it.
 
 If public network access is off, every form that needs the Database stops, says where the setting is, and says that turning it on reaches every database on that server and wakes its old firewall rules (D-181).
 
@@ -83,7 +83,7 @@ Setup signs in to the Database with the person's own Azure sign-in, by access to
 - the network changes;
 - the tables and columns to grant or revoke, any columns left out, and the tables `public` can already read;
 - the Boundary, the Row limit and the retention;
-- the Entra registration, and the day its client secret expires, one year on. The code covers the year, not the day;
+- the Entra registration, and the day its client secret expires: one year on for a new one, its own day for one that is kept. The code does not cover the day;
 - anything another person must do, and anything setup could not read and so could not check.
 
 **The plan's code** is a digest of two things: what the Deployment will be, and what was there when the plan was made. Each plan also adds a random value, kept in the setup file, so a code from before a `remove` never matches again. The first time `apply` gets a code, it works both out again and refuses if either differs. Then it saves the code as approved. When the same code is given again, it checks only that what the Deployment will be is unchanged, and that whatever now exists carries the mark. An approval lasts until `apply` finishes or `remove` runs. After that the code is refused, so a grant the Database administrator has since revoked by hand never comes back without a new plan showing it. So a run that stopped can carry on, and a changed value or grant needs a new plan and a new yes. A client ID or secret that another person supplies later is named in the plan as still to come, and setting it does not change the code.
@@ -101,7 +101,7 @@ Setup signs in to the Database with the person's own Azure sign-in, by access to
 10. Runs `smoke.mjs` and `smoke-signin.mjs`. A failure is named with its likely cause and what to do.
 11. Prints the connector address and what to send Staff members.
 
-**A stop between making a secret and storing it** loses that secret, so a later run tests what the vault holds. It keeps the vault's `DATABASE-URL` when its server, database and account are the planned ones and it signs in. If any of the three differs, or the Database refuses the sign-in, setup gives its own account in the planned Database a new password and writes a new `DATABASE-URL`. A network failure is not a refusal: setup stops and changes nothing. `IDP-CLIENT-SECRET` carries the id of its key in Entra ID as a tag. If the registration has no such key, or it has expired, setup makes a new one and deletes any it made that the vault does not name. A replaced secret always runs stage 2, so the Server reads it at once.
+**A stop between making a secret and storing it** loses that secret, so a later run tests what the vault holds. It keeps the vault's `DATABASE-URL` when its server, database and account are the planned ones and it signs in. If any of the three differs, or the Database refuses the sign-in, setup gives its own account in the planned Database a new password and writes a new `DATABASE-URL`. A network failure is not a refusal: setup stops and changes nothing. `IDP-CLIENT-SECRET` carries the id of its key in Entra ID as a tag. If the registration has no such key, or it is in its last 60 days, setup makes a new one, and deletes any other it made once the Server runs with it. A secret another person supplies is stored with its client ID as a tag, and is never used with another. A replaced secret always runs stage 2, so the Server reads it at once.
 
 **A changed Database or account** leaves the old account behind. The plan names it, and gives the SQL that drops it.
 
@@ -115,7 +115,7 @@ Setup signs in to the Database with the person's own Azure sign-in, by access to
 - **The secret itself** goes into the vault from the Operator's own terminal, because only the Operator's account may write there: `npm run setup:azure -- secret database-password` or `secret idp-client-secret`, after stage 1. How the other person gets it to the Operator is for their organisation. `apply` stops at the step that needs it, and carries on with the same code once it is there.
 
 ### remove
-It deletes, when they carry the mark: the Container App, its environment, the workspace, the identity, the vault (purged when the person's rights allow), the Database account and the Entra registration. Then it deletes the three files setup wrote. It opens and closes the firewall as `apply` does. It never deletes a resource group, a database or a Database server. It prints what is left, with the SQL or steps for anything another person made.
+It deletes, when they carry the mark: the Container App, its environment, the workspace, the identity, the vault (purged when the person's rights allow), the Database account and the Entra registration. Then it deletes the three files setup wrote. It opens and closes the firewall as `apply` does. It never deletes a resource group, a database or a Database server. It prints what is left, with the SQL or steps for anything another person made. A Database that is gone or cannot be reached does not stop it: the rest goes, and it prints the SQL that drops the account.
 
 ### Secrets
 Setup holds each secret in memory and sends it only in the body of a request to the Database or to Key Vault. No secret or access token is printed, written to a file, put in an argument, or included in an error message. `az` output that can hold one is read by setup and never passed on.
@@ -172,34 +172,34 @@ The product owner deploys from a fresh clone, in a new Claude Code session opene
 ## Tasks
 
 ### T-001 — Every value is explained, checked and saved without a secret
-Verified by: azure_values_each_say_purpose_and_source, azure_set_rejects_invalid_values, azure_setup_file_never_holds_a_secret, azure_setup_files_are_gitignored
+Verified by: azure_values_each_say_purpose_and_source, azure_set_rejects_invalid_values, azure_boundary_file_fits_one_parameter, azure_setup_file_never_holds_a_secret, azure_setup_files_are_gitignored
 
 ### T-002 — check says what is ready and what to do about what is not
-Verified by: azure_check_names_each_missing_requirement, azure_check_changes_nothing_but_its_leftover_rule, azure_cli_runs_without_a_shell, azure_calls_always_name_the_subscription, azure_stops_when_public_access_is_off
+Verified by: azure_check_names_each_missing_requirement, azure_check_changes_nothing_but_its_leftover_rule, azure_check_reports_provider_rights, azure_cli_runs_without_a_shell, azure_calls_always_name_the_subscription, azure_directory_calls_follow_the_subscription, azure_cli_output_is_read_as_utf8, azure_stops_when_public_access_is_off
 
 ### T-003 — Reading the Database shows names only, and opens the firewall only when told to
-Verified by: azure_tables_reads_catalog_names_only, azure_reads_stop_at_firewall_without_option, azure_firewall_rule_removed_after_every_outcome, azure_leftover_rule_removed_by_next_run, azure_rule_in_use_is_left_alone, azure_waits_for_a_paused_database
+Verified by: azure_tables_reads_catalog_names_only, azure_reads_stop_at_firewall_without_option, azure_firewall_rule_removed_after_every_outcome, azure_leftover_rule_removed_by_next_run, azure_rule_in_use_is_left_alone, azure_waits_for_a_paused_database, azure_blocked_port_is_not_called_a_pause
 
 ### T-004 — The Database account holds exactly the planned grants
-Verified by: azure_account_passes_server_account_check, azure_account_grants_exactly_the_plan, azure_account_and_mark_are_made_together, azure_unmarked_account_is_never_touched, azure_account_names_are_quoted_safely
+Verified by: azure_account_passes_server_account_check, azure_account_grants_exactly_the_plan, azure_account_and_mark_are_made_together, azure_account_roles_are_read, azure_unmarked_account_is_never_touched, azure_account_names_are_quoted_safely
 
 ### T-005 — A plan shows every change, and only that plan runs
-Verified by: azure_plan_lists_every_change, azure_apply_refuses_a_stale_plan, azure_apply_resumes_with_the_approved_code, azure_finished_plan_code_is_refused, azure_plan_stops_on_entra_only_server, azure_boundary_stays_unset_unless_chosen, azure_plan_warns_what_public_can_read
+Verified by: azure_plan_lists_every_change, azure_apply_refuses_a_stale_plan, azure_apply_resumes_with_the_approved_code, azure_finished_plan_code_is_refused, azure_plan_stops_on_entra_only_server, azure_plan_names_the_accounts_roles, azure_plan_works_with_resource_group_rights, azure_plan_gives_the_secrets_own_expiry, azure_boundary_stays_unset_unless_chosen, azure_plan_warns_what_public_can_read
 
 ### T-006 — apply deploys to the last check, and resumes
-Verified by: azure_apply_from_nothing_passes_checks, azure_apply_resumes_after_each_step, azure_apply_keeps_working_secrets, azure_apply_replaces_secrets_lost_in_a_stop, azure_changed_database_gets_a_new_connection, azure_replaced_secret_runs_stage_2, azure_apply_waits_for_vault_role, azure_never_takes_over_unmarked_resources, azure_templates_tag_resources_only_when_marked, azure_no_secret_in_output_arguments_files_or_errors
+Verified by: azure_apply_from_nothing_passes_checks, azure_apply_resumes_after_each_step, azure_apply_keeps_working_secrets, azure_apply_replaces_secrets_lost_in_a_stop, azure_changed_database_gets_a_new_connection, azure_replaced_secret_runs_stage_2, azure_client_secret_is_renewed_before_it_expires, azure_never_retags_an_existing_group, azure_apply_waits_for_vault_role, azure_never_takes_over_unmarked_resources, azure_templates_tag_resources_only_when_marked, azure_no_secret_in_output_arguments_files_or_errors
 
 ### T-007 — Another person can do their part without a secret passing through Claude
-Verified by: azure_handoff_prints_sql_with_placeholder, azure_handoff_prints_redirect_uri_after_stage_1, azure_secret_refuses_without_hidden_input, azure_apply_waits_for_handed_off_secret
+Verified by: azure_handoff_prints_sql_with_placeholder, azure_handoff_prints_redirect_uri_after_stage_1, azure_secret_refuses_without_hidden_input, azure_apply_waits_for_handed_off_secret, azure_handed_off_secret_belongs_to_its_client_id
 
 ### T-008 — remove deletes this Deployment and nothing else
-Verified by: azure_remove_deletes_only_its_own, azure_remove_needs_its_plan_code
+Verified by: azure_remove_deletes_only_its_own, azure_remove_needs_its_plan_code, azure_remove_works_without_the_database, azure_remove_names_why_a_deletion_failed
 
 ### T-009 — An Operator without Claude Code is asked the same questions
-Verified by: azure_interactive_setup_asks_every_value_then_applies
+Verified by: azure_interactive_setup_asks_every_value_then_applies, azure_prompts_show_what_enter_chooses
 
 ### T-010 — The skill and the short guide match the command, and ship in the clean copy
-Verified by: azure_skill_uses_only_real_forms, azure_skill_forbids_secrets_and_own_changes, azure_guardrails_refuse_vault_reads_and_ask_before_changes, azure_guide_values_match_code, azure_operating_lists_every_change, azure_operating_keeps_the_guides_disclosures, azure_release_names_the_current_image, export_ships_azure_setup_and_skill
+Verified by: azure_skill_uses_only_real_forms, azure_skill_forbids_secrets_and_own_changes, azure_guardrails_refuse_vault_reads_and_ask_before_changes, azure_guide_values_match_code, azure_guide_discloses_the_rule_before_the_plan, azure_operating_lists_every_change, azure_operating_keeps_the_guides_disclosures, azure_release_names_the_current_image, export_ships_azure_setup_and_skill
 Verified by: manual — in a fresh export, Claude Code offers `/deploy-azure` and asks before `apply`. The review of the new guide goes through Trial 2's stalls one by one and says what removed each
 
 ### T-011 — It works on real Azure

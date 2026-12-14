@@ -1,11 +1,12 @@
-import { accountChange, accountSql, dropAccountSql } from "./account.js";
+import { accountChange, accountSql, dropAccountSql, quoteName } from "./account.js";
 import type { Resource } from "./azure-view.js";
-import { type Run, SetupStopped } from "./deps.js";
+import { SetupStopped } from "./deps.js";
 import { Door, removeLeftoverRules } from "./door.js";
 import { runningImage, runningSettings } from "./parameters.js";
+import { RENEW_DAYS, newKeyEnds, workingKey } from "./sign-in.js";
 import { type Opened, type Survey, findServer, newRandom, planCode, refuseOthers, survey, targetDigest } from "./survey.js";
 import { formatTables, shownName, shownTable } from "./values.js";
-import { type Connection, Vault, readConnection } from "./vault.js";
+import { type Connection, type Secret, Vault, readConnection } from "./vault.js";
 
 /** `plan`: reads Azure and the Database, prints every change `apply` would make, and gives the plan's code. */
 export async function plan(o: Opened, mayOpen: boolean): Promise<string> {
@@ -27,7 +28,7 @@ export async function plan(o: Opened, mayOpen: boolean): Promise<string> {
 }
 
 /** The SQL another person runs to make the account, or to bring the one they made to the planned grants. */
-export function handoffSql(s: Survey): string {
+function handoffSql(s: Survey): string {
   const { account, mark, tables } = s.target;
   const held = "unread" in s.database || s.database.account.state !== "ours" ? undefined : s.database.account.held;
   return accountSql({ account, mark, exists: held !== undefined, change: accountChange(account, tables, held ?? []) });
@@ -36,6 +37,7 @@ export function handoffSql(s: Survey): string {
 async function describe(o: Opened, s: Survey): Promise<string> {
   const t = s.target;
   const { database } = s;
+  const vault = await readVault(o, s);
   const lines: string[] = [];
   const section = (title: string, items: string[]) => {
     if (items.length > 0) lines.push("", `${title}:`, ...items.map((i) => `- ${i}`));
@@ -49,11 +51,13 @@ async function describe(o: Opened, s: Survey): Promise<string> {
   };
   section("Azure resources", [
     `${s.groupExists ? "use" : "create"}: the resource group ${t.group}, in ${t.location}`,
-    ...(s.missingProviders.length > 0 ? [`register the resource providers ${s.missingProviders.join(", ")} for the subscription`] : []),
+    ...(s.providers.missing.length > 0 ? [`register the resource providers ${s.providers.missing.join(", ")} for the subscription`] : []),
+    ...(s.providers.unseen.length > 0 ? [`NOT CHECKED: whether the resource providers ${s.providers.unseen.join(", ")} are registered, because you may not see that. If one is not, stage 1 stops and names it`] : []),
     resource("workspace", `Keeps Audit records for ${t.retentionDays} days. Azure bills it by the amount of data.`),
     resource("environment", "Azure does not bill it on its own."),
     resource("identity", "It can read the vault's secrets and nothing else. Azure does not bill it."),
-    ...(s.deletedVault ? [`recover: the Key Vault ${s.deletedVault.name}, deleted in the last 7 days, with the secrets it held`] : [resource("vault", "Azure bills it by use, usually very little.")]),
+    ...(s.deletedVault && s.deletedVault !== "unseen" ? [`recover: the Key Vault ${s.deletedVault.name}, deleted in the last 7 days, with the secrets it held`] : [resource("vault", "Azure bills it by use, usually very little.")]),
+    ...(s.deletedVault === "unseen" ? ["NOT CHECKED: whether a vault of that name was deleted in the last 7 days, because seeing that needs a right on the subscription. If one was, stage 1 stops and says what to do"] : []),
     "give two roles on that vault alone: Key Vault Secrets User to the identity, and Key Vault Secrets Officer to you",
     resource("app", "It runs 1 copy of the Server all the time, and up to 3 when busy, so Azure bills it all the time."),
   ]);
@@ -84,6 +88,13 @@ async function describe(o: Opened, s: Survey): Promise<string> {
       if (out.length > 0) account.push(`left out of ${shownTable(c)}: ${out.map((x) => shownName(x.name)).join(", ")}`);
     }
     account.push(...change.revoke.map((r) => `take back: ${r}`), ...change.grant.map((g) => `grant: ${g}`), ...change.notes.map((n) => `NOTE: ${n}`));
+    if (database.account.state === "ours" && database.account.roles.length > 0) {
+      const roles = database.account.roles.map(shownName);
+      account.push(
+        `WARNING: the account was added to ${roles.length === 1 ? "the role" : "the roles"} ${roles.join(", ")}, so the Agent can read whatever ${roles.length === 1 ? "that role" : "those roles"} can. Setup did not do this and does not change it. ` +
+          `A Database administrator can undo it: ${database.account.roles.map((r) => `ALTER ROLE ${quoteName(r)} DROP MEMBER ${quoteName(t.account)};`).join(" ")}`,
+      );
+    }
     const chosen = new Set(t.tables.map(shownTable));
     const open = database.publicReads.filter((p) => !chosen.has(p));
     if (open.length > 0) {
@@ -98,23 +109,22 @@ async function describe(o: Opened, s: Survey): Promise<string> {
     ...keptLines(s),
   ]);
 
-  const expires = new Date(o.run.deps.now());
-  expires.setFullYear(expires.getFullYear() + 1);
   section(
     "Sign-in",
     t.signInBy === "setup"
-      ? [
-          `${s.registration ? "keep" : "create"}: the Entra registration ${t.app}, for this organisation's accounts only`,
-          `${s.registration ? "its client secret is kept while it works. A new one would expire" : "its client secret goes straight into the vault, and expires"} one year on, on ${expires.toISOString().slice(0, 10)}. Sign-in stops working then unless it is replaced`,
-        ]
-      : ["another person registers it in Entra ID, with the steps `apply` prints once the Deployment's address exists", "still to come from them: the Application (client) ID and the client secret"],
+      ? [`${s.registration ? "keep" : "create"}: the Entra registration ${t.app}, for this organisation's accounts only`, clientSecretLine(s, vault, o.run.deps.now())]
+      : [
+          "another person registers it in Entra ID, with the steps `apply` prints once the Deployment's address exists",
+          "still to come from them: the Application (client) ID and the client secret",
+          ...(s.registration ? [`left behind: the registration setup made earlier, with the client ID ${s.registration.appId}. \`remove\` deletes it with the Deployment, or you can delete it now in the Entra admin center, under App registrations`] : []),
+        ],
   );
 
   if (byHand) {
     lines.push("", "For the Database administrator. Run this in the database, never in master, with a password they make in place of <password>:", "", handoffSql(s), "");
     lines.push("They give you the password, as your organisation shares secrets. After the first run of `apply`, put it in the vault yourself, in your own terminal: npm run setup:azure -- secret database-password");
   }
-  const old = await leftBehind(o, s);
+  const old = leftBehind(s, vault);
   if (old) lines.push("", old);
   return lines.join("\n");
 }
@@ -145,17 +155,37 @@ function keptLines({ target: { kept } }: Survey): string[] {
 
 const suggestBoundary = (s: Survey) => [...new Set(s.target.tables.map((t) => shownName(t.schema)))].join(", ");
 
-/** The account a changed Database, server or account name leaves behind, with the SQL that drops it. */
-async function leftBehind(o: Opened, s: Survey): Promise<string | undefined> {
-  const vault = s.resources.find((r) => r.key === "vault" && r.state === "ours");
-  if (!vault) return undefined;
-  let now: Connection | undefined;
+type VaultView = { connection?: Connection; clientSecret?: Secret };
+
+/** What the vault holds that the plan has to mention; "unreadable" when this person may not read it. */
+async function readVault(o: Opened, s: Survey): Promise<VaultView | "unreadable"> {
+  const found = s.resources.find((r) => r.key === "vault" && r.state === "ours");
+  if (!found) return {};
   try {
-    now = readConnection((await (await Vault.open(o.azure, vault.name, false)).get("DATABASE-URL"))?.value ?? "");
+    const vault = await Vault.open(o.azure, found.name, false);
+    return { connection: readConnection((await vault.get("DATABASE-URL"))?.value ?? ""), clientSecret: await vault.get("IDP-CLIENT-SECRET") };
   } catch (e) {
     if (!(e instanceof SetupStopped)) throw e;
-    return "NOT CHECKED: setup could not read the vault, so it cannot say whether an earlier Database account is left behind.";
+    o.run.check();
+    return "unreadable";
   }
+}
+
+/** What happens to the client secret setup makes, and the day Sign-in would stop without another. */
+function clientSecretLine(s: Survey, vault: VaultView | "unreadable", now: number): string {
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const renews = `An \`apply\` in its last ${RENEW_DAYS} days replaces it; without one, Sign-in stops working that day`;
+  const made = `goes straight into the vault, and expires one year on, on ${day(newKeyEnds(now))}. ${renews}`;
+  if (!s.registration) return `create: its client secret, which ${made}`;
+  if (vault === "unreadable") return `NOT CHECKED: setup could not read the vault, so it cannot say when the client secret expires. \`apply\` replaces one that is missing, expired or in its last ${RENEW_DAYS} days`;
+  const key = workingKey(s.registration, vault.clientSecret, now);
+  return key ? `keep: its client secret, which expires on ${day(new Date(key.endDateTime))}. ${renews}` : `replace: its client secret, which is missing, expired or in its last ${RENEW_DAYS} days. The new one ${made}`;
+}
+
+/** The account a changed Database, server or account name leaves behind, with the SQL that drops it. */
+function leftBehind(s: Survey, vault: VaultView | "unreadable"): string | undefined {
+  if (vault === "unreadable") return "NOT CHECKED: setup could not read the vault, so it cannot say whether an earlier Database account is left behind.";
+  const now = vault.connection;
   if (!now || sameAccount(now, s.target)) return undefined;
   return `Left behind: the account ${now.account} in the database ${now.database} on ${now.server}, which the Deployment uses now and will not after this plan. A Database administrator can drop it there:\n${dropAccountSql(now.account, s.target.mark)}`;
 }
@@ -165,10 +195,9 @@ export const sameAccount = (c: Connection, t: { server: string; database: string
   (["server", "database", "account"] as const).every((k) => c[k].toLowerCase() === t[k].toLowerCase());
 
 /** Checks a code against the latest plan, or the one `apply` was already told to run. */
-export function planFor(o: Opened, code: string, run: Run) {
+export function planFor(o: Opened, code: string) {
   const { approved, plan: latest } = o.saved;
   if (approved?.code === code) return { record: approved, resuming: true };
   if (latest?.code === code) return { record: latest, resuming: false };
-  run.check();
   throw new SetupStopped(`${code} is not the code of this Deployment's latest plan, so nothing was changed. A code works until its plan has finished. Make a new one: npm run setup:azure -- plan`);
 }

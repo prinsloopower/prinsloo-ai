@@ -55,6 +55,8 @@ const plainName = (typed: string) => (typed.startsWith("[") ? typed.slice(1, -1)
 /** A list of schemas. PowerShell takes the quotes out of JSON before a command sees it, so JSON cannot be the only way. */
 const SCHEMAS = new RegExp(`^(?:${NAME})(?:\\s*,\\s*(?:${NAME}))*$`, "u");
 
+/** The Database account's name when none is set. */
+export const DEFAULT_ACCOUNT = "sqlmcp_reader";
 /** Names SQL Server keeps for itself, which no Database account may take. */
 const RESERVED = new Set(["dbo", "guest", "public", "sys", "sa", "information_schema"]);
 
@@ -115,10 +117,10 @@ export const VALUES: Value[] = [
     name: "database-account",
     purpose: "the Database account the Server connects as, used by this Deployment alone",
     source: "a new name; setup makes the account",
-    default: "`sqlmcp_reader`",
+    default: `\`${DEFAULT_ACCOUNT}\``,
     read: (text) => {
       const v = matching(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/, "Use letters, digits and underscores, starting with a letter.")(text);
-      return RESERVED.has(v.toLowerCase()) ? invalid(`${v} is SQL Server's own. Choose a new name, such as sqlmcp_reader.`) : v;
+      return RESERVED.has(v.toLowerCase()) ? invalid(`${v} is SQL Server's own. Choose a new name, such as ${DEFAULT_ACCOUNT}.`) : v;
     },
   },
   {
@@ -130,7 +132,8 @@ export const VALUES: Value[] = [
       const v = text.trim();
       if (v === "" || v.toLowerCase() === "none") return "";
       if (SCHEMAS.test(v)) return JSON.stringify({ schemas: v.match(new RegExp(NAME, "gu"))!.map(plainName) });
-      return parseBoundary(v) ? v : invalid('Give none, or the schemas to keep to, such as sales, finance. To leave tables out too, save JSON such as {"schemas":["sales"],"exclude":[["sales","payroll"]]} in a file here, and give "@<file>".');
+      // Written again as one line, because a file's line breaks would end the parameter that carries it.
+      return parseBoundary(v) ? JSON.stringify(JSON.parse(v)) : invalid('Give none, or the schemas to keep to, such as sales, finance. To leave tables out too, save JSON such as {"schemas":["sales"],"exclude":[["sales","payroll"]]} in a file here, and give "@<file>".');
     },
   },
   {

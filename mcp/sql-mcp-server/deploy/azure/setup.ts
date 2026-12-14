@@ -7,11 +7,11 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { setTimeout } from "node:timers/promises";
+import { terminalAsk } from "../cloudflare/lib/terminal.js";
 import { nodeRunner } from "../cloudflare/lib/wrangler.js";
 import { azRunner } from "./lib/az.js";
-import { type Prompt, SetupStopped, UsageError } from "./lib/deps.js";
+import { INTERRUPTED, SetupStopped, UsageError } from "./lib/deps.js";
 import { setupAzure } from "./lib/setup.js";
 import { connectSql } from "./lib/sql.js";
 
@@ -26,47 +26,7 @@ if (!existsSync(join(ROOT, "deploy", "azure", "base.bicep"))) {
 const stop = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => stop.abort());
 
-const tty = Boolean(process.stdin.isTTY);
-
-/** One line from the terminal. A hidden one shows nothing of what is typed, or is refused where the terminal itself would. */
-function ask(p: Prompt): Promise<string> {
-  if (p.hidden && !tty) {
-    throw new SetupStopped(
-      `This terminal cannot hide what you type, and the next answer is a secret. ` +
-        `Run the same command in PowerShell or Windows Terminal, or in Git Bash as: winpty npm.cmd run setup:azure -- ${args.join(" ")}`,
-    );
-  }
-  const options = p.choices ? ` [${p.choices.join(" / ")}]` : "";
-  const fallback = p.default ? ` (${p.default})` : "";
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: tty });
-  if (p.hidden) {
-    // readline cannot hide input. Replacing its private echo once the prompt is written is the usual way in Node.
-    const internal = rl as unknown as { _writeToOutput: (s: string) => void };
-    const write = internal._writeToOutput.bind(rl);
-    let prompted = false;
-    internal._writeToOutput = (s) => {
-      if (!prompted) write(s);
-      prompted = true;
-    };
-  }
-  return new Promise((resolve, reject) => {
-    let answered = false;
-    rl.on("SIGINT", () => {
-      stop.abort();
-      rl.close();
-    });
-    rl.on("close", () => {
-      if (!answered) reject(new SetupStopped("setup was interrupted. Run the same command again to carry on from here."));
-    });
-    rl.question(`${p.text}${options}${fallback}: `, (answer) => {
-      answered = true;
-      rl.close();
-      if (p.hidden) process.stdout.write("\n");
-      resolve(answer.trim() || p.default || "");
-    });
-  });
-}
-
+const ask = terminalAsk({ command: `run setup:azure -- ${args.join(" ")}`, interrupted: INTERRUPTED, onInterrupt: () => stop.abort() });
 const node = nodeRunner(ROOT, spawn);
 
 try {

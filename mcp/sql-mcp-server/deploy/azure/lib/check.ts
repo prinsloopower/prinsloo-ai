@@ -1,10 +1,11 @@
 import { Azure, NO_AZ } from "./az.js";
 import {
-  ASSIGN_ACTIONS, CREATE_ACTIONS, FIREWALL_ACTIONS, type SqlServer, type Subscription, allowsAzureServices, databases, groupId, groups, isDatabaseAdmin, may, mayRegister, missingProviders, myId,
+  ASSIGN_ACTIONS, CREATE_ACTIONS, FIREWALL_ACTIONS, type SqlServer, type Subscription, allowsAzureServices, databases, groupId, groups, isDatabaseAdmin, may, mayRegister, missingProviders, mayRegisterProviders, askToRegister, myId,
   sqlServers, subscriptions,
 } from "./azure-view.js";
 import { type Run, type RunResult, SetupStopped } from "./deps.js";
 import { publicAccessOff, removeLeftoverRules } from "./door.js";
+import { Graph } from "./graph.js";
 import { Store } from "./store.js";
 
 const MIN_CLI = "2.54.0";
@@ -24,6 +25,8 @@ export async function check(run: Run): Promise<Choices> {
     missing++;
     run.say(`MISSING  ${what}\n         ${action}`);
   };
+  /** A value can only be set once there is a Deployment to hold it. */
+  const setting = (form: string) => `npm run setup:azure -- ${app ? form : `set app-name <name>, then npm run setup:azure -- ${form}`}`;
   const found = (what: string, items: string[]) => run.say(`found    ${what}:${items.length > 0 ? `\n${items.map((i) => `         ${i}`).join("\n")}` : " none"}`);
   const finish = () => {
     run.say(missing === 0 ? "\nEverything setup needs is ready." : `\n${missing} ${missing === 1 ? "thing needs" : "things need"} doing first. Then run check again.`);
@@ -54,20 +57,25 @@ export async function check(run: Run): Promise<Choices> {
   const subscription = values.subscription ? subs.find((s) => s.id === values.subscription) : subs.length === 1 ? subs[0] : undefined;
   if (!subscription) {
     found("subscriptions your Azure sign-in reaches", subs.map((s) => `${s.id}  ${s.name}`));
-    todo("the subscription", "Choose one of those: npm run setup:azure -- set subscription <id>");
+    todo("the subscription", `Choose one of those: ${setting("set subscription <id>")}`);
     return finish();
   }
   ready(`your Azure sign-in, with the subscription ${subscription.name} (${subscription.id})`);
   const azure = new Azure(run, subscription.id);
+  const graph = new Graph(azure);
 
   // 3. What the subscription holds.
-  const [servers, allGroups, absent, me, registers] = await Promise.all([sqlServers(azure), groups(azure), missingProviders(azure), myId(azure), mayRegister(azure)]);
+  const [servers, allGroups, providers, me, registers] = await Promise.all([sqlServers(azure), groups(azure), missingProviders(azure), myId(graph), mayRegister(graph)]);
   choices.servers = servers;
   choices.groups = allGroups.map((g) => g.name);
   found("SQL servers", servers.map((s) => `${s.name}  (${s.location})`));
   found("resource groups", allGroups.map((g) => `${g.name}  (${g.location})`));
-  if (absent.length === 0) ready("the resource providers the templates use");
-  else ready(`the resource providers, except ${absent.join(", ")}, which apply registers`);
+  if (providers.unseen.length > 0) run.say(`note     you may not see whether the resource providers ${providers.unseen.join(", ")} are registered. If one is not, apply stops and names it.`);
+  if (providers.missing.length > 0) {
+    const names = providers.missing.join(", ");
+    if (await mayRegisterProviders(azure, providers.missing)) ready(`the resource providers, except ${names}, which apply registers`);
+    else todo(`the resource providers ${names}, which you cannot register`, askToRegister(providers.missing));
+  } else if (providers.unseen.length === 0) ready("the resource providers the templates use");
 
   // 4. The rights to create resources.
   const wanted = values["resource-group"];
@@ -80,7 +88,7 @@ export async function check(run: Run): Promise<Choices> {
     ready(`your rights to create the Deployment on ${on}`);
     run.say("         If your right to assign roles has a condition, it must allow Key Vault Secrets User and Key Vault Secrets Officer.");
   } else if (group || wanted) todo(`your rights on ${on}: ${creates ? "you cannot assign roles there" : "you cannot create what the Deployment needs"}`, roles);
-  else run.say(`note     you cannot create a resource group in this subscription. Set an existing one you have rights on, then check again: npm run setup:azure -- set resource-group <name>`);
+  else run.say(`note     you cannot create a resource group in this subscription. Set an existing one you have rights on, then check again: ${setting("set resource-group <name>")}`);
 
   // 5. Sign-in, which another person can register.
   if (registers) ready("your right to register an application in Entra ID");
@@ -89,7 +97,7 @@ export async function check(run: Run): Promise<Choices> {
   // 6. The Database server.
   const server = values["database-server"] ? servers.find((s) => s.name.toLowerCase() === values["database-server"]) : servers.length === 1 ? servers[0] : undefined;
   if (!server) {
-    todo("the Database server", servers.length === 0 ? "Choose the subscription that holds it." : "Choose one of the SQL servers above: npm run setup:azure -- set database-server <name>");
+    todo("the Database server", servers.length === 0 ? "Choose the subscription that holds it." : `Choose one of the SQL servers above: ${setting("set database-server <name>")}`);
     return finish();
   }
   if (app) await removeLeftoverRules(azure, store, app, server);
@@ -99,7 +107,7 @@ export async function check(run: Run): Promise<Choices> {
   else todo(`public network access on ${server.name}`, publicAccessOff(server.name).message);
   if (server.entraOnly) todo(`sign-in with a password on ${server.name}`, `It accepts Microsoft Entra sign-in only, and the Database account signs in with a password. The setting is in the Azure portal, on that SQL server, under Microsoft Entra ID. It changes how everyone signs in, so setup never changes it.`);
   else ready(`sign-in with a password on ${server.name}`);
-  if (await isDatabaseAdmin(azure, server, me)) ready(`your Azure sign-in as ${server.name}'s Microsoft Entra administrator, which makes the Database account`);
+  if (await isDatabaseAdmin(graph, server, me)) ready(`your Azure sign-in as ${server.name}'s Microsoft Entra administrator, which makes the Database account`);
   else {
     run.say(
       `note     you are not ${server.name}'s Microsoft Entra administrator${server.admin ? `, which is ${server.admin.login}` : "; it has none"}. ` +

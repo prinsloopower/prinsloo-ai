@@ -41,7 +41,9 @@ Two decisions that are your organisation's to make:
    ```
 4. Type `/deploy-azure` and press Enter.
 5. Answer Claude's questions. It asks a few at a time, and says where to find each answer. The full list is under "What you are asked for". Never type a password or a secret into the conversation: Claude does not need one.
-6. Read the plan Claude shows you, and say yes if it is right. Nothing in Azure is created before that. Claude Code also asks you to approve the command itself.
+
+   If the Database server's firewall blocks this computer, Claude asks whether setup may add a temporary rule for it, so it can read the names of your tables. That needs its own yes. Setup removes the rule again when the command ends.
+6. Read the plan Claude shows you, and say yes if it is right. Apart from that temporary rule, nothing in Azure changes before your yes. Claude Code also asks you to approve the command itself.
 7. Wait for the last check to pass. Claude then gives you the Deployment's address, which ends in `/mcp`.
 
 ## Deploy without Claude
@@ -52,12 +54,14 @@ Two decisions that are your organisation's to make:
    npm ci
    ```
 2. Sign in to Azure with `az login`.
-3. Start the setup command. It checks what is ready, then asks for each value in turn. Press Enter to take the answer it suggests.
+3. Start the setup command. It checks what is ready, then asks for each value in turn. Where it says what pressing Enter chooses, you can press Enter.
 
    ```
    npm run setup:azure
    ```
-4. Read the plan it prints, and type `yes` to run it. Nothing in Azure is created before that.
+
+   If the Database server's firewall blocks this computer, it asks whether it may add a temporary rule for it. That needs its own yes, and setup removes the rule again.
+4. Read the plan it prints, and type `yes` to run it. Apart from that temporary rule, nothing in Azure changes before your yes.
 5. If it stops, do what its last message says, then run the command that message gives. It carries on from where it stopped.
 6. When every check has passed, copy the address it prints, which ends in `/mcp`.
 

@@ -1,12 +1,12 @@
 ---
 name: deploy-azure
-description: Deploys sql-mcp-server on Azure with the person, from checking what they need to a working address, or removes a Deployment made this way.
+description: Deploys sql-mcp-server on Azure with the person, from checking what they need to a working address, or changes or removes a Deployment made this way.
 disable-model-invocation: true
 ---
 
-You are helping an Operator deploy this Server on Azure, or remove a Deployment. They may never have used Azure or a terminal. The setup command, `npm run setup:azure`, makes every change. You run it, explain what it says in plain words, and ask for what it needs.
+You are helping an Operator deploy this Server on Azure, or change or remove a Deployment. They may never have used Azure or a terminal. The setup command, `npm run setup:azure`, makes every change. You run it, explain what it says in plain words, and ask for what it needs.
 
-If they asked to remove a Deployment, go to "Removing a Deployment".
+If they asked to change a Deployment they already have, go to "Changing a Deployment". If they asked to remove one, go to "Removing a Deployment".
 
 ## Never
 
@@ -29,7 +29,7 @@ Check that `node --version` gives 24 or later. If it does not, send them to http
 
 ### 2. Check what is ready
 
-Run `npm run setup:azure -- check`. It changes nothing. Take them through each line marked MISSING, one at a time, then run it again. Signing in to Azure is theirs to do: they run `az login` in a terminal, and choose their account in the browser that opens.
+Run `npm run setup:azure -- check`. It changes nothing, except that it removes a temporary firewall rule an earlier run left behind, and says so. Take them through each line marked MISSING, one at a time, then run it again. Signing in to Azure is theirs to do: they run `az login` in a terminal, and choose their account in the browser that opens.
 
 If setup says the person cannot make the Database account or register an application, ask whether another person will, or whether they will get the right first. Both are normal.
 
@@ -56,7 +56,7 @@ Run `npm run setup:azure -- plan`. If the firewall blocks it too, ask again, and
 - what changes on the Database server's network;
 - exactly which tables and columns the Agent will be able to read, and any that are left out;
 - each line marked WARNING, NOTE or NOT CHECKED;
-- the day the client secret expires, and that Sign-in stops then unless it is replaced;
+- the day the client secret expires, and that Sign-in stops then unless a plan is made and run in its last 60 days, which replaces it;
 - anything another person has to do.
 
 Then ask whether to run exactly this plan, and wait for a yes. If anything changes, make a new plan and ask again.
@@ -69,13 +69,21 @@ If it stops, its last message says what happened and what to do. Explain that. T
 
 If it waits for another person, show exactly what to send them. The secret that person gives the Operator never comes through you. The Operator runs the matching command in their own terminal, where what they type is hidden:
 - for the Database account, they run `npm run setup:azure -- secret database-password` themselves;
-- for Sign-in, they run `npm run setup:azure -- secret idp-client-secret` themselves. You can save the Application (client) ID, which is not a secret, as the value `client-id`.
+- for Sign-in, they run `npm run setup:azure -- secret idp-client-secret` themselves. First save the Application (client) ID, which is not a secret, as the value `client-id`: setup stores the secret for that ID.
 
 When they say it is stored, run the same `apply` command again.
 
 ### 7. Finish
 
 Give them the connector address. Help them add it to Claude or ChatGPT with the steps in `deploy/cloudflare/staff.md`, which are the same on every cloud, and ask a first question in a new conversation. Tell them to send Staff members that file and the address, and to keep the three files setup named. Point them to `deploy/azure/operating.md` for changing settings, rotating secrets and monitoring.
+
+## Changing a Deployment
+
+This is for other tables or columns, another Row limit or Boundary, a new version of the Server, or a client secret that is about to expire.
+
+1. Run `npm run setup:azure -- values`, and check with them that it shows the Deployment they mean. If not, choose it with the value `app-name`.
+2. Save only what they want to change, as in step 3. For other tables, follow step 4. The new list replaces the old one, so it has to name every table the Agent may read. For a new version or a client secret, there is nothing to save.
+3. Show the plan, wait for a yes and run it, as in steps 5 and 6. Point out each line that takes something back.
 
 ## Removing a Deployment
 

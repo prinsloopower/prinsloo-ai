@@ -9,8 +9,6 @@ const RETRY_MS = 15_000;
 /** The secrets, as the templates name them in the vault. */
 export type SecretName = "DATABASE-URL" | "SERVER-SECRET" | "IDP-CLIENT-SECRET";
 export type Secret = { value: string; tags: Record<string, string>; updated: number };
-/** The tag on `IDP-CLIENT-SECRET` that names its key in Entra ID. */
-export const KEY_TAG = "entra-key-id";
 
 /**
  * The Deployment's Key Vault. Its secrets are read and written in the body of an HTTPS request, never

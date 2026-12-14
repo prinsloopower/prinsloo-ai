@@ -9,7 +9,8 @@ type Environment = Record<string, string | undefined>;
 
 /**
  * How to start the Azure CLI without a shell. On Windows it is `az.cmd`, which Node will not start
- * without one, so this finds that file and runs the Python beside it, as the file itself does.
+ * without one, so this finds that file and runs the Python beside it, as the file itself does. That
+ * Python would write the Windows code page to a pipe, so it is told to write UTF-8.
  */
 export function findAz(env: Environment, platform: string = process.platform, exists: (p: string) => boolean = existsSync): Cli | undefined {
   if (platform !== "win32") return { command: "az", before: [], env: {} };
@@ -17,7 +18,7 @@ export function findAz(env: Environment, platform: string = process.platform, ex
   for (const folder of path.split(";").map((p) => p.trim().replace(/^"|"$/g, "")).filter(Boolean)) {
     if (exists(win32.join(folder, "az.exe"))) return { command: win32.join(folder, "az.exe"), before: [], env: {} };
     const python = win32.join(folder, "..", "python.exe");
-    if (exists(win32.join(folder, "az.cmd")) && exists(python)) return { command: python, before: ["-IBm", "azure.cli"], env: { AZ_INSTALLER: "MSI" } };
+    if (exists(win32.join(folder, "az.cmd")) && exists(python)) return { command: python, before: ["-X", "utf8", "-IBm", "azure.cli"], env: { AZ_INSTALLER: "MSI" } };
   }
   return undefined;
 }
@@ -39,8 +40,9 @@ export function azRunner(spawn: Spawn, signal: AbortSignal, env: Environment = p
       // Ctrl+C ends the call in progress, but not the ones that clean up after it.
       const end = () => child.kill();
       if (!signal.aborted) signal.addEventListener("abort", end, { once: true });
-      child.stdout?.on("data", (d: Buffer) => (stdout += d.toString()));
-      child.stderr?.on("data", (d: Buffer) => (stderr += d.toString()));
+      // Set on the stream, so a character that arrives in two pieces is still read as one.
+      child.stdout?.setEncoding("utf8").on("data", (text: string) => (stdout += text));
+      child.stderr?.setEncoding("utf8").on("data", (text: string) => (stderr += text));
       child.on("error", reject);
       child.on("close", (code: number | null) => {
         signal.removeEventListener("abort", end);
@@ -50,17 +52,19 @@ export function azRunner(spawn: Spawn, signal: AbortSignal, env: Environment = p
   };
 }
 
-/** An Azure CLI call that failed: what was called, and what Azure said. */
-export class AzFailed extends Error {
+/** A call to Azure that failed: what was called, what Azure said, and the HTTP status where setup saw one. */
+export class CallFailed extends Error {
   constructor(
     readonly call: string,
     readonly detail: string,
+    readonly status?: number,
   ) {
     super(`${call} failed: ${detail}`);
   }
 }
 
-const NOT_FOUND = /ERROR: Not Found\(|\b(?:ResourceNotFound|ResourceGroupNotFound|Request_ResourceNotFound|DeploymentNotFound|ParentResourceNotFound)\b/;
+/** Where a subscription has never used a kind of resource, Azure refuses to look for one rather than finding none. */
+const NOT_FOUND = /ERROR: Not Found\(|\b(?:ResourceNotFound|ResourceGroupNotFound|Request_ResourceNotFound|DeploymentNotFound|ParentResourceNotFound|MissingSubscriptionRegistration)\b/;
 const FORBIDDEN = /\bAuthorizationFailed\b|ERROR: Forbidden\(|\bAuthorization_RequestDenied\b|does not have authorization/;
 
 /** The Azure CLI for one subscription, which every call names, so the CLI's own default never matters. */
@@ -84,8 +88,12 @@ export class Azure {
     if (!opts.evenIfStopped) this.run.check();
     if (result.code === 0) return result.stdout;
     const detail = result.stderr.trim().slice(0, 3000) || `it exited with code ${result.code} and said nothing`;
-    if (/\baz login\b/.test(detail)) throw new SetupStopped("Azure needs you to sign in. Run az login, choose the right account in the browser, then run the same command again.");
-    throw new AzFailed(callName(args), detail);
+    if (/\baz login\b/.test(detail)) {
+      // For a sign-in to one directory, Azure gives the whole command.
+      const command = /^az login .+$/m.exec(detail)?.[0].trim() ?? "az login";
+      throw new SetupStopped(`Azure needs you to sign in. Run ${command}, choose the right account in the browser, then run the same command again.`);
+    }
+    throw new CallFailed(callName(args), detail);
   }
 
   async json<T>(args: string[]): Promise<T> {
@@ -103,21 +111,12 @@ export class Azure {
   }
 
   /** Every page of a list. */
-  async list<T>(url: string): Promise<T[]> {
-    const all: T[] = [];
-    for (let next: string | undefined = url; next; ) {
-      const page: { value?: T[]; nextLink?: string; "@odata.nextLink"?: string } | undefined = await this.get(next);
-      all.push(...(page?.value ?? []));
-      next = page?.nextLink ?? page?.["@odata.nextLink"];
-    }
-    return all;
+  list<T>(url: string): Promise<T[]> {
+    return everyPage<T>(url, (next) => this.get(next));
   }
 
-  /** A request whose JSON body never holds a secret. Its answer can, so it is never printed. */
-  async send<T = void>(method: "post" | "patch", url: string, body: unknown): Promise<T> {
-    const args = ["rest", "--method", method, "--url", url, "--body", JSON.stringify(body)];
-    const out = await this.command(args);
-    return (out.trim() ? readJson<T>(out, callName(args)) : undefined) as T;
+  async delete(url: string): Promise<void> {
+    await this.command(["rest", "--method", "delete", "--url", url]);
   }
 
   /** An access token for another service, remembered so it is never printed. */
@@ -127,11 +126,22 @@ export class Azure {
   }
 }
 
+/** Follows a list's links from page to page. Azure and Microsoft Graph name the link differently. */
+export async function everyPage<T>(first: string, get: (url: string) => Promise<{ value?: T[]; nextLink?: string; "@odata.nextLink"?: string } | undefined>): Promise<T[]> {
+  const all: T[] = [];
+  for (let next: string | undefined = first; next; ) {
+    const page = await get(next);
+    all.push(...(page?.value ?? []));
+    next = page?.nextLink ?? page?.["@odata.nextLink"];
+  }
+  return all;
+}
+
 export const NO_AZ =
   "The Azure CLI is not installed, or this terminal cannot find it. Install it from https://aka.ms/installazurecli, open a new terminal, then run the same command again.";
 
-export const isNotFound = (e: unknown) => e instanceof AzFailed && NOT_FOUND.test(e.detail);
-export const isForbidden = (e: unknown) => e instanceof AzFailed && FORBIDDEN.test(e.detail);
+export const isNotFound = (e: unknown) => e instanceof CallFailed && (e.status === 404 || NOT_FOUND.test(e.detail));
+export const isForbidden = (e: unknown) => e instanceof CallFailed && (e.status === 403 || FORBIDDEN.test(e.detail));
 
 /** The call as a person would name it: its words, and a request's address without its query. */
 function callName(args: string[]): string {

@@ -126,6 +126,27 @@ describe("the Database account setup makes, on SQL Server", () => {
     expect(await admin.query("SELECT @@TRANCOUNT AS open_transactions;")).toEqual([{ open_transactions: 0 }]);
   });
 
+  it("azure_account_roles_are_read", async () => {
+    const roles = async () => {
+      const { account } = await readDatabase(admin, ACCOUNT, MARK);
+      return account.state === "ours" ? account.roles : account.state;
+    };
+    await drop();
+    await bring("it_setup.orders");
+    expect(await roles()).toEqual([]);
+    try {
+      await asAdmin(`CREATE ROLE [it_azure]]role]; GRANT SELECT ON it_setup.staff TO [it_azure]]role]; ALTER ROLE [it_azure]]role] ADD MEMBER [${ACCOUNT}];`);
+      expect(await roles()).toEqual(["it_azure]role"]);
+      // The grants setup reads do not show it, though the account can read the table.
+      const view = await readDatabase(admin, ACCOUNT, MARK);
+      expect(view.account.state === "ours" && view.account.held.some((h) => h.object_name === "staff")).toBe(false);
+      expect(await listed()).toContain("it_setup.staff(id, salary)");
+    } finally {
+      await drop();
+      await asAdmin("IF DATABASE_PRINCIPAL_ID('it_azure]role') IS NOT NULL DROP ROLE [it_azure]]role];");
+    }
+  });
+
   it("azure_unmarked_account_is_never_touched", async () => {
     const state = async () => JSON.stringify(await admin.query(`SELECT u.name, u.modify_date, p.permission_name, p.major_id FROM sys.database_principals u LEFT JOIN sys.database_permissions p ON p.grantee_principal_id = u.principal_id WHERE u.name = '${ACCOUNT}' ORDER BY 3, 4;`));
     for (const mark of [undefined, "another/deployment/mark"]) {

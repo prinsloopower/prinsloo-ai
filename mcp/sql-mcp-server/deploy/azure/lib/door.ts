@@ -1,6 +1,6 @@
 import { type Azure, isNotFound } from "./az.js";
 import { type SqlAuth, type SqlSession, SetupStopped } from "./deps.js";
-import { sha256 } from "./names.js";
+import { MARK, sha256 } from "./names.js";
 import type { SqlServer } from "./azure-view.js";
 import { connectProblem } from "./sql.js";
 import type { Store } from "./store.js";
@@ -12,7 +12,14 @@ const RULE_LIFE_MS = 2 * 3_600_000;
 const RULES_API = "2021-11-01";
 
 /** The firewall stopped this computer, and this run was not told it may open it. */
-export class FirewallBlocked extends SetupStopped {}
+export class FirewallBlocked extends SetupStopped {
+  constructor(readonly address: string) {
+    super(
+      `The Database server's firewall blocks this computer (${address}). ` +
+        `Run the same command with open-firewall after it to let setup add a rule for this one address, read what it needs, and remove the rule again.`,
+    );
+  }
+}
 /** The Database refused a sign-in, which is not the same as not being reachable. */
 export class SignInRefused extends SetupStopped {}
 
@@ -23,7 +30,7 @@ export const publicAccessOff = (server: string) =>
       `Turning it on reaches every database on the server, and makes its existing firewall rules apply again, so setup leaves that to whoever looks after the server.`,
   );
 
-const prefixOf = (subscription: string, app: string) => `${"sql-mcp-setup-"}${sha256(`${subscription}/${app}`).slice(0, 10)}-`;
+const prefixOf = (subscription: string, app: string) => `${MARK}-${sha256(`${subscription}/${app}`).slice(0, 10)}-`;
 const hostOf = (host: string) => sha256(host).slice(0, 8);
 
 /**
@@ -52,6 +59,7 @@ export class Door {
     if (!this.server.publicAccess) throw publicAccessOff(this.server.name);
     let until = this.run.deps.now() + WAKE_MS;
     let said = false;
+    let answered = false;
     for (;;) {
       try {
         const session = await this.run.orStop(this.run.deps.connect({ server: this.server.address, database }, auth));
@@ -66,24 +74,30 @@ export class Door {
           throw new SetupStopped(`Setup could not reach ${this.server.address}: ${this.run.clean(String((e as Error)?.message ?? e))}. Check this computer's network, and that outbound port 1433 is open, then run the same command again.`);
         }
         if (problem.kind === "firewall" && !this.rule) {
-          if (!this.mayOpen) {
-            throw new FirewallBlocked(
-              `The Database server's firewall blocks this computer (${problem.address}). ` +
-                `Run the same command with open-firewall after it to let setup add a rule for this one address, read what it needs, and remove the rule again.`,
-            );
-          }
+          if (!this.mayOpen) throw new FirewallBlocked(problem.address);
           await this.open(problem.address);
           until = this.run.deps.now() + WAKE_MS;
           continue;
         }
+        answered ||= problem.kind !== "no_answer";
         if (this.run.deps.now() >= until) {
           throw new SetupStopped(
             problem.kind === "firewall"
               ? `The Database server still refuses this computer after 3 minutes, though setup added a rule for it. Run the same command again.`
-              : `The database ${database} did not wake within 3 minutes. Check it in the Azure portal, then run the same command again.`,
+              : answered
+                ? `The database ${database} did not wake within 3 minutes. Check it in the Azure portal, then run the same command again.`
+                : `${this.server.address} did not answer within 3 minutes. Most likely this network blocks outbound port 1433, as many office networks do. Try another network, or ask whoever runs this one to allow it, then run the same command again.`,
           );
         }
-        if (!said) this.run.step(problem.kind === "firewall" ? "Waiting for the new firewall rule to take effect." : `Waiting for the database ${database} to wake. It can take a minute or two.`);
+        if (!said) {
+          this.run.step(
+            problem.kind === "firewall"
+              ? "Waiting for the new firewall rule to take effect."
+              : problem.kind === "paused"
+                ? `Waiting for the database ${database} to wake. It can take a minute or two.`
+                : `Waiting for ${this.server.address} to answer, for up to 3 minutes.`,
+          );
+        }
         said = true;
         await this.run.wait(RETRY_MS);
       }

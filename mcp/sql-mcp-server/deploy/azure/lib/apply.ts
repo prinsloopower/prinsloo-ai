@@ -1,27 +1,27 @@
 import { accountChange, accountSql } from "./account.js";
-import { AzFailed, isNotFound } from "./az.js";
-import { AZURE_SERVICES_RULE, type Resource, findResources, graph } from "./azure-view.js";
+import { CallFailed, isForbidden } from "./az.js";
+import { AZURE_SERVICES_RULE, type Resource, askToRegister, findResources, groupExists } from "./azure-view.js";
 import { type CheckScript, type Run, SetupStopped } from "./deps.js";
 import { Door, SignInRefused, removeLeftoverRules } from "./door.js";
-import { MARK, registrationTag } from "./names.js";
+import { MARK } from "./names.js";
 import { type Outputs, appParameters, baseParameters, revisionTime, runsAsPlanned } from "./parameters.js";
 import { planFor, sameAccount } from "./plan.js";
-import { type Opened, type Registration, type Survey, findRegistration, findServer, planCode, refuseOthers, survey, targetDigest } from "./survey.js";
+import { register, waitForRegistration } from "./sign-in.js";
+import { type Opened, type Survey, findServer, planCode, refuseOthers, survey, targetDigest } from "./survey.js";
 import { appPath, basePath } from "./store.js";
-import { KEY_TAG, Vault, connectionString, readConnection } from "./vault.js";
+import { Vault, connectionString, readConnection } from "./vault.js";
 
 const STEPS = 11;
 const BUSY_MS = 30 * 60_000;
 const BUSY_RETRY_MS = 20_000;
+const ROLE_MS = 10 * 60_000;
 const CHECKS_MS = 3 * 60_000;
 const CHECKS_RETRY_MS = 10_000;
-/** The name setup gives the client secrets it makes, so it deletes no other. */
-const KEY_NAME = "sql-mcp-setup";
 
 /** `apply`: does what the plan says, in order, skipping what is already so, and stops at the first failure. */
 export async function apply(o: Opened, code: string): Promise<void> {
   const { run, azure, store, app } = o;
-  const { record, resuming } = planFor(o, code, run);
+  const { record, resuming } = planFor(o, code);
   const server = await findServer(o);
   const step = (n: number, text: string) => run.step(`Step ${n} of ${STEPS}: ${text}`);
   await removeLeftoverRules(azure, store, app, server);
@@ -39,12 +39,12 @@ export async function apply(o: Opened, code: string): Promise<void> {
     });
 
     step(2, "the resource providers and the resource group");
-    for (const provider of s.missingProviders) await azure.command(["provider", "register", "--namespace", provider, "--wait"]);
-    if (!s.groupExists) await azure.command(["group", "create", "--name", s.target.group, "--location", s.target.location, "--tags", `${MARK}=${s.target.mark}`]);
+    for (const provider of s.providers.missing) await registerProvider(o, provider);
+    if (!s.groupExists) await makeGroup(o, s);
 
     step(3, "stage 1: the workspace, the environment, the identity and the vault. This takes a few minutes");
     run.deps.files.write(basePath(app), baseParameters(s.target));
-    const outputs = await deploy<Outputs>(o, s, "base", basePath(app), s.deletedVault ? ["recoverVault=true"] : []);
+    const outputs = await deploy<Outputs>(o, s, "base", basePath(app), s.deletedVault && s.deletedVault !== "unseen" ? ["recoverVault=true"] : []);
 
     step(4, `"Allow Azure services" on ${server.name}`);
     if (!s.allowsAzure) {
@@ -65,7 +65,8 @@ export async function apply(o: Opened, code: string): Promise<void> {
 
     step(7, "Sign-in in Entra ID");
     const redirect = `${outputs.publicUrl}/oauth/callback`;
-    const clientId = s.target.signInBy === "setup" ? await register(o, s, vault, redirect, resuming) : await waitForRegistration(o, vault, redirect, waiting);
+    const { clientId, retire } =
+      s.target.signInBy === "setup" ? await register(o, s, vault, redirect, resuming) : { clientId: await waitForRegistration(o, vault, redirect, waiting), retire: async () => undefined };
     if (waiting.length > 0) throw new SetupStopped(`The rest waits for another person.\n\n${waiting.join("\n\n")}\n\nThen carry on with the same code: npm run setup:azure -- apply ${code}`);
 
     step(8, "stage 2: the Container App. This takes a few minutes");
@@ -76,12 +77,13 @@ export async function apply(o: Opened, code: string): Promise<void> {
     const current = runsAsPlanned(running, s.target, outputs, clientId) && secrets.every((secret) => secret !== undefined && secret.updated < revisionTime(running));
     if (!current) await deploy(o, s, "app", appPath(app), []);
 
-    step(9, "removing the temporary firewall rule, if there is one");
+    step(9, "removing the temporary firewall rule, and any client secret that was replaced");
+    await retire();
     await door.close();
 
     step(10, "checking the Deployment");
-    await check(run, "scripts/smoke.mjs", outputs.publicUrl);
-    await check(run, "scripts/smoke-signin.mjs", outputs.publicUrl);
+    await runChecks(run, "scripts/smoke.mjs", outputs.publicUrl);
+    await runChecks(run, "scripts/smoke-signin.mjs", outputs.publicUrl);
 
     store.update(app, (saved) => {
       delete saved.approved;
@@ -102,23 +104,50 @@ export async function apply(o: Opened, code: string): Promise<void> {
   }
 }
 
+async function registerProvider(o: Opened, provider: string): Promise<void> {
+  try {
+    await o.azure.command(["provider", "register", "--namespace", provider, "--wait"]);
+  } catch (e) {
+    if (!isForbidden(e)) throw e;
+    throw new SetupStopped(`You cannot register the resource provider ${provider}, which the Deployment needs. ${askToRegister([provider])}. Then run the same command again.`);
+  }
+}
+
+/** Makes the planned resource group. Azure's command would replace the tags of one that is there, so this looks again first. */
+async function makeGroup(o: Opened, s: Survey): Promise<void> {
+  const { group, location, mark } = s.target;
+  if (await groupExists(o.azure, group)) throw new SetupStopped(`There is a resource group ${group} now, which the plan was going to create, so it was not changed. Make a new plan, which uses it as it is: npm run setup:azure -- plan`);
+  await o.azure.command(["group", "create", "--name", group, "--location", location, "--tags", `${MARK}=${mark}`]);
+}
+
 /** One stage's template. An earlier run of it can still be going in Azure after setup stopped, so this waits for that one. */
 async function deploy<T>(o: Opened, s: Survey, stage: "base" | "app", file: string, overrides: string[]): Promise<T> {
   const args = [
-    "deployment", "group", "create", "--name", `sql-mcp-setup-${o.app}-${stage}`, "--resource-group", s.target.group,
+    "deployment", "group", "create", "--name", `${MARK}-${o.app}-${stage}`, "--resource-group", s.target.group,
     "--parameters", file, ...overrides.flatMap((v) => ["--parameters", v]),
   ];
-  const until = o.run.deps.now() + BUSY_MS;
+  const from = o.run.deps.now();
+  /** Why Azure would take the same template a little later, and for how long to ask again. */
+  const passing = (detail: string) =>
+    /DeploymentActive/.test(detail)
+      ? { what: "an earlier run of this stage to finish in Azure", ms: BUSY_MS }
+      : /using Managed identity/i.test(detail)
+        ? { what: "the Deployment's role on the vault to take effect. It can take up to 10 minutes", ms: ROLE_MS }
+        : undefined;
   for (let said = false; ; said = true) {
     try {
       const done = await o.azure.json<{ properties: { outputs?: Record<string, { value: unknown }> } }>(args);
       return Object.fromEntries(Object.entries(done.properties.outputs ?? {}).map(([k, v]) => [k, v.value])) as T;
     } catch (e) {
-      if (!(e instanceof AzFailed)) throw e;
-      if (!/DeploymentActive/.test(e.detail) || o.run.deps.now() >= until) {
-        throw new SetupStopped(`Stage ${stage === "base" ? 1 : 2} did not finish: ${o.run.clean(e.detail)}\nFix what it names, then run the same command again: it carries on from here.`);
+      if (!(e instanceof CallFailed)) throw e;
+      const wait = passing(e.detail);
+      if (!wait || o.run.deps.now() - from >= wait.ms) {
+        const held = /deleted state/i.test(e.detail)
+          ? "A vault with the name this Deployment needs was deleted in the last 7 days, and you may not see or recover it. Choose another name with npm run setup:azure -- set app-name <name>, then plan again. Or ask someone with the Key Vault Contributor role on the subscription to purge it, in the Azure portal under Key vaults, Manage deleted vaults, then run the same command again."
+          : "Fix what it names, then run the same command again: it carries on from here.";
+        throw new SetupStopped(`Stage ${stage === "base" ? 1 : 2} did not finish: ${o.run.clean(e.detail)}\n${held}`);
       }
-      if (!said) o.run.step("Waiting for an earlier run of this stage to finish in Azure.");
+      if (!said) o.run.step(`Waiting for ${wait.what}.`);
       await o.run.wait(BUSY_RETRY_MS);
     }
   }
@@ -180,82 +209,8 @@ async function waitForAccount(s: Survey, door: Door, vault: Vault, waiting: stri
   waiting.push(`The Database account: ${why}\nPut the password in the vault yourself, in your own terminal, where it is not shown:\n  npm run setup:azure -- secret database-password`);
 }
 
-/** The registration, its client secret in the vault, and the directory entry Staff members sign in through. */
-async function register(o: Opened, s: Survey, vault: Vault, redirect: string, resuming: boolean): Promise<string> {
-  const { azure, run, store, app } = o;
-  const { mark } = s.target;
-  let found = s.registration;
-  if (!found && resuming) {
-    // One made just before the last run stopped can take a moment to be listed.
-    await run.wait(15_000);
-    found = await findRegistration(azure, mark);
-  }
-  const made =
-    found ??
-    (await azure.send<Registration>("post", graph("/applications"), {
-      displayName: app,
-      signInAudience: "AzureADMyOrg",
-      tags: [registrationTag(mark)],
-      web: { redirectUris: [redirect] },
-    }));
-  store.update(app, (saved) => (saved.registration = { id: made.id, clientId: made.appId }));
-  if (found && JSON.stringify(found.web?.redirectUris) !== JSON.stringify([redirect])) {
-    await azure.send("patch", graph(`/applications/${found.id}`), { web: { redirectUris: [redirect] } });
-  }
-  if (!(await azure.get(graph(`/servicePrincipals(appId='${made.appId}')?$select=id`)))) {
-    await onceListed(run, () => azure.send("post", graph("/servicePrincipals"), { appId: made.appId }));
-  }
-
-  const keys = made.passwordCredentials ?? [];
-  const secret = await vault.get("IDP-CLIENT-SECRET");
-  let keep = keys.find((k) => k.keyId === secret?.tags[KEY_TAG] && Date.parse(k.endDateTime) > run.deps.now())?.keyId;
-  if (!keep) {
-    const ends = new Date(run.deps.now());
-    ends.setFullYear(ends.getFullYear() + 1);
-    const added = await onceListed(run, () =>
-      azure.send<{ keyId: string; secretText: string }>("post", graph(`/applications/${made.id}/addPassword`), { passwordCredential: { displayName: KEY_NAME, endDateTime: ends.toISOString() } }),
-    );
-    await vault.put("IDP-CLIENT-SECRET", added.secretText, { [KEY_TAG]: added.keyId });
-    keep = added.keyId;
-  }
-  for (const k of keys.filter((k) => k.displayName === KEY_NAME && k.keyId !== keep)) await azure.send("post", graph(`/applications/${made.id}/removePassword`), { keyId: k.keyId });
-  return made.appId;
-}
-
-/** Entra ID can take a few seconds to find a registration it has just made. */
-async function onceListed<T>(run: Run, request: () => Promise<T>): Promise<T> {
-  for (let tries = 1; ; tries++) {
-    try {
-      return await request();
-    } catch (e) {
-      const early = isNotFound(e) || (e instanceof AzFailed && /does not reference a valid application object|NoBackingApplicationObject/.test(e.detail));
-      if (!early || tries === 12) throw e;
-      await run.wait(5_000);
-    }
-  }
-}
-
-async function waitForRegistration(o: Opened, vault: Vault, redirect: string, waiting: string[]): Promise<string> {
-  const clientId = o.saved.values["client-id"];
-  const secret = await vault.get("IDP-CLIENT-SECRET");
-  if (clientId && secret) return clientId;
-  waiting.push(
-    [
-      "Sign-in: send these steps to the person who registers applications in Entra ID.",
-      "  1. In the Entra admin center, open App registrations and choose New registration.",
-      `  2. Name it ${o.app}. Choose accounts in this organizational directory only.`,
-      `  3. Under Redirect URI, choose Web, and enter ${redirect}`,
-      "  4. Under Certificates & secrets, add a client secret, and copy its Value, not its Secret ID.",
-      "  5. Give the Operator the Application (client) ID, and the secret's Value as your organisation shares secrets.",
-      `When you have them${clientId ? "" : ", save the ID:\n  npm run setup:azure -- set client-id <Application (client) ID>\nand"}${clientId ? "," : ""} put the secret in the vault yourself, in your own terminal, where it is not shown:`,
-      "  npm run setup:azure -- secret idp-client-secret",
-    ].join("\n"),
-  );
-  return clientId ?? "";
-}
-
 /** Runs one set of checks until it passes, for up to 3 minutes while the Deployment starts. */
-async function check(run: Run, script: CheckScript, url: string): Promise<void> {
+async function runChecks(run: Run, script: CheckScript, url: string): Promise<void> {
   const until = run.deps.now() + CHECKS_MS;
   for (;;) {
     const r = await run.deps.script(script, url);

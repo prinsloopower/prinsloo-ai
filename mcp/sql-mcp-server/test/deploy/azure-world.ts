@@ -1,5 +1,5 @@
 import type { Prompt } from "../../deploy/cloudflare/lib/setup.js";
-import { CATALOG_SQL, type Held, PUBLIC_SQL, heldSql, userSql } from "../../deploy/azure/lib/account.js";
+import { CATALOG_SQL, type Held, PUBLIC_SQL, heldSql, rolesSql, userSql } from "../../deploy/azure/lib/account.js";
 import type { AzureDeps, RunResult, SqlAuth, SqlSession, SqlTarget } from "../../deploy/azure/lib/deps.js";
 import { uniqueString } from "../../deploy/azure/lib/names.js";
 import { setupAzure } from "../../deploy/azure/lib/setup.js";
@@ -10,6 +10,8 @@ export type World = ReturnType<typeof azureWorld>;
 export const SUB = "11111111-2222-4333-8444-555555555555";
 export const OTHER_SUB = "99999999-2222-4333-8444-555555555555";
 export const TENANT = "aaaaaaaa-2222-4333-8444-555555555555";
+/** The directory of another organisation, which the Azure CLI's default subscription can be in. */
+export const OTHER_TENANT = "aaaaaaaa-9999-4333-8444-555555555555";
 export const ME = "bbbbbbbb-2222-4333-8444-555555555555";
 export const APP = "sql-mcp";
 export const GROUP = "sql-mcp-rg";
@@ -17,11 +19,13 @@ export const ADDRESS = "203.0.113.7";
 export const MARK_TAG = "sql-mcp-setup";
 export const mark = (app = APP, group = GROUP) => `${SUB}/${group}/${app}`;
 export const SERVER_ID = `/subscriptions/${SUB}/resourceGroups/data-rg/providers/Microsoft.Sql/servers/contoso-sql`;
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const OTHER_GRAPH_TOKEN = "graph-access-token-of-another-directory";
 /** The access tokens the stand-in gives, which no output may hold. */
-export const TOKENS = { database: "database-access-token-value", vault: "vault-access-token-value" };
+export const TOKENS = { database: "database-access-token-value", vault: "vault-access-token-value", graph: "graph-access-token-value" };
 
 type Resource = { id: string; name: string; type: string; location: string; tags: Record<string, string>; properties: Record<string, any> };
-type User = { type: string; mark?: string; password?: string; held: Held[] };
+type User = { type: string; mark?: string; password?: string; held: Held[]; roles?: string[] };
 type Registration = { id: string; appId: string; displayName: string; tags: string[]; web: { redirectUris: string[] }; passwordCredentials: { keyId: string; displayName: string; endDateTime: string }[]; secrets: Map<string, string> };
 type Secret = { value: string; tags: Record<string, string>; updated: number };
 
@@ -46,18 +50,32 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     otherServers: [] as string[],
     rules: new Map<string, { start: string; end: string }>(),
     databases: new Map<string, FakeDatabase>(),
+    /** What the person may do where the Deployment goes, and, when it is less, on the whole subscription. */
     actions: ["*"],
+    subscriptionActions: undefined as string[] | undefined,
     mayCreateApps: true,
     directoryRoles: [] as string[],
     myGroups: [] as string[],
     registrations: new Map<string, Registration>(),
     servicePrincipals: new Set<string>(),
+    /** What was registered in the other organisation's directory, by mistake. */
+    strayRegistrations: new Map<string, Registration>(),
     /** How many requests a new vault refuses while the person's role takes effect. */
     roleDelay: 0,
+    /** How many times stage 2 fails because the new identity's role has not taken effect. */
+    identityDelay: 0,
+    /** Names of resources a lock keeps. */
+    locked: new Set<string>(),
+    /** How many more times a deleted resource is still listed while Azure deletes it. */
+    deleting: new Map<string, { resource: Resource; left: number }>(),
     /** How many times a stage answers that an earlier run of it is still going. */
     busy: 0,
     smokeOutput: "" as string,
     rulesBlock: true,
+    /** The network this computer is on blocks port 1433, so nothing answers. */
+    portBlocked: false,
+    /** The Database server was deleted. */
+    serverGone: false,
     purgeAllowed: true,
     /** Azure refuses to delete a firewall rule. */
     keepsRules: false,
@@ -82,6 +100,8 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
   const asked: Prompt[] = [];
   const files = new Map<string, string>([["deploy/azure/release.json", JSON.stringify({ version: "0.3.0", imageTag: "a".repeat(40) })]]);
   const requests: { method: string; url: string; body?: string }[] = [];
+  /** Each request to Microsoft Graph, without its query. */
+  const graphRequests: string[] = [];
   const statements: string[] = [];
   const connections: { target: SqlTarget; auth: SqlAuth }[] = [];
   /** Every change made in Azure, the Database or the vault, in order. */
@@ -90,6 +110,11 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
   const secrets = new Set<string>(Object.values(TOKENS));
   let counter = 0;
   let changeCount = 0;
+
+  /** Whether the person may do something that only a right on the whole subscription gives. */
+  const mayOnSubscription = (action: string) =>
+    (state.subscriptionActions ?? state.actions).some((p) => new RegExp(`^${p.replace(/[.]/g, "\\.").replace(/\*/g, ".*")}$`, "i").test(action));
+  const inSubscription = (path: string) => /^\/subscriptions\/[^/]+\/providers\//.test(path);
 
   /** Makes one change, unless this is where the test wants trouble. */
   function change<T>(what: string, make: () => T): T {
@@ -106,6 +131,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
   const ok = (value?: unknown): RunResult => ({ code: 0, stdout: value === undefined ? "" : JSON.stringify(value), stderr: "" });
   const bad = (stderr: string): RunResult => ({ code: 1, stdout: "", stderr: `ERROR: ${stderr}` });
   const notFound = () => bad('Not Found({"error":{"code":"ResourceNotFound","message":"not found"}})');
+  const forbidden = (action: string) => bad(`Forbidden({"error":{"code":"AuthorizationFailed","message":"The client does not have authorization to perform action '${action}' over scope '/subscriptions/${SUB}'"}})`);
   const id = (type: string, name: string, group = GROUP) => `/subscriptions/${SUB}/resourceGroups/${group}/providers/${type}/${name}`;
   const vaultName = (app: string, group: string) => `kv-${uniqueString(`/subscriptions/${SUB}/resourceGroups/${group}`, app)}`;
 
@@ -114,10 +140,18 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     state.resources.set(key.toLowerCase(), { id: key, name, type, location: state.groups.get(group)!.location, tags, properties });
   }
 
+  /** A parameter file as Bicep reads it, where a string ends on its own line. */
   function parameters(file: string): Record<string, string> {
     const text = files.get(file);
     if (text === undefined) throw new Error(`no parameter file ${file}`);
-    return Object.fromEntries([...text.matchAll(/^param (\w+) = (?:'((?:\\.|[^'\\])*)'|(\S+))$/gm)].map((m) => [m[1]!, m[2] !== undefined ? m[2].replace(/\\(.)/g, "$1") : m[3]!]));
+    const escaped: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
+    return Object.fromEntries(
+      text.split("\n").filter((line) => line && !/^(?:\/\/|using )/.test(line)).map((line) => {
+        const m = /^param (\w+) = (?:'((?:\\.|[^'\\])*)'|([^\s']+))$/.exec(line);
+        if (!m) throw new Error(`planted failure: ${file}: Error BCP004: The string at this location is not terminated: ${line}`);
+        return [m[1]!, m[2] !== undefined ? m[2].replace(/\\(.)/g, (_, c: string) => escaped[c] ?? c) : m[3]!];
+      }),
+    );
   }
 
   /** Runs a stage as Azure would: all its resources exist afterwards, with the mark the parameter file gives. */
@@ -139,6 +173,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       return ok({ properties: { outputs: { publicUrl: value(p.publicUrl || `https://${app}.kindhill.westeurope.azurecontainerapps.io`), environmentName: value(`cae-${app}`), identityName: value(`id-${app}`), vaultName: value(vault) } } });
     }
     const vault = state.vaults.get(p.vaultName!)!;
+    if (state.identityDelay > 0) return state.identityDelay--, bad(`(ContainerAppOperationError) Failed to provision revision for container app '${app}'. Unable to get value using Managed identity id-${app} for secret database-url.`);
     for (const secret of ["DATABASE-URL", "SERVER-SECRET", "IDP-CLIENT-SECRET"]) if (!vault?.has(secret)) return bad(`ContainerAppSecretKeyVaultUrlInvalid: no ${secret}`);
     const optional = { IDP_SCOPES: p.idpScopes, PERMISSION_TIER: p.permissionTier, ROW_LIMIT: p.rowLimit, REDACTION: p.redaction, BOUNDARY: p.boundary };
     const env = [
@@ -152,10 +187,12 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     return ok({ properties: { outputs: {} } });
   }
 
-  function graph(method: string, path: string, body: any): RunResult {
+  /** Microsoft Graph, as one directory answers it. */
+  function graph(method: string, path: string, body: any, directory: string): RunResult {
     const missing = () => bad('Not Found({"error":{"code":"Request_ResourceNotFound","message":"Resource does not exist"}})');
     const shown = ({ secrets: _, ...r }: Registration) => r;
-    if (path.startsWith("/me?")) return ok({ id: ME });
+    const registrations = directory === TENANT ? state.registrations : state.strayRegistrations;
+    if (path.startsWith("/me?")) return ok({ id: directory === TENANT ? ME : "my-id-in-another-directory" });
     if (path.startsWith("/me/checkMemberGroups")) return ok({ value: (body.groupIds as string[]).filter((g) => state.myGroups.includes(g)) });
     if (path.startsWith("/me/transitiveMemberOf/")) return ok({ value: state.directoryRoles.map((displayName) => ({ displayName })) });
     if (path.startsWith("/policies/authorizationPolicy")) return ok({ defaultUserRolePermissions: { allowedToCreateApps: state.mayCreateApps } });
@@ -163,23 +200,23 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       return change("graph: create registration", () => {
         const n = ++counter;
         const r: Registration = { id: `object-${n}`, appId: `cccccccc-0000-4000-8000-${String(n).padStart(12, "0")}`, displayName: body.displayName, tags: body.tags, web: body.web, passwordCredentials: [], secrets: new Map() };
-        state.registrations.set(r.id, r);
+        registrations.set(r.id, r);
         return ok(shown(r));
       });
     }
     if (path.startsWith("/applications?")) {
       const tag = /t eq '([^']+)'/.exec(path)?.[1];
-      return ok({ value: [...state.registrations.values()].filter((r) => r.tags.includes(tag!)).map(shown) });
+      return ok({ value: [...registrations.values()].filter((r) => r.tags.includes(tag!)).map(shown) });
     }
     if (path === "/servicePrincipals" && method === "post") return change("graph: create service principal", () => (state.servicePrincipals.add(body.appId), ok({ id: "sp" })));
     const principal = /^\/servicePrincipals\(appId='([^']+)'\)/.exec(path)?.[1];
     if (principal) return state.servicePrincipals.has(principal) ? ok({ id: "sp" }) : missing();
     const [, objectId, action] = /^\/applications\/([^/?]+)(?:\/(\w+))?/.exec(path) ?? [];
-    const r = state.registrations.get(objectId ?? "");
+    const r = registrations.get(objectId ?? "");
     if (!r) return missing();
     if (method === "get") return ok(shown(r));
     if (method === "patch") return change("graph: change registration", () => (Object.assign(r, body), ok()));
-    if (method === "delete") return change("graph: delete registration", () => (state.registrations.delete(r.id), ok()));
+    if (method === "delete") return change("graph: delete registration", () => (registrations.delete(r.id), ok()));
     if (action === "addPassword") {
       return change("graph: add client secret", () => {
         const keyId = `key-${++counter}`;
@@ -195,14 +232,29 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
   }
 
   function arm(method: string, url: string, body: any): RunResult {
-    if (url.startsWith("https://graph.microsoft.com/v1.0")) return graph(method, url.slice("https://graph.microsoft.com/v1.0".length), body);
+    // The real CLI asks the directory of its default subscription, whichever one the call names.
+    if (url.startsWith(GRAPH)) return graph(method, url.slice(GRAPH.length), body, state.subscriptions[0]!.tenantId);
     const path = url.split("?")[0]!;
+    if (method === "delete") {
+      const r = state.resources.get(path.toLowerCase());
+      if (!r) return notFound();
+      if (state.locked.has(r.name)) return bad(`Conflict({"error":{"code":"ScopeLocked","message":"The scope '${r.id}' cannot perform delete operation because following scope(s) are locked: 'keep-it'. Please remove the lock and try again."}})`);
+      // Azure accepts it, and goes on deleting after it has answered.
+      state.deleting.set(r.id.toLowerCase(), { resource: r, left: 2 });
+      return deleteResource(r, `az rest delete ${r.name}`);
+    }
     if (method !== "get") throw new Error(`the stand-in has no ${method} ${path}`);
     const provider = new RegExp(`^/subscriptions/${SUB}/providers/([\\w.]+)$`).exec(path)?.[1];
     if (provider) return ok({ registrationState: state.providers.get(provider) ?? "NotRegistered" });
-    if (path.endsWith("/providers/Microsoft.Authorization/permissions")) return ok({ value: [{ actions: state.actions, notActions: [] }] });
+    if (path.endsWith("/providers/Microsoft.Authorization/permissions")) return ok({ value: [{ actions: (inSubscription(path) && state.subscriptionActions) || state.actions, notActions: [] }] });
     if (path === `/subscriptions/${SUB}/resourcegroups`) return ok({ value: [...state.groups.values()] });
+    const group = new RegExp(`^/subscriptions/${SUB}/resourcegroups/([^/]+)$`, "i").exec(path)?.[1];
+    if (group) {
+      const found = [...state.groups.values()].find((g) => g.name.toLowerCase() === group.toLowerCase());
+      return found ? ok(found) : bad('Not Found({"error":{"code":"ResourceGroupNotFound","message":"not found"}})');
+    }
     if (path === `/subscriptions/${SUB}/providers/Microsoft.KeyVault/deletedVaults`) {
+      if (!mayOnSubscription("Microsoft.KeyVault/deletedVaults/read")) return forbidden("Microsoft.KeyVault/deletedVaults/read");
       return ok({ value: [...state.deletedVaults.values()].map((v) => ({ name: v.name, properties: { location: v.location, tags: v.tags } })) });
     }
     if (path === `/subscriptions/${SUB}/providers/Microsoft.Sql/servers`) {
@@ -214,12 +266,25 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
           ...(state.server.adminSid ? { administrators: { sid: state.server.adminSid, login: "dba@contoso.example", principalType: state.server.adminType, azureADOnlyAuthentication: state.server.entraOnly } } : {}),
         },
       });
-      return ok({ value: ["contoso-sql", ...state.otherServers].map(server) });
+      return ok({ value: [...(state.serverGone ? [] : ["contoso-sql"]), ...state.otherServers].map(server) });
     }
     if (path === `${SERVER_ID}/databases`) return ok({ value: ["master", ...state.databases.keys()].map((name) => ({ name })) });
     if (path === `${SERVER_ID}/firewallRules`) return ok({ value: [...state.rules].map(([name, r]) => ({ name, properties: { startIpAddress: r.start, endIpAddress: r.end } })) });
     const resource = state.resources.get(path.toLowerCase());
+    const going = state.deleting.get(path.toLowerCase());
+    if (!resource && going && going.left-- > 0) return ok(going.resource);
     return resource ? ok(resource) : notFound();
+  }
+
+  function deleteResource(r: Resource, what: string): RunResult {
+    return change(what, () => {
+      state.resources.delete(r.id.toLowerCase());
+      if (r.type === "Microsoft.KeyVault/vaults") {
+        state.deletedVaults.set(r.name, { name: r.name, location: r.location, tags: r.tags, secrets: state.vaults.get(r.name)! });
+        state.vaults.delete(r.name);
+      }
+      return ok();
+    });
   }
 
   async function az(args: string[]): Promise<RunResult> {
@@ -233,8 +298,14 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       if (is("bicep", "version")) return state.bicep ? ok("Bicep CLI version 0.49.2") : bad("Bicep CLI not found");
       if (!state.signedIn) return bad("Please run 'az login' to setup account.");
       if (is("account", "list")) return ok(state.subscriptions);
-      if (is("account", "get-access-token")) return ok({ accessToken: option("--resource").includes("vault") ? TOKENS.vault : TOKENS.database });
+      if (is("account", "get-access-token")) {
+        const resource = option("--resource");
+        // A token for Microsoft Graph is for the directory of the subscription the call names.
+        const tenant = state.subscriptions.find((s) => s.id === (args.includes("--subscription") ? option("--subscription") : state.subscriptions[0]!.id))!.tenantId;
+        return ok({ accessToken: resource.includes("graph") ? (tenant === TENANT ? TOKENS.graph : OTHER_GRAPH_TOKEN) : resource.includes("vault") ? TOKENS.vault : TOKENS.database });
+      }
       if (is("rest")) return arm(option("--method"), option("--url"), args.includes("--body") ? JSON.parse(option("--body")) : undefined);
+      if (is("provider", "register") && !mayOnSubscription(`${option("--namespace")}/register/action`)) return forbidden(`${option("--namespace")}/register/action`);
       if (is("provider", "register")) return change("az provider register", () => (state.providers.set(option("--namespace"), "Registered"), ok()));
       if (is("group", "create")) {
         return change("az group create", () => {
@@ -258,17 +329,12 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       if (is("resource", "delete")) {
         const r = state.resources.get(option("--ids").toLowerCase());
         if (!r) return notFound();
-        return change("az resource delete", () => {
-          state.resources.delete(r.id.toLowerCase());
-          if (r.type === "Microsoft.KeyVault/vaults") {
-            state.deletedVaults.set(r.name, { name: r.name, location: r.location, tags: r.tags, secrets: state.vaults.get(r.name)! });
-            state.vaults.delete(r.name);
-          }
-          return ok();
-        });
+        // The real command says this much and no more.
+        if (state.locked.has(r.name)) return bad(`Some resources failed to be deleted (run with \`--verbose\` for more information):\n${r.id}`);
+        return deleteResource(r, "az resource delete");
       }
       if (is("keyvault", "purge")) {
-        if (!state.purgeAllowed) return bad("(AuthorizationFailed) The client does not have authorization to perform action 'purge'");
+        if (!state.purgeAllowed || !mayOnSubscription("Microsoft.KeyVault/locations/deletedVaults/purge/action")) return bad("(AuthorizationFailed) The client does not have authorization to perform action 'purge'");
         return change("az keyvault purge", () => (state.deletedVaults.delete(option("--name")), ok()));
       }
     } catch (e) {
@@ -287,6 +353,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       for (const [name, u] of db.users) {
         if (sql === userSql(name)) return [{ type: u.type, authentication_type: 2, mark: u.mark ?? null }];
         if (sql === heldSql(name)) return u.held;
+        if (sql === rolesSql?.(name)) return (u.roles ?? []).map((role_name) => ({ role_name }));
       }
       if (/^SELECT\b/.test(sql)) return [];
       return write(db, sql), [];
@@ -323,6 +390,10 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
   async function connect(target: SqlTarget, auth: SqlAuth): Promise<SqlSession> {
     connections.push({ target, auth });
     const refuse = (message: string, code = "ELOGIN") => Object.assign(new Error(message), { code });
+    if (state.portBlocked) {
+      state.now += 15_000;
+      throw refuse(`Failed to connect to ${target.server}:1433 in 15000ms`, "ETIMEOUT");
+    }
     if (state.server.publicNetworkAccess === "Disabled") throw refuse("Connection was denied because Deny Public Network Access is set to Yes");
     if (state.rulesBlock && ![...state.rules.values()].some((r) => r.start <= ADDRESS && ADDRESS <= r.end && r.start !== "0.0.0.0")) {
       throw refuse(`Cannot open server 'contoso-sql' requested by the login. Client with IP address '${ADDRESS}' is not allowed to access the server.`);
@@ -340,8 +411,26 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     return session(db);
   }
 
+  /** Microsoft Graph over HTTPS, for the directory the token is for. */
+  function graphFetch(url: URL, init: RequestInit): Response {
+    const method = init.method ?? "GET";
+    const path = decodeURIComponent(`${url.pathname.slice("/v1.0".length)}${url.search}`);
+    graphRequests.push(`${method} ${GRAPH}${path.split("?")[0]}`);
+    const token = (init.headers as Record<string, string>).authorization?.replace("Bearer ", "");
+    const directory = token === TOKENS.graph ? TENANT : token === OTHER_GRAPH_TOKEN ? OTHER_TENANT : undefined;
+    if (!directory) return Response.json({ error: { code: "InvalidAuthenticationToken", message: "Access token is empty." } }, { status: 401 });
+    try {
+      const { code, stdout, stderr } = graph(method.toLowerCase(), path, init.body ? JSON.parse(String(init.body)) : undefined, directory);
+      if (code === 0) return new Response(stdout || null, { status: stdout ? 200 : 204 });
+      return new Response(/\{.*\}/.exec(stderr)?.[0] ?? "", { status: stderr.includes("Not Found(") ? 404 : 500 });
+    } catch (e) {
+      return Response.json({ error: { code: "InternalServerError", message: (e as Error).message } }, { status: 500 });
+    }
+  }
+
   const vaultFetch = (async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
+    if (url.hostname === "graph.microsoft.com") return graphFetch(url, init);
     requests.push({ method: init.method ?? "GET", url: input, ...(init.body ? { body: String(init.body) } : {}) });
     const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
     const vault = state.vaults.get(url.hostname.split(".")[0]!);
@@ -379,8 +468,9 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
         const signsIn = c && state.databases.get(c[1]!)?.users.get(c[2]!)?.password === c[3] && state.rules.has("AllowAllWindowsAzureIps");
         return signsIn ? { code: 0, stdout: "PASS\n", stderr: "" } : { code: 1, stdout: 'FAIL  healthz reaches the Database  (status 200, body {"status":"ok","database":"unreachable"})\n', stderr: "" };
       }
+      // As much as the real check sees: it stops at Entra ID's sign-in page, so it never uses the client secret.
       const registration = [...state.registrations.values()].find((r) => r.appId === env.IDP_CLIENT_ID);
-      const works = registration && state.servicePrincipals.has(registration.appId) && registration.web.redirectUris.includes(`${url}/oauth/callback`) && registration.passwordCredentials.some((k) => registration.secrets.get(k.keyId) === read["IDP-CLIENT-SECRET"]);
+      const works = registration && state.servicePrincipals.has(registration.appId) && registration.web.redirectUris.includes(`${url}/oauth/callback`);
       return works ? { code: 0, stdout: "PASS\n", stderr: "" } : { code: 1, stdout: "FAIL  the Identity provider accepts the Server's client ID and redirect URI  (status 200, AADSTS700016)\n", stderr: "" };
     },
     ask: async (p) => {
@@ -408,7 +498,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
 
   const run = (...args: string[]) => setupAzure(args, deps);
   return {
-    state, calls, said, asked, files, requests, statements, connections, changes, secrets, deps, run,
+    state, calls, said, asked, files, requests, graphRequests, statements, connections, changes, secrets, deps, run,
     database: () => state.databases.get("sales")!,
     output: () => said.join("\n"),
     /** The values a Deployment needs, saved through \`set\`. */
@@ -426,6 +516,8 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       await run("remove");
       return /Removal code: (\w+)/.exec(said.join("\n"))![1]!;
     },
+    /** The client secret the running Server signs Staff members in with, which none of setup's checks uses. */
+    clientSecretRunning: () => state.resources.get(id("Microsoft.App/containerApps", APP).toLowerCase())!.properties.secretsRead["IDP-CLIENT-SECRET"] as string,
     /** Starts counting changes afresh, with trouble at one of them. */
     plant(trouble: NonNullable<typeof state.trouble>) {
       changeCount = 0;

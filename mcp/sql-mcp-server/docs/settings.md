@@ -1,6 +1,6 @@
 # Settings
 
-Every setting a Deployment reads, the limits it holds to, what to watch once it runs, and how to rotate its secrets. [deploy/cloudflare/guide.md](../deploy/cloudflare/guide.md) says when and how to set each one on Cloudflare. The container image `ghcr.io/prinsloopower/sql-mcp`, which serves MS SQL Server, reads them from its environment, for example from `docker run --env-file`. On Azure, it runs as a Container App, and [deploy/azure/guide.md](../deploy/azure/guide.md) says when and how to set each one there.
+Every setting a Deployment reads, the limits it holds to, what to watch once it runs, and how to rotate its secrets. [deploy/cloudflare/guide.md](../deploy/cloudflare/guide.md) says when and how to set each one on Cloudflare. The container image `ghcr.io/prinsloopower/sql-mcp`, which serves MS SQL Server, reads them from its environment, for example from `docker run --env-file`. On Azure, it runs as a Container App. [deploy/azure/guide.md](../deploy/azure/guide.md) makes one, and section 6 of [deploy/azure/operating.md](../deploy/azure/operating.md#6-stage-2) says when and how to set each one there.
 
 ## Variables
 

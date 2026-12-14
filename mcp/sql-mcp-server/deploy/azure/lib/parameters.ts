@@ -6,8 +6,8 @@ import { appPath, basePath } from "./store.js";
 /** Settings an Operator can add to the parameter files by hand, which setup keeps when it writes them again. */
 export type Kept = { idpScopes: string; permissionTier: string; redaction: string; rotating: boolean; customUrl: string };
 
-const text = (v: string) => `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\$\{/g, "\\${")}'`;
-const untext = (v: string) => v.replace(/\\(\\|'|\$)/g, "$1");
+const text = (v: string) => `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\$\{/g, "\\${").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t")}'`;
+const untext = (v: string) => v.replace(/\\(.)/g, (_, c: string) => ({ n: "\n", r: "\r", t: "\t" })[c] ?? c);
 
 /** One parameter of a parameter file, as text; undefined when the file does not give it. */
 function parameter(file: string | undefined, name: string): string | undefined {
@@ -56,7 +56,7 @@ param setupMark = ${text(t.mark)}
 `;
 }
 
-export const issuerOf = (tenant: string) => `https://login.microsoftonline.com/${tenant}/v2.0`;
+const issuerOf = (tenant: string) => `https://login.microsoftonline.com/${tenant}/v2.0`;
 
 export function appParameters(t: Target, outputs: Outputs, clientId: string): string {
   return `${header("Stage 2", t.app)}using 'deploy/azure/app.bicep'
