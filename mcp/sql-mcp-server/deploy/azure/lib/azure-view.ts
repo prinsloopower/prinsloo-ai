@@ -157,13 +157,17 @@ export async function mayRegister(graph: Graph): Promise<boolean> {
 }
 
 export type Resource = { id: string; name: string; location: string; tags?: Record<string, string> | null; properties: Record<string, unknown> };
-export type Found = { key: ResourceKey; label: string; name: string; id: string; api: string; state: "absent" | "ours" | "other" | "unseen"; resource?: Resource };
+export type Found = { key: ResourceKey; label: string; name: string; id: string; api: string; state: "absent" | "ours" | "other"; resource?: Resource };
+/** A resource as `remove` sees it: found, or "unseen" when the person may not read it. */
+export type FoundOrUnseen = Found | (Omit<Found, "state" | "resource"> & { state: "unseen" });
 
-/**
- * Each resource the templates would make, as it is now: absent, carrying this Deployment's mark, or something else's.
- * With `mayNotSee`, as `remove` asks, one the person may not read is "unseen" rather than a stop.
- */
-export async function findResources(azure: Azure, group: string, app: string, mark: string, mayNotSee = false): Promise<Found[]> {
+/** Each resource the templates would make, as it is now: absent, carrying this Deployment's mark, or something else's. */
+export const findResources = (azure: Azure, group: string, app: string, mark: string) => look(azure, group, app, mark, false) as Promise<Found[]>;
+
+/** The same, for a person who may have no right to look at some of them: those are "unseen" rather than a stop. */
+export const findResourcesOrUnseen = (azure: Azure, group: string, app: string, mark: string) => look(azure, group, app, mark, true);
+
+async function look(azure: Azure, group: string, app: string, mark: string, mayNotSee: boolean): Promise<FoundOrUnseen[]> {
   const scope = groupId(azure.subscription!, group);
   return Promise.all(
     resourcesOf(scope, app).map(async ({ key, label, name, type, api }) => {
@@ -172,7 +176,7 @@ export async function findResources(azure: Azure, group: string, app: string, ma
         if (mayNotSee && isForbidden(e)) return "unseen" as const;
         throw e;
       });
-      if (resource === "unseen") return { key, label, name, id, api, state: "unseen" } as Found;
+      if (resource === "unseen") return { key, label, name, id, api, state: "unseen" } as const;
       const state = !resource ? "absent" : resource.tags?.[MARK] === mark ? "ours" : "other";
       return { key, label, name, id, api, state, ...(resource ? { resource } : {}) } as Found;
     }),

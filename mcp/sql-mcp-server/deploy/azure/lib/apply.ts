@@ -5,7 +5,7 @@ import { type CheckScript, type Run, SetupStopped } from "./deps.js";
 import { DATABASE_RESOURCE, Door, removeLeftoverRules } from "./door.js";
 import { MARK } from "./names.js";
 import { type Outputs, appParameters, baseParameters, revisionTime, runsAsPlanned } from "./parameters.js";
-import { accessChange, asItself, planFor, toPlannedAccess } from "./plan.js";
+import { accessChange, asItself, forTheAdministrator, planFor } from "./plan.js";
 import { register, waitForRegistration } from "./sign-in.js";
 import { type Opened, type Survey, findServer, planCode, refuseOthers, survey, targetDigest } from "./survey.js";
 import { appPath, basePath } from "./store.js";
@@ -204,7 +204,7 @@ async function waitForAccount(o: Opened, s: Survey, door: Door, vault: Vault, wa
   if (seen.state === "yes") {
     const { differences, sql } = accessChange(s, seen);
     if (differences.length === 0) return;
-    const forThem = sql ? `\nFor the Database administrator, in the database ${database}. ${toPlannedAccess(sql)}` : "";
+    const forThem = sql ? `\n${forTheAdministrator(database, sql)}` : "";
     waiting.push(`The Database account: ${account} signs in, but does not have exactly the planned access:\n${differences.map((d) => `- ${d}`).join("\n")}${forThem}`);
     return;
   }

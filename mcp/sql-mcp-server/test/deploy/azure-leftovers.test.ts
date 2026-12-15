@@ -90,6 +90,36 @@ describe("remove, for parts setup may not see or delete", () => {
       expect([w.state.registrations.size, w.state.deletedVaults.size, w.files.has(SETUP_FILE)], what).toEqual([0, 0, false]);
     }
   });
+
+  it("azure_remove_goes_on_when_it_may_not_open_the_firewall", async () => {
+    const w = await deployed();
+    w.state.rulesRefused = true;
+    const code = await w.removal();
+    await w.run("remove", code);
+    // The rest goes, and the account is left to a Database administrator, with why and the SQL that drops it.
+    expect([names(w), w.state.registrations.size]).toEqual([[], 0]);
+    expect(w.database().users.has("sqlmcp_reader")).toBe(true);
+    expect(lineWith(w, "The Database account sqlmcp_reader may still be in")).toContain("did not let you add a firewall rule");
+    expect(w.output()).toContain("DROP USER [sqlmcp_reader]");
+    expect(w.files.has(SETUP_FILE)).toBe(true);
+  });
+
+  it("azure_remove_keeps_setup_file_for_parts_it_could_not_check", async () => {
+    const w = await deployed();
+    w.state.unseen.add(`id-${APP}`);
+    w.state.mayReadApps = false;
+    const code = await w.removal();
+    await w.run("remove", code);
+    // What it could not check may still be there, so the run does not call the Deployment removed, and keeps the code.
+    expect(w.output()).not.toContain(`The Deployment ${APP} is removed.`);
+    expect(w.files.has(SETUP_FILE)).toBe(true);
+    expect(lineWith(w, `Kept ${SETUP_FILE}`)).toContain(`id-${APP}`);
+    // Once they may see them again, the same code deletes them, and then the setup file.
+    w.state.unseen.clear();
+    w.state.mayReadApps = true;
+    await w.run("remove", code);
+    expect([names(w), w.state.registrations.size, w.files.has(SETUP_FILE)]).toEqual([[], 0, false]);
+  });
 });
 
 describe("a later plan, for parts another person holds", () => {
@@ -162,7 +192,7 @@ describe("a later plan, for parts another person holds", () => {
     expect(other.output()).not.toContain(`done: the Application (client) ID ${CLIENT_ID}`);
   });
 
-  it("azure_plan_settings_read_plainly", async () => {
+  it("azure_plan_says_settings_in_words_not_values", async () => {
     const first = azureWorld();
     await first.ready();
     await first.plan();

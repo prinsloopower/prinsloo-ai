@@ -85,6 +85,8 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     purgeAllowed: true,
     /** Azure refuses to delete a firewall rule. */
     keepsRules: false,
+    /** The person may not add firewall rules on the Database server. */
+    rulesRefused: false,
     running: new Set<number>(),
     now: Date.UTC(2026, 11, 14, 9, 0, 0),
     /** The change at which something goes wrong, counting from 1, and what: a failure before or after it takes effect, or Ctrl+C. */
@@ -335,6 +337,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
         return change(`az deployment group create ${file.endsWith(".base.bicepparam") ? "stage 1" : "stage 2"}`, () => deploy(option("--resource-group"), file, overrides));
       }
       if (is("sql", "server", "firewall-rule", "create")) {
+        if (state.rulesRefused) return forbidden("Microsoft.Sql/servers/firewallRules/write");
         return change("az sql server firewall-rule create", () => (state.rules.set(option("--name"), { start: option("--start-ip-address"), end: option("--end-ip-address") }), ok({})));
       }
       if (is("sql", "server", "firewall-rule", "delete")) {

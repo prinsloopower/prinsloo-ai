@@ -151,6 +151,7 @@ async function tables(o: Opened, mayOpen: boolean): Promise<void> {
       throw new SignInRefused(
         `${e.message} Your Azure sign-in cannot open it, so setup cannot list its tables. Type them instead, as schema.table, with the columns in brackets when only some may be read:\n` +
           `  npm run setup:azure -- set tables "sales.orders, sales.customers(id, name)"\nA Database administrator can tell you the names.`,
+        `${e.message} Your Azure sign-in cannot open it.`,
       );
     }
     const all = await readCatalog(session);
@@ -249,7 +250,7 @@ async function interactive(run: Run): Promise<void> {
         await opening(async (mayOpen) => tables(await openDeployment(run), mayOpen), typeThem);
       } catch (e) {
         if (!(e instanceof SignInRefused)) throw e;
-        run.say(e.message.split("\n")[0]!.replace(/, so setup cannot list its tables\..*$/, "."));
+        run.say(e.brief);
         typeThem();
       }
     }

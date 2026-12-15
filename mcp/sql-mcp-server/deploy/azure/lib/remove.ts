@@ -1,6 +1,6 @@
 import { dropAccountSql, readAccount } from "./account.js";
 import { CallFailed, isForbidden, isNotFound } from "./az.js";
-import { type DeletedVault, type Found, type SqlServer, deletedVault, findResources, groups } from "./azure-view.js";
+import { type DeletedVault, type Found, type FoundOrUnseen, type SqlServer, deletedVault, findResourcesOrUnseen, groups } from "./azure-view.js";
 import { SetupStopped } from "./deps.js";
 import { DATABASE_RESOURCE, Door, FirewallBlocked, SignInRefused, removeLeftoverRules } from "./door.js";
 import { MARK, canonical, markOf, registrationTag, sha256 } from "./names.js";
@@ -15,7 +15,7 @@ const DELETE_RETRY_MS = 10_000;
 type Listed = {
   mark: string;
   group: string;
-  resources: Found[];
+  resources: FoundOrUnseen[];
   deletedVault?: DeletedVault | "unseen";
   registration?: Registration | "unseen";
   database: Place;
@@ -24,7 +24,8 @@ type Listed = {
 };
 /** Where the Database is: found in Azure, or only named in the values because it is gone. */
 type Place = { name: string; server?: SqlServer; serverName: string };
-type AccountState = { is: "ours" | "not ours" | "absent" } | { is: "not checked"; why: string };
+/** "not checked" with `databaseGone` when the account went with its Database. */
+type AccountState = { is: "ours" | "not ours" | "absent" } | { is: "not checked"; why: string; databaseGone?: true };
 
 /** `remove`: without a code, lists what would be deleted; with it, deletes that and nothing else. */
 export async function remove(o: Opened, code?: string): Promise<void> {
@@ -59,13 +60,17 @@ export async function remove(o: Opened, code?: string): Promise<void> {
       delete s.plan;
       delete s.approved;
     });
-    const { left, stuck, remains } = await removeListed(o, door, listed);
+    const { left, stuck, remains, unchecked } = await removeListed(o, door, listed);
     await door?.close();
     for (const path of [basePath(app), appPath(app)]) run.deps.files.remove(path);
-    // The setup file holds the approved code, which carries on with what is left, so it stays until all setup made is gone.
+    // The setup file holds the approved code, which carries on with what is left, so it stays until all setup made is known to be gone.
     const rule = store.read(app)?.openRule;
     const kept = [...remains, ...(rule ? [`the temporary firewall rule ${rule.name} on ${rule.server}, which the next run of setup removes`] : [])];
-    if (stuck.length === 0 && kept.length === 0) run.deps.files.remove(setupPath(app));
+    const why = [
+      ...(kept.length > 0 ? [`not everything setup made is gone yet: ${kept.join("; ")}`] : []),
+      ...(unchecked.length > 0 ? [`setup could not check whether ${unchecked.join(", ")} ${unchecked.length === 1 ? "is" : "are"} gone`] : []),
+    ];
+    if (stuck.length === 0 && why.length === 0) run.deps.files.remove(setupPath(app));
     const others = [
       ...left.map((l) => `- ${l}`),
       `- The resource group ${group}, the Database server and the Database are as they were. Setup never deletes them. If nothing else is in the resource group, you can delete it in the Azure portal.`,
@@ -76,9 +81,14 @@ export async function remove(o: Opened, code?: string): Promise<void> {
     }
     run.step(
       [
-        remains.length > 0 ? `The Deployment ${app} is removed, apart from what is listed below.` : `The Deployment ${app} is removed.`,
+        why.length > 0 ? `The Deployment ${app} is removed, apart from what is listed below.` : `The Deployment ${app} is removed.`,
         ...others,
-        ...(kept.length > 0 ? [`- Kept ${setupPath(app)}, because not everything setup made is gone yet: ${kept.join("; ")}. Once it is, run this command again, and it deletes the file.`] : []),
+        ...(why.length > 0
+          ? [
+              `- Kept ${setupPath(app)}, because ${why.join(", and ")}. Once it is, run this command again, and it deletes the file.` +
+                (unchecked.length > 0 ? " If you still may not see a part then, delete the file yourself once whoever may has deleted it." : ""),
+            ]
+          : []),
       ].join("\n"),
     );
   } finally {
@@ -109,13 +119,13 @@ async function list(o: Opened, door: Door | undefined, database: Place, database
   const { azure, graph, app } = o;
   const group = (await groups(azure)).find((g) => g.name.toLowerCase() === wantedGroup.toLowerCase())?.name ?? wantedGroup;
   const mark = markOf(o.subscription.id, group, app);
-  const [resources, registration] = await Promise.all([findResources(azure, group, app, mark, true), registrationOrUnseen(graph, mark, o.saved.registration)]);
+  const [resources, registration] = await Promise.all([findResourcesOrUnseen(azure, group, app, mark), registrationOrUnseen(graph, mark, o.saved.registration)]);
   const vault = resources.find((r) => r.key === "vault")!;
   const gone = vault.state === "absent" ? await deletedVault(azure, vault.name, mark) : undefined;
   const account = o.saved.values["database-account"] ?? DEFAULT_ACCOUNT;
   return {
     mark, group, resources, database, account,
-    accountState: databaseGone || !door ? { is: "not checked", why: databaseGone ?? "" } : await accountState(o, door, database.name, account, mark),
+    accountState: databaseGone ? { is: "not checked", why: databaseGone, databaseGone: true } : !door ? { is: "not checked", why: "" } : await accountState(o, door, database.name, account, mark),
     ...(registration ? { registration } : {}),
     ...(gone === "unseen" || gone?.ours ? { deletedVault: gone } : {}),
   };
@@ -181,19 +191,21 @@ async function deleteResource(o: Opened, r: Found, until: number): Promise<void>
 
 /**
  * Deletes each listed thing. A part setup may not delete never stops the others: `left` is what is for a person
- * to do, `stuck` what setup itself could not delete yet, which running it again carries on with, and `remains`
- * names each thing setup made that is still there.
+ * to do, `stuck` what setup itself could not delete yet, which running it again carries on with, `remains`
+ * names each thing setup made that is still there, and `unchecked` each it could not check.
  */
-async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promise<{ left: string[]; stuck: string[]; remains: string[] }> {
+async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promise<{ left: string[]; stuck: string[]; remains: string[]; unchecked: string[] }> {
   const { azure, graph, run } = o;
   const left: string[] = [];
   const stuck: string[] = [];
   const remains: string[] = [];
+  const unchecked: string[] = [];
   const failed = new Set<string>();
-  const theirSteps = `ask whoever administers the subscription to delete it in the Azure portal, in the resource group ${l.group}`;
+  const where = `in the Azure portal, in the resource group ${l.group}`;
+  const ours = l.resources.filter((r): r is Found => r.state === "ours");
   // One limit for them all, so a removal that Azure never finishes is reported within 30 minutes.
   const until = run.deps.now() + DELETE_MS;
-  for (const r of l.resources.filter((r) => r.state === "ours")) {
+  for (const r of ours) {
     run.step(`Deleting the ${r.label} ${r.name}`);
     try {
       await deleteResource(o, r, until);
@@ -202,16 +214,17 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
       failed.add(r.key);
       if (isForbidden(e)) {
         remains.push(`the ${r.label} ${r.name}`);
-        left.push(`Azure did not let you delete the ${r.label} ${r.name}. A${theirSteps.slice(1)}, or to give you the right to, and run the same command again.`);
+        left.push(`Azure did not let you delete the ${r.label} ${r.name}. Ask whoever administers the subscription to delete it ${where}, or to give you the right to, and run the same command again.`);
       } else if (e instanceof SetupStopped) {
         stuck.push(e.message);
       } else throw e;
     }
   }
   for (const r of l.resources.filter((r) => r.state === "unseen")) {
-    left.push(`The ${r.label} ${r.name} could not be checked, because you may not see it. If it is there, ${theirSteps}. Setup made it with the tag ${MARK} set to ${l.mark}.`);
+    unchecked.push(`the ${r.label} ${r.name}`);
+    left.push(`The ${r.label} ${r.name} could not be checked, because you may not see it. If it is there, ask whoever administers the subscription to delete it ${where}. Setup made it with the tag ${MARK} set to ${l.mark}.`);
   }
-  const vault = l.resources.find((r) => r.key === "vault" && r.state === "ours" && !failed.has(r.key));
+  const vault = ours.find((r) => r.key === "vault" && !failed.has(r.key));
   const purge = vault ? { name: vault.name, location: vault.resource!.location } : l.deletedVault === "unseen" || failed.has("vault") ? undefined : l.deletedVault;
   if (purge) {
     run.step(`Deleting the Key Vault ${purge.name} for good`);
@@ -244,10 +257,12 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
       left.push(`The Database did not drop the account ${l.account}: ${(e instanceof Error ? e.message : String(e)).replace(/\.?$/, ".")} A Database administrator can drop it in ${whereOf(l)}:\n${sql}`);
     }
   } else if (l.accountState.is === "not checked") {
+    if (!l.accountState.databaseGone) unchecked.push(`the Database account ${l.account}`);
     left.push(`The Database account ${l.account} may still be in ${whereOf(l)}, which setup could not check: ${l.accountState.why}. If it is, a Database administrator can drop it there:\n${sql}`);
   }
   const steps = "Ask whoever administers Entra ID to delete it, in the Entra admin center under App registrations.";
   if (l.registration === "unseen") {
+    unchecked.push("the Entra registration setup made");
     const known = o.saved.registration?.clientId;
     left.push(`The Entra registration setup made could not be checked, because you may not see registrations in Entra ID. ${steps} It is named ${o.app}${known ? `, with the client ID ${known}` : ""}, and carries the tag ${registrationTag(l.mark)}.`);
   } else if (l.registration) {
@@ -268,5 +283,5 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
   if (theirs && (l.registration === undefined || (l.registration !== "unseen" && l.registration.appId !== theirs))) {
     left.push(`The Entra registration with the client ID ${theirs} was made by another person. Ask them to delete it, under App registrations in the Entra admin center.`);
   }
-  return { left, stuck, remains };
+  return { left, stuck, remains, unchecked };
 }

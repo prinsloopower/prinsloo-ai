@@ -1,4 +1,4 @@
-import { type Azure, isNotFound } from "./az.js";
+import { type Azure, isForbidden, isNotFound } from "./az.js";
 import { type SqlAuth, type SqlSession, SetupStopped } from "./deps.js";
 import { MARK, sha256 } from "./names.js";
 import { SQL_API, type SqlServer } from "./azure-view.js";
@@ -19,8 +19,22 @@ export class FirewallBlocked extends SetupStopped {
     );
   }
 }
+/** Azure did not let this person add a firewall rule on the Database server, so setup cannot reach it from this computer. */
+export class FirewallRefused extends SetupStopped {
+  constructor(address: string, server: string) {
+    super(
+      `Azure did not let you add a firewall rule for this computer (${address}) on the Database server ${server}, so setup cannot reach the Database from here. ` +
+        `Whoever administers that server can add the rule in the Azure portal, on the SQL server, under Networking, or give you the right to.`,
+    );
+  }
+}
 /** The Database refused a sign-in, which is not the same as not being reachable. */
-export class SignInRefused extends SetupStopped {}
+export class SignInRefused extends SetupStopped {
+  /** `brief` says it in one sentence, for where the steps after it do not apply. */
+  constructor(message: string, readonly brief = message) {
+    super(message);
+  }
+}
 
 export const publicAccessOff = (server: string) =>
   new SetupStopped(
@@ -113,10 +127,18 @@ export class Door {
     // Recorded before it is made, so whatever happens next, this run or a later one looks for it.
     this.rule = name;
     this.store.update(this.app, (s) => (s.openRule = { subscription: this.azure.subscription!, group: this.server.group, server: this.server.name, name }));
-    await this.azure.command([
-      "sql", "server", "firewall-rule", "create", "--resource-group", this.server.group, "--server", this.server.name,
-      "--name", name, "--start-ip-address", address, "--end-ip-address", address,
-    ]);
+    try {
+      await this.azure.command([
+        "sql", "server", "firewall-rule", "create", "--resource-group", this.server.group, "--server", this.server.name,
+        "--name", name, "--start-ip-address", address, "--end-ip-address", address,
+      ]);
+    } catch (e) {
+      if (!isForbidden(e)) throw e;
+      // Refused, so there is no rule for this run or a later one to remove.
+      this.rule = undefined;
+      this.store.update(this.app, (s) => delete s.openRule);
+      throw new FirewallRefused(address, this.server.name);
+    }
   }
 
   /** Ends the connections and removes this run's rule, after success, failure and Ctrl+C alike. */

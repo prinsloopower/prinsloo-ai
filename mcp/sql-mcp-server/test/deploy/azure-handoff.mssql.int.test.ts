@@ -85,4 +85,13 @@ describe("another person's Database account, on SQL Server", () => {
     expect(count?.n).toBe(1);
     await (await asAccount("Theirs-pass-3")).close();
   });
+
+  it("azure_handoff_sql_takes_the_account_out_of_roles", async () => {
+    await admin.query(handoff("First-pass-1"));
+    await asAdmin(`ALTER ROLE db_datareader ADD MEMBER [${ACCOUNT}]; ALTER ROLE db_datawriter ADD MEMBER [${ACCOUNT}];`);
+    // Run again, it leaves the account in no role, with exactly the planned grants.
+    await admin.query(handoff("Second-pass-2"));
+    const account = await readAccount(admin, ACCOUNT, MARK);
+    expect(account.state === "ours" && [summary(account.held), account.roles]).toEqual([PLANNED, []]);
+  });
 });

@@ -4,7 +4,7 @@ import type { Resource } from "./azure-view.js";
 import { SetupStopped } from "./deps.js";
 import { Door, SignInRefused, removeLeftoverRules } from "./door.js";
 import { isCustom, runningImage, runningSettings } from "./parameters.js";
-import { CLIENT_TAG, RENEW_DAYS, newKeyEnds, workingKey } from "./sign-in.js";
+import { CLIENT_TAG, RENEW_DAYS, type Registration, newKeyEnds, workingKey } from "./sign-in.js";
 import { type Opened, type Survey, findServer, newRandom, planCode, refuseOthers, survey, targetDigest } from "./survey.js";
 import { type Chosen, DEFAULT_ROW_LIMIT, formatTables, shownName, shownTable } from "./values.js";
 import { type Connection, type Secret, Vault, readConnection } from "./vault.js";
@@ -80,8 +80,8 @@ export function accessChange(s: Survey, seen: Extract<AsItself, { state: "yes" }
   };
 }
 
-/** How the SQL that brings an account that signs in to the planned access is given to the Database administrator. */
-export const toPlannedAccess = (sql: string) => `Run this in the database, never in master. The password stays as it is:\n\n${sql}`;
+/** The words for the Database administrator, with the SQL that brings an account that signs in to the planned access. */
+export const forTheAdministrator = (database: string, sql: string) => `For the Database administrator. Run this in the database ${database}, never in master. The password stays as it is:\n\n${sql}`;
 
 async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   const t = s.target;
@@ -123,7 +123,7 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   ]);
 
   const account: string[] = [];
-  const read = "unread" in database ? undefined : database;
+  const [read, unread] = "unread" in database ? [undefined, database.unread] : [database, undefined];
   if (handedOver?.done) {
     account.push(`done: the account ${t.account} signs in with exactly the planned access, to: ${formatTables(t.tables)}`);
   } else if (handedOver?.change) {
@@ -132,7 +132,7 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   } else if (!read) {
     account.push(
       `the account ${t.account}, made by a Database administrator with the SQL below, may read: ${formatTables(t.tables)}`,
-      `NOT CHECKED: setup did not read the Database (${"unread" in database ? database.unread : ""}). The names and the account's present grants, and what every user can already read, are not checked`,
+      `NOT CHECKED: setup did not read the Database (${unread}). The names and the account's present grants, and what every user can already read, are not checked`,
     );
   } else {
     const verb = read.account.state === "ours" ? "keep" : byHand ? "a Database administrator creates" : "create";
@@ -176,7 +176,7 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   );
 
   if (handedOver?.change) {
-    if (handedOver.change.sql) lines.push("", `For the Database administrator. ${toPlannedAccess(handedOver.change.sql)}`, "");
+    if (handedOver.change.sql) lines.push("", forTheAdministrator(t.database, handedOver.change.sql), "");
   } else if (byHand && !handedOver?.done) {
     lines.push("", "For the Database administrator. Run this in the database, never in master, with a password they make in place of <password>:", "", handoffSql(s), "");
     lines.push("They give you the password, as your organisation shares secrets. After the first run of `apply`, put it in the vault yourself, in your own terminal: npm run setup:azure -- secret database-password");
@@ -251,7 +251,7 @@ async function theirSignIn(o: Opened, vault: VaultView | "unreadable"): Promise<
 async function theirRegistration(o: Opened, clientId: string, secret: string): Promise<string> {
   const renew = "They renew it before then, and you put the new one in the vault: npm run setup:azure -- secret idp-client-secret";
   const done = `done: the Application (client) ID ${clientId}, with its client secret in the vault`;
-  let theirs: { passwordCredentials?: { endDateTime: string; hint?: string | null }[] } | undefined;
+  let theirs: Pick<Registration, "passwordCredentials"> | undefined;
   try {
     theirs = await o.graph.get(`/applications(appId='${clientId}')?$select=passwordCredentials`);
   } catch (e) {

@@ -1208,7 +1208,8 @@ describe("remove", () => {
       expect([w.state.resources.size, w.state.registrations.size, w.state.deletedVaults.size, tempRules(w).length], what).toEqual([0, 0, 0, 0]);
       expect(w.output(), what).toMatch(why);
       expect(w.output(), what).toContain("DROP USER [sqlmcp_reader];");
-      expect(w.files.has(`${APP}.setup.json`), what).toBe(false);
+      // An account it could not check may still be there, so it keeps the setup file; one that went with its Database does not.
+      expect(w.files.has(`${APP}.setup.json`), what).toBe(!what.endsWith("is gone"));
     }
     // It was read for the list, and cannot be reached when its turn comes.
     const w = await deployed();

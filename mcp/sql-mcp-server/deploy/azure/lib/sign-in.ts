@@ -14,7 +14,7 @@ const KEY_NAME = MARK;
 /** How long before a client secret expires `apply` replaces it. */
 export const RENEW_DAYS = 60;
 
-export type Registration = { id: string; appId: string; tags: string[]; web?: { redirectUris?: string[] }; passwordCredentials?: { keyId: string; displayName?: string | null; endDateTime: string }[] };
+export type Registration = { id: string; appId: string; tags: string[]; web?: { redirectUris?: string[] }; passwordCredentials?: { keyId: string; displayName?: string | null; endDateTime: string; hint?: string | null }[] };
 
 /** The Entra registration that carries this Deployment's mark: the one setup saved, or one found by its tag. */
 export async function findRegistration(graph: Graph, mark: string, saved?: { id: string }): Promise<Registration | undefined> {

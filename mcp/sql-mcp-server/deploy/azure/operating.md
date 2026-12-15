@@ -41,7 +41,7 @@ Setup knows what it made by a mark: the subscription id, the resource group and 
 | a secret another person made, in the vault | `secret database-password` replaces `DATABASE-URL` with the connection of the Database account they made; `secret idp-client-secret` replaces `IDP-CLIENT-SECRET`, tagged with the client ID it belongs to. You type the secret, hidden, in your own terminal | put the right one in the same way. `remove` deletes both with the vault | `PUT https://<vault>.vault.azure.net/secrets/DATABASE-URL`, `PUT https://<vault>.vault.azure.net/secrets/IDP-CLIENT-SECRET` |
 | the Container App | `apply`, when its image, a setting or a secret differs from the plan | `remove` | `az deployment group create --parameters <app name>.app.bicepparam` |
 | everything setup made, deleted | `remove`, with its code | Azure keeps the workspace for 14 days (section 12). The rest is gone | `az rest --method delete --url <resource id>`, `az keyvault purge --name <vault>`, `DROP USER`, `DELETE https://graph.microsoft.com/v1.0/applications/<object id>` |
-| three files in this folder: `<app name>.setup.json` and the two parameter files | `set`, `plan` and `apply` write them | `remove` deletes them. It keeps `<app name>.setup.json` while something it made is left, so that running it again carries on | none: they stay on this computer, and hold no secret |
+| three files in this folder: `<app name>.setup.json` and the two parameter files | `set`, `plan` and `apply` write them | `remove` deletes them. It keeps `<app name>.setup.json` while something it made is left, or may be because it could not check it, so that running it again carries on | none: they stay on this computer, and hold no secret |
 
 ## 1. Before you start
 
