@@ -69,15 +69,19 @@ export function accessChange(s: Survey, seen: Extract<AsItself, { state: "yes" }
   const { account: name, mark, tables } = s.target;
   const { account } = seen;
   if (account.state !== "ours") {
-    return { differences: [`it does not carry this Deployment's mark, so it is not the account the plan's SQL makes`], sql: anyAccountSql({ account: name, mark, chosen: tables }) };
+    // Setup never changes an account it did not make, so there is no SQL that brings this one to the plan.
+    return { differences: [`it does not carry this Deployment's mark, so setup does not count it as the Deployment's account, and gives no SQL for it. Choose another account name, and plan again: npm run setup:azure -- set database-account <name>`], sql: "" };
   }
   const change = accountChange(name, asSpelt(tables, seen.catalog), account.held);
   const roles = account.roles.map((r) => `ALTER ROLE ${quoteName(r)} DROP MEMBER ${quoteName(name)};`);
   return {
-    differences: [...change.revoke.map((r) => `take back: ${r}`), ...change.grant.map((g) => `grant: ${g}`), ...change.notes, ...roles.map((r) => `take it out of a role: ${r}`)],
+    differences: [...change.revoke.map((r) => `take back: ${r}`), ...change.grant.map((g) => `grant: ${g}`), ...change.notes.map((n) => `NOTE: ${n}`), ...roles.map((r) => `take it out of a role: ${r}`)],
     sql: [accountSql({ account: name, mark, exists: true, change }), ...roles].join("\n"),
   };
 }
+
+/** How the SQL that brings an account that signs in to the planned access is given to the Database administrator. */
+export const toPlannedAccess = (sql: string) => `Run this in the database, never in master. The password stays as it is:\n\n${sql}`;
 
 async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   const t = s.target;
@@ -119,35 +123,41 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   ]);
 
   const account: string[] = [];
+  const read = "unread" in database ? undefined : database;
   if (handedOver?.done) {
     account.push(`done: the account ${t.account} signs in with exactly the planned access, to: ${formatTables(t.tables)}`);
   } else if (handedOver?.change) {
-    account.push(`the account ${t.account} signs in, and a Database administrator runs the SQL below to give it exactly the planned access:`, ...handedOver.change.differences);
-  } else if ("unread" in database) {
+    const { differences, sql } = handedOver.change;
+    account.push(sql ? `the account ${t.account} signs in, and a Database administrator runs the SQL below to give it exactly the planned access:` : `the account ${t.account} signs in, but:`, ...differences);
+  } else if (!read) {
     account.push(
       `the account ${t.account}, made by a Database administrator with the SQL below, may read: ${formatTables(t.tables)}`,
-      `NOT CHECKED: setup did not read the Database (${database.unread}). The names and the account's present grants, and what every user can already read, are not checked`,
+      `NOT CHECKED: setup did not read the Database (${"unread" in database ? database.unread : ""}). The names and the account's present grants, and what every user can already read, are not checked`,
     );
   } else {
-    const held = database.account.state === "ours" ? database.account.held : [];
-    const change = accountChange(t.account, t.tables, held);
-    const verb = database.account.state === "ours" ? "keep" : byHand ? "a Database administrator creates" : "create";
+    const verb = read.account.state === "ours" ? "keep" : byHand ? "a Database administrator creates" : "create";
     account.push(`${verb}: the account ${t.account} in the database ${t.database} on ${s.server.name}, with a password ${byHand ? "they make" : "setup makes and nobody sees"}`);
     account.push(`it may read: ${formatTables(t.tables)}`);
+  }
+  // What the Database itself shows holds whoever made the account, and however it was checked.
+  if (read) {
     for (const c of t.tables.filter((x) => x.columns)) {
-      const out = database.tables.find((d) => d.schema === c.schema && d.table === c.table)!.columns.filter((x) => !c.columns!.includes(x.name));
+      const out = read.tables.find((d) => d.schema === c.schema && d.table === c.table)!.columns.filter((x) => !c.columns!.includes(x.name));
       if (out.length > 0) account.push(`left out of ${shownTable(c)}: ${out.map((x) => shownName(x.name)).join(", ")}`);
     }
-    account.push(...change.revoke.map((r) => `take back: ${r}`), ...change.grant.map((g) => `grant: ${g}`), ...change.notes.map((n) => `NOTE: ${n}`));
-    if (database.account.state === "ours" && database.account.roles.length > 0) {
-      const roles = database.account.roles.map(shownName);
-      account.push(
-        `WARNING: the account was added to ${roles.length === 1 ? "the role" : "the roles"} ${roles.join(", ")}, so the Agent can read whatever ${roles.length === 1 ? "that role" : "those roles"} can. Setup did not do this and does not change it. ` +
-          `A Database administrator can undo it: ${database.account.roles.map((r) => `ALTER ROLE ${quoteName(r)} DROP MEMBER ${quoteName(t.account)};`).join(" ")}`,
-      );
+    if (!handedOver) {
+      const change = accountChange(t.account, t.tables, read.account.state === "ours" ? read.account.held : []);
+      account.push(...change.revoke.map((r) => `take back: ${r}`), ...change.grant.map((g) => `grant: ${g}`), ...change.notes.map((n) => `NOTE: ${n}`));
+      if (read.account.state === "ours" && read.account.roles.length > 0) {
+        const roles = read.account.roles.map(shownName);
+        account.push(
+          `WARNING: the account was added to ${roles.length === 1 ? "the role" : "the roles"} ${roles.join(", ")}, so the Agent can read whatever ${roles.length === 1 ? "that role" : "those roles"} can. Setup did not do this and does not change it. ` +
+            `A Database administrator can undo it: ${read.account.roles.map((r) => `ALTER ROLE ${quoteName(r)} DROP MEMBER ${quoteName(t.account)};`).join(" ")}`,
+        );
+      }
     }
     const chosen = new Set(t.tables.map(shownTable));
-    const open = database.publicReads.filter((p) => !chosen.has(p));
+    const open = read.publicReads.filter((p) => !chosen.has(p));
     if (open.length > 0) {
       account.push(`WARNING: every user of the database can already read ${open.join(", ")}, so the Agent can too.${t.boundary ? " The Boundary below decides which of them it sees." : ` To keep it to the schemas you chose, set a Boundary and plan again: npm run setup:azure -- set boundary "${suggestBoundary(s)}"`}`);
     }
@@ -166,7 +176,7 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   );
 
   if (handedOver?.change) {
-    lines.push("", "For the Database administrator. Run this in the database, never in master. The password stays as it is:", "", handedOver.change.sql, "");
+    if (handedOver.change.sql) lines.push("", `For the Database administrator. ${toPlannedAccess(handedOver.change.sql)}`, "");
   } else if (byHand && !handedOver?.done) {
     lines.push("", "For the Database administrator. Run this in the database, never in master, with a password they make in place of <password>:", "", handoffSql(s), "");
     lines.push("They give you the password, as your organisation shares secrets. After the first run of `apply`, put it in the vault yourself, in your own terminal: npm run setup:azure -- secret database-password");
@@ -190,20 +200,23 @@ function settingLines({ target: t }: Survey, app: Resource | undefined, workspac
   const env = runningSettings(app);
   const { kept } = t;
   const shown = (v: string) => v || "none";
-  const line = (label: string, now: string | undefined, next: string, unit = "") =>
-    app && now !== undefined && now !== next ? `${label}: from ${shown(now)} to ${shown(next)}${unit}` : `${label}: ${shown(next)}${unit}`;
+  const line = (label: string, now: string | undefined, next: string, unit = "") => {
+    if (app && now === undefined) return `${label}: ${shown(next)}${unit}. NOT CHECKED: what it is now, because setup could not read it`;
+    return app && now !== undefined && now !== next ? `${label}: from ${shown(now)} to ${shown(next)}${unit}` : `${label}: ${shown(next)}${unit}`;
+  };
+  const rotation = (on: boolean) => (on ? "under way" : "none");
   const retention = workspace?.properties.retentionInDays;
   const runningUrl = isCustom(env.PUBLIC_URL) ? env.PUBLIC_URL! : "";
   const optional = (label: string, now: string, next: string) => (now || next ? [line(label, now, next)] : []);
   return [
-    t.boundary || !app || env.BOUNDARY ? line("Boundary", env.BOUNDARY ?? "", t.boundary) : "Boundary: none, so the grants alone decide",
+    t.boundary || env.BOUNDARY ? line("Boundary", env.BOUNDARY ?? "", t.boundary) : "Boundary: none, so the grants alone decide",
     line("Row limit", env.ROW_LIMIT ?? DEFAULT_ROW_LIMIT, t.rowLimit),
     line("Audit records kept", retention === undefined ? undefined : String(retention), String(t.retentionDays), " days"),
     ...optional("Redaction", env.REDACTION ?? "", kept.redaction),
     ...optional("Sign-in scopes", env.IDP_SCOPES ?? "", kept.idpScopes),
     ...optional("Permission tier", env.PERMISSION_TIER ?? "", kept.permissionTier),
     ...optional("address", runningUrl, kept.customUrl),
-    ...("SERVER_SECRET_PREVIOUS" in env || kept.rotating ? [line("a SERVER_SECRET rotation under way", String("SERVER_SECRET_PREVIOUS" in env), String(kept.rotating))] : []),
+    ...("SERVER_SECRET_PREVIOUS" in env || kept.rotating ? [line("SERVER_SECRET rotation", rotation("SERVER_SECRET_PREVIOUS" in env), rotation(kept.rotating))] : []),
   ];
 }
 
@@ -214,7 +227,7 @@ async function accountHandedOver(s: Survey, door: Door, vault: VaultView | "unre
   try {
     seen = await asItself(s, door, vault.connection);
   } catch (e) {
-    // The plan says the account was not checked, as it does when the Database was not read.
+    // Setup could not sign in as the account. The plan then shows it as read from the Database, or as NOT CHECKED when that was not read either.
     if (e instanceof SetupStopped) return undefined;
     throw e;
   }
@@ -228,23 +241,34 @@ async function theirSignIn(o: Opened, vault: VaultView | "unreadable"): Promise<
   const clientId = o.saved.values["client-id"];
   const steps = clientId ? [] : ["another person registers it in Entra ID, with the steps `apply` prints once the Deployment's address exists"];
   if (clientId && vault === "unreadable") return [`NOT CHECKED: setup could not read the vault, so it cannot say whether the client secret for the client ID ${clientId} is there`];
-  const secret = vault !== "unreadable" && clientId !== undefined && vault.clientSecret?.tags[CLIENT_TAG] === clientId;
+  const secret = vault !== "unreadable" && clientId !== undefined && vault.clientSecret?.tags[CLIENT_TAG] === clientId ? vault.clientSecret : undefined;
   const missing = [...(clientId ? [] : ["the Application (client) ID"]), ...(secret ? [] : ["the client secret"])];
   if (missing.length > 0) return [...steps, `still to come from them: ${missing.join(" and ")}`];
-  return [`done: the Application (client) ID ${clientId}, with its client secret in the vault. ${await theirExpiry(o, clientId!)}`];
+  return [await theirRegistration(o, clientId!, secret!.value)];
 }
 
-/** When another person's client secrets expire, when this person may read their registration. */
-async function theirExpiry(o: Opened, clientId: string): Promise<string> {
+/** Another person's registration: whether it is there, whether the client secret in the vault is one of its own, and when that one expires. */
+async function theirRegistration(o: Opened, clientId: string, secret: string): Promise<string> {
   const renew = "They renew it before then, and you put the new one in the vault: npm run setup:azure -- secret idp-client-secret";
+  const done = `done: the Application (client) ID ${clientId}, with its client secret in the vault`;
+  let theirs: { passwordCredentials?: { endDateTime: string; hint?: string | null }[] } | undefined;
   try {
-    const theirs = await o.graph.get<{ passwordCredentials?: { endDateTime: string }[] }>(`/applications(appId='${clientId}')?$select=passwordCredentials`);
-    const last = (theirs?.passwordCredentials ?? []).map((k) => k.endDateTime).sort().at(-1);
-    if (last) return `The latest of its client secrets expires on ${last.slice(0, 10)}. ${renew}`;
+    theirs = await o.graph.get(`/applications(appId='${clientId}')?$select=passwordCredentials`);
   } catch (e) {
     if (!isForbidden(e)) throw e;
+    return `${done}. NOT CHECKED: when it expires, because you may not read their registration. ${renew}`;
   }
-  return `NOT CHECKED: when its client secret expires, because you may not read that registration. ${renew}`;
+  if (!theirs) {
+    return `Entra ID has no registration with the client ID ${clientId}, so Staff members cannot sign in. Check the client ID with the person who registered it, and set the right one: npm run setup:azure -- set client-id <id>`;
+  }
+  const keys = theirs.passwordCredentials ?? [];
+  // Entra ID gives the first characters of each client secret as its hint, which tells the one in the vault from the others.
+  const ends = keys.filter((k) => k.hint && secret.startsWith(k.hint)).map((k) => k.endDateTime).sort()[0];
+  if (ends) return `${done}. It expires on ${ends.slice(0, 10)}. ${renew}`;
+  if (keys.every((k) => k.hint)) {
+    return `the client secret in the vault is not one of the client secrets of the registration with the client ID ${clientId}, so Staff members cannot sign in. Ask the person who registered it for a current one, and put it in the vault: npm run setup:azure -- secret idp-client-secret`;
+  }
+  return `${done}. NOT CHECKED: when it expires, because Entra ID does not say which of the registration's client secrets it is. ${renew}`;
 }
 
 const suggestBoundary = (s: Survey) => [...new Set(s.target.tables.map((t) => shownName(t.schema)))].join(", ");

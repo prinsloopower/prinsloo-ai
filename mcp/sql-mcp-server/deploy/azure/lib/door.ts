@@ -32,14 +32,14 @@ export const publicAccessOff = (server: string) =>
 const prefixOf = (subscription: string, app: string) => `${MARK}-${sha256(`${subscription}/${app}`).slice(0, 10)}-`;
 const hostOf = (host: string) => sha256(host).slice(0, 8);
 
+/** The resource an Azure access token for the Database is asked for. */
+export const DATABASE_RESOURCE = "https://database.windows.net/";
+
 /**
  * The way to the Database. When the firewall blocks this computer and the run may open it, a rule for
  * this computer's address is added, and `close` removes it. The rule's name says which computer and
  * process made it, and when, so a later run can tell one left behind from one in use.
  */
-/** The resource an Azure access token for the Database is asked for. */
-export const DATABASE_RESOURCE = "https://database.windows.net/";
-
 export class Door {
   private rule: string | undefined;
   private readonly sessions: SqlSession[] = [];

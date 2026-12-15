@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import type { Held } from "../../deploy/azure/lib/account.js";
+import { APP, GROUP, type World, azureWorld, mark, stopped } from "./azure-world.js";
+
+// What `remove` leaves and who deals with it, and what a later plan says about parts another person holds.
+
+const CLIENT_ID = "dddddddd-0000-4000-8000-000000000002";
+const ADDRESS_OF = `https://${APP}.kindhill.westeurope.azurecontainerapps.io`;
+const SETUP_FILE = `${APP}.setup.json`;
+const held = (permission: string, schema: string | null = null, table: string | null = null, column: string | null = null): Held => ({ class: schema === null ? 0 : 1, state: "G", permission_name: permission, schema_name: schema, object_name: table, column_name: column });
+const PLANNED_HELD = () => [held("CONNECT"), held("SELECT", "sales", "orders"), held("SELECT", "sales", "customers", "id"), held("SELECT", "sales", "customers", "name"), held("SHOWPLAN")];
+const names = (w: World) => [...w.state.resources.values()].map((r) => r.name);
+const lineWith = (w: World, part: string) => w.output().split("\n").find((l) => l.includes(part)) ?? "";
+
+async function deployed(): Promise<World> {
+  const w = azureWorld();
+  await w.ready();
+  await w.run("apply", await w.plan());
+  return w;
+}
+
+/** A Deployment whose account and Sign-in another person gave, up to the plan that lists them as done. */
+async function handedOver(credentials: { keyId: string; endDateTime: string; secret: string }[]): Promise<World> {
+  const w = azureWorld({ answers: { "database-password": "their-password", "idp-client-secret": "their-client-secret" } });
+  w.state.server.adminSid = "someone-else";
+  w.state.mayCreateApps = false;
+  await w.ready();
+  await stopped(w.run("apply", await w.plan()));
+  w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: PLANNED_HELD() });
+  w.state.registrations.set("theirs", {
+    id: "theirs", appId: CLIENT_ID, displayName: "x", tags: [], web: { redirectUris: [`${ADDRESS_OF}/oauth/callback`] },
+    passwordCredentials: credentials.map(({ keyId, endDateTime }) => ({ keyId, displayName: "x", endDateTime })),
+    secrets: new Map(credentials.map((c) => [c.keyId, c.secret])),
+  });
+  w.state.servicePrincipals.add(CLIENT_ID);
+  await w.run("secret", "database-password");
+  await w.run("set", "client-id", CLIENT_ID);
+  await w.run("secret", "idp-client-secret");
+  return w;
+}
+
+describe("remove, for parts setup may not see or delete", () => {
+  it("azure_remove_lists_a_resource_it_may_not_see", async () => {
+    const w = await deployed();
+    w.state.unseen.add(`id-${APP}`);
+    const code = await w.removal();
+    expect(lineWith(w, `id-${APP}`)).toMatch(/^NOT CHECKED: whether the .+ is there/);
+    await w.run("remove", code);
+    // The rest goes, and the one it could not see is left to whoever administers the subscription, with where it is.
+    expect(names(w)).toEqual([`id-${APP}`]);
+    expect([w.state.registrations.size, w.database().users.has("sqlmcp_reader")]).toEqual([0, false]);
+    const left = lineWith(w, `id-${APP} could not be checked`);
+    expect(left).toContain("whoever administers the subscription");
+    expect(left).toContain(`resource group ${GROUP}`);
+    expect(left).toContain(mark());
+  });
+
+  it("azure_remove_says_who_deletes_a_refused_resource", async () => {
+    const w = await deployed();
+    w.state.undeletable.add(`cae-${APP}`);
+    const code = await w.removal();
+    // Refused for lack of rights: not a stop, but a part left, with who deals with it.
+    await w.run("remove", code);
+    expect(names(w)).toEqual([`cae-${APP}`]);
+    expect(w.output()).toMatch(/did not let you delete the [^\n]+cae-[^\n]+\. Ask whoever administers the subscription/);
+    expect(w.files.has(SETUP_FILE)).toBe(true);
+    expect(w.output()).toContain(`Kept ${SETUP_FILE}`);
+    // Once they have given the right, the same code carries on, and then the setup file goes too.
+    w.state.undeletable.clear();
+    await w.run("remove", code);
+    expect([names(w), w.files.has(SETUP_FILE)]).toEqual([[], false]);
+  });
+
+  it("azure_remove_keeps_setup_file_while_parts_are_left", async () => {
+    const refusals: [string, (w: World) => void][] = [
+      ["the registration", (w) => (w.state.mayDeleteApps = false)],
+      ["the purge", (w) => (w.state.purgeAllowed = false)],
+    ];
+    for (const [what, refuse] of refusals) {
+      const w = await deployed();
+      refuse(w);
+      const code = await w.removal();
+      await w.run("remove", code);
+      expect(w.files.has(SETUP_FILE), what).toBe(true);
+      expect(w.output(), what).toContain(`Kept ${SETUP_FILE}`);
+      expect(w.files.has(`${APP}.app.bicepparam`), what).toBe(false);
+      w.state.mayDeleteApps = true;
+      w.state.purgeAllowed = true;
+      await w.run("remove", code);
+      expect([w.state.registrations.size, w.state.deletedVaults.size, w.files.has(SETUP_FILE)], what).toEqual([0, 0, false]);
+    }
+  });
+});
+
+describe("a later plan, for parts another person holds", () => {
+  it("azure_plan_gives_no_sql_for_an_unmarked_account", async () => {
+    const w = azureWorld({ answers: { "database-password": "their-password" } });
+    w.state.server.adminSid = "someone-else";
+    await w.ready();
+    await stopped(w.run("apply", await w.plan()));
+    // The administrator made an account of that name by hand, without this Deployment's mark.
+    w.database().users.set("sqlmcp_reader", { type: "S", password: "their-password", held: PLANNED_HELD() });
+    await w.run("secret", "database-password");
+    const code = await w.plan();
+    const text = w.output();
+    expect(text).toContain("does not carry this Deployment's mark");
+    expect(text).toContain("npm run setup:azure -- set database-account <name>");
+    expect(text).not.toContain("THROW 50001");
+    expect(text).not.toContain("The password stays as it is");
+    const message = await stopped(w.run("apply", code));
+    expect(message).toContain("set database-account <name>");
+    expect(message).not.toMatch(/THROW|The password stays as it is/);
+  });
+
+  it("azure_plan_keeps_warnings_for_a_handed_over_account", async () => {
+    const w = azureWorld({ answers: { "database-password": "their-password" } });
+    await w.ready({ "account-by": "administrator" });
+    w.database().publicGrants = [{ class: 1, schema_name: "hr", object_name: "staff" }];
+    await stopped(w.run("apply", await w.plan()));
+    // They made it with the planned access, and something setup does not manage.
+    const extra: Held = { class: 4, state: "G", permission_name: "IMPERSONATE", schema_name: null, object_name: null, column_name: null };
+    w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: [...PLANNED_HELD(), extra] });
+    await w.run("secret", "database-password");
+    await w.plan();
+    let text = w.output();
+    expect(text).toContain("NOTE: sqlmcp_reader also holds IMPERSONATE");
+    expect(text).toContain("WARNING: every user of the database can already read hr.staff");
+    expect(text).toContain("left out of sales.customers: email");
+    // And once the account is done, the warnings stay.
+    w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: PLANNED_HELD() });
+    await w.plan();
+    text = w.output();
+    expect(text).toContain("done: the account sqlmcp_reader signs in with exactly the planned access");
+    expect(text).toContain("WARNING: every user of the database can already read hr.staff");
+    expect(text).toContain("left out of sales.customers: email");
+  });
+
+  it("azure_plan_shows_expiry_of_the_secret_in_the_vault", async () => {
+    // Their registration has two client secrets; the one in the vault expires first.
+    const w = await handedOver([
+      { keyId: "k1", endDateTime: "2027-03-01T00:00:00Z", secret: "their-client-secret" },
+      { keyId: "k2", endDateTime: "2029-06-01T00:00:00Z", secret: "zzz-another-secret" },
+    ]);
+    await w.plan();
+    const line = lineWith(w, `ID ${CLIENT_ID}`);
+    expect(line).toContain("expires on 2027-03-01");
+    expect(line).not.toContain("2029-06-01");
+  });
+
+  it("azure_plan_names_a_registration_that_is_gone", async () => {
+    const w = await handedOver([{ keyId: "k1", endDateTime: "2028-01-01T00:00:00Z", secret: "their-client-secret" }]);
+    w.state.registrations.delete("theirs");
+    await w.plan();
+    const text = w.output();
+    expect(text).toContain(`Entra ID has no registration with the client ID ${CLIENT_ID}`);
+    expect(text).not.toContain(`done: the Application (client) ID ${CLIENT_ID}`);
+    expect(text).not.toContain("you may not read");
+    // A client secret that is not one of theirs is not done either.
+    const other = await handedOver([{ keyId: "k1", endDateTime: "2028-01-01T00:00:00Z", secret: "zzz-another-secret" }]);
+    await other.plan();
+    expect(other.output()).toContain("is not one of the client secrets of the registration");
+    expect(other.output()).not.toContain(`done: the Application (client) ID ${CLIENT_ID}`);
+  });
+
+  it("azure_plan_settings_read_plainly", async () => {
+    const first = azureWorld();
+    await first.ready();
+    await first.plan();
+    expect(first.output()).toContain("Boundary: none, so the grants alone decide");
+    const w = await deployed();
+    const file = `${APP}.app.bicepparam`;
+    w.files.set(file, w.files.get(file)!.replace("param rotating = false", "param rotating = true"));
+    await w.plan();
+    expect(w.output()).toContain("SERVER_SECRET rotation: from none to under way");
+    expect(w.output()).not.toMatch(/from (true|false) to/);
+  });
+});

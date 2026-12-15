@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Held } from "../../deploy/azure/lib/account.js";
 import { APP, GROUP, VALUES_SET, type World, azureWorld, mark, stopped } from "./azure-world.js";
 
-// When another person holds a right, on every run and not only the first (S-014, "When another person holds the rights").
+// When another person holds a right, on every run and not only the first.
 
 const CLIENT_ID = "dddddddd-0000-4000-8000-000000000001";
 const ADDRESS_OF = `https://${APP}.kindhill.westeurope.azurecontainerapps.io`;
@@ -157,7 +157,7 @@ describe("remove, for someone without every right", () => {
     const message = await stopped(locked.run("remove", await locked.removal()));
     expect([...locked.state.resources.values()].map((r) => r.name)).toEqual([`log-${APP}`]);
     expect([locked.state.registrations.size, locked.database().users.has("sqlmcp_reader")]).toEqual([0, false]);
-    expect(message).toContain(`The Log Analytics workspace log-${APP} is still there`);
+    expect(message).toContain(`Azure did not delete the Log Analytics workspace log-${APP}`);
     expect(message).toContain("run the same command again");
     expect(locked.files.has(`${APP}.setup.json`)).toBe(true);
   });

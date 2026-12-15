@@ -196,7 +196,9 @@ export function anyAccountSql(o: { account: string; mark: string; chosen: Chosen
   const user = quoteName(o.account);
   const name = quoteText(o.account);
   const password = quoteText("<password>");
-  // Each grant or denial-free permission it holds, as the statement that takes it back. CONNECT is what lets it sign in.
+  // Made from what the account holds when the SQL runs: a statement that takes back each permission granted to it,
+  // with or without the right to pass it on, except CONNECT, which lets it sign in; and one for each role it is in.
+  // A denial is the Database administrator's, so it stays, as it does in the SQL setup runs itself.
   const revokeAll = `DECLARE @revoke nvarchar(max) = N'';
 SELECT @revoke += N'REVOKE ' + p.permission_name
   + CASE p.class WHEN 1 THEN N' ON OBJECT::' + QUOTENAME(OBJECT_SCHEMA_NAME(p.major_id)) + N'.' + QUOTENAME(OBJECT_NAME(p.major_id)) + ISNULL(N' (' + QUOTENAME(COL_NAME(p.major_id, NULLIF(p.minor_id, 0))) + N')', N'')
@@ -205,6 +207,9 @@ SELECT @revoke += N'REVOKE ' + p.permission_name
 FROM sys.database_permissions p
 WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(${name}) AND p.state IN ('G', 'W') AND p.class IN (0, 1, 3)
   AND NOT (p.class = 0 AND p.permission_name = 'CONNECT');
+SELECT @revoke += N'ALTER ROLE ' + QUOTENAME(r.name) + N' DROP MEMBER ' + QUOTENAME(${name}) + N';'
+FROM sys.database_role_members m JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+WHERE m.member_principal_id = DATABASE_PRINCIPAL_ID(${name});
 EXEC sys.sp_executesql @revoke;`;
   return [
     "SET XACT_ABORT ON;",

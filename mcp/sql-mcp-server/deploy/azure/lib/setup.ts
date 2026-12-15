@@ -249,7 +249,7 @@ async function interactive(run: Run): Promise<void> {
         await opening(async (mayOpen) => tables(await openDeployment(run), mayOpen), typeThem);
       } catch (e) {
         if (!(e instanceof SignInRefused)) throw e;
-        run.say(e.message.split("\n")[0]!);
+        run.say(e.message.split("\n")[0]!.replace(/, so setup cannot list its tables\..*$/, "."));
         typeThem();
       }
     }

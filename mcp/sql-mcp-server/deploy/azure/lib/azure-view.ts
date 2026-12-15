@@ -157,15 +157,22 @@ export async function mayRegister(graph: Graph): Promise<boolean> {
 }
 
 export type Resource = { id: string; name: string; location: string; tags?: Record<string, string> | null; properties: Record<string, unknown> };
-export type Found = { key: ResourceKey; label: string; name: string; id: string; api: string; state: "absent" | "ours" | "other"; resource?: Resource };
+export type Found = { key: ResourceKey; label: string; name: string; id: string; api: string; state: "absent" | "ours" | "other" | "unseen"; resource?: Resource };
 
-/** Each resource the templates would make, as it is now: absent, carrying this Deployment's mark, or something else's. */
-export async function findResources(azure: Azure, group: string, app: string, mark: string): Promise<Found[]> {
+/**
+ * Each resource the templates would make, as it is now: absent, carrying this Deployment's mark, or something else's.
+ * With `mayNotSee`, as `remove` asks, one the person may not read is "unseen" rather than a stop.
+ */
+export async function findResources(azure: Azure, group: string, app: string, mark: string, mayNotSee = false): Promise<Found[]> {
   const scope = groupId(azure.subscription!, group);
   return Promise.all(
     resourcesOf(scope, app).map(async ({ key, label, name, type, api }) => {
       const id = `${scope}/providers/${type}/${name}`;
-      const resource = await azure.get<Resource>(`${id}?api-version=${api}`);
+      const resource = await azure.get<Resource>(`${id}?api-version=${api}`).catch((e: unknown) => {
+        if (mayNotSee && isForbidden(e)) return "unseen" as const;
+        throw e;
+      });
+      if (resource === "unseen") return { key, label, name, id, api, state: "unseen" } as Found;
       const state = !resource ? "absent" : resource.tags?.[MARK] === mark ? "ours" : "other";
       return { key, label, name, id, api, state, ...(resource ? { resource } : {}) } as Found;
     }),

@@ -1167,7 +1167,7 @@ describe("remove", () => {
     limited.state.purgeAllowed = false;
     await limited.run("remove", await limited.removal());
     expect(limited.output()).toMatch(/Azure removes it for good 7 days on/);
-    expect(limited.files.has(`${APP}.setup.json`)).toBe(false);
+    expect(limited.files.has(`${APP}.setup.json`)).toBe(true);
     // Whatever else keeps Azure from purging it, the rest still goes, and the reason is given.
     const stuck = await deployed();
     const real = stuck.deps.az;

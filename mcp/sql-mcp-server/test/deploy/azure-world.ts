@@ -69,6 +69,9 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     identityDelay: 0,
     /** Names of resources a lock keeps. */
     locked: new Set<string>(),
+    /** Names of resources the person may not read, and those they may read but not delete. */
+    unseen: new Set<string>(),
+    undeletable: new Set<string>(),
     /** How many more times a deleted resource is still listed while Azure deletes it. */
     deleting: new Map<string, { resource: Resource; left: number }>(),
     /** How many times a stage answers that an earlier run of it is still going. */
@@ -195,7 +198,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     const missing = () => bad('Not Found({"error":{"code":"Request_ResourceNotFound","message":"Resource does not exist"}})');
     const denied = () => bad('Forbidden({"error":{"code":"Authorization_RequestDenied","message":"Insufficient privileges to complete the operation."}})');
     if (!state.mayReadApps && path.startsWith("/applications") && method === "get") return denied();
-    const shown = ({ secrets: _, ...r }: Registration) => r;
+    const shown = ({ secrets, ...r }: Registration) => ({ ...r, passwordCredentials: r.passwordCredentials.map((k) => ({ ...k, hint: secrets.get(k.keyId)?.slice(0, 3) ?? null })) });
     const registrations = directory === TENANT ? state.registrations : state.strayRegistrations;
     if (path.startsWith("/me?")) return ok({ id: directory === TENANT ? ME : "my-id-in-another-directory" });
     if (path.startsWith("/me/checkMemberGroups")) return ok({ value: (body.groupIds as string[]).filter((g) => state.myGroups.includes(g)) });
@@ -248,6 +251,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     if (method === "delete") {
       const r = state.resources.get(path.toLowerCase());
       if (!r) return notFound();
+      if (state.unseen.has(r.name) || state.undeletable.has(r.name)) return forbidden(`${r.type}/delete`);
       if (state.locked.has(r.name)) return bad(`Conflict({"error":{"code":"ScopeLocked","message":"The scope '${r.id}' cannot perform delete operation because following scope(s) are locked: 'keep-it'. Please remove the lock and try again."}})`);
       // Azure accepts it, and goes on deleting after it has answered.
       state.deleting.set(r.id.toLowerCase(), { resource: r, left: 2 });
@@ -281,6 +285,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     if (path === `${SERVER_ID}/databases`) return ok({ value: ["master", ...state.databases.keys()].map((name) => ({ name })) });
     if (path === `${SERVER_ID}/firewallRules`) return ok({ value: [...state.rules].map(([name, r]) => ({ name, properties: { startIpAddress: r.start, endIpAddress: r.end } })) });
     const resource = state.resources.get(path.toLowerCase());
+    if (resource && state.unseen.has(resource.name)) return forbidden(`${resource.type}/read`);
     const going = state.deleting.get(path.toLowerCase());
     if (!resource && going && going.left-- > 0) return ok(going.resource);
     return resource ? ok(resource) : notFound();
