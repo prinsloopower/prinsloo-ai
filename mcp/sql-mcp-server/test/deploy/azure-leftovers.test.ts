@@ -120,6 +120,31 @@ describe("remove, for parts setup may not see or delete", () => {
     await w.run("remove", code);
     expect([names(w), w.state.registrations.size, w.files.has(SETUP_FILE)]).toEqual([[], 0, false]);
   });
+
+  it("azure_remove_names_a_deleted_vault_it_may_not_see", async () => {
+    const w = await deployed();
+    w.state.subscriptionActions = [];
+    const code = await w.removal();
+    await w.run("remove", code);
+    expect(w.files.has(SETUP_FILE)).toBe(true);
+    // Run again, it cannot see the deleted vault: it names it, and keeps the setup file for it.
+    await w.run("remove", code);
+    expect(w.output()).toMatch(/could not check whether the deleted Key Vault kv-\w+ still holds its name/);
+    expect(w.output()).not.toContain(`The Deployment ${APP} is removed.`);
+    expect(w.files.has(SETUP_FILE)).toBe(true);
+  });
+
+  it("azure_remove_list_says_when_it_keeps_the_setup_file", async () => {
+    const w = await deployed();
+    w.state.unseen.add(`id-${APP}`);
+    await w.removal();
+    expect(lineWith(w, "- the files")).not.toContain(SETUP_FILE);
+    expect(w.output()).toContain(`It keeps ${SETUP_FILE}`);
+    // A firewall it opens once approved does not keep the file.
+    const all = await deployed();
+    await all.removal();
+    expect(lineWith(all, "- the files")).toContain(SETUP_FILE);
+  });
 });
 
 describe("a later plan, for parts another person holds", () => {
@@ -148,12 +173,15 @@ describe("a later plan, for parts another person holds", () => {
     w.database().publicGrants = [{ class: 1, schema_name: "hr", object_name: "staff" }];
     await stopped(w.run("apply", await w.plan()));
     // They made it with the planned access, and something setup does not manage.
-    const extra: Held = { class: 4, state: "G", permission_name: "IMPERSONATE", schema_name: null, object_name: null, column_name: null };
-    w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: [...PLANNED_HELD(), extra] });
+    const extra = (permission: string): Held => ({ class: 4, state: "G", permission_name: permission, schema_name: null, object_name: null, column_name: null });
+    w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: [...PLANNED_HELD(), extra("IMPERSONATE"), extra("ALTER")] });
     await w.run("secret", "database-password");
     await w.plan();
     let text = w.output();
     expect(text).toContain("NOTE: sqlmcp_reader also holds IMPERSONATE");
+    expect(text).toContain("NOTE: sqlmcp_reader also holds ALTER");
+    // The query that finds them is given once.
+    expect(text.split("class NOT IN (0, 1, 3)").length).toBe(2);
     expect(text).toContain("WARNING: every user of the database can already read hr.staff");
     expect(text).toContain("left out of sales.customers: email");
     // And once the account is done, the warnings stay.

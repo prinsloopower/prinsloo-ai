@@ -24,8 +24,11 @@ type Listed = {
 };
 /** Where the Database is: found in Azure, or only named in the values because it is gone. */
 type Place = { name: string; server?: SqlServer; serverName: string };
-/** "not checked" with `databaseGone` when the account went with its Database. */
-type AccountState = { is: "ours" | "not ours" | "absent" } | { is: "not checked"; why: string; databaseGone?: true };
+/**
+ * "not checked" with `databaseGone` when the account went with its Database, and with `untilOpened` when the firewall
+ * blocked the list, which setup opens and checks once approved.
+ */
+type AccountState = { is: "ours" | "not ours" | "absent" } | { is: "not checked"; why: string; databaseGone?: true; untilOpened?: true };
 
 /** `remove`: without a code, lists what would be deleted; with it, deletes that and nothing else. */
 export async function remove(o: Opened, code?: string): Promise<void> {
@@ -102,8 +105,11 @@ const removalCode = (l: Listed, random: string) => {
   return sha256(canonical([random, l.mark, l.resources.map((r) => [r.key, r.state]), gone, registration, l.database.serverName, l.database.name, l.account, l.accountState.is])).slice(0, 12);
 };
 
+/** Why the Database cannot be reached, and whether its account is surely gone with it. */
+type Gone = { why: string; withAccount: boolean };
+
 /** The Database's place. One that is gone, or that setup cannot reach, must not keep a Deployment running that bills. */
-async function findPlace(o: Opened): Promise<{ database: Place; gone?: string }> {
+async function findPlace(o: Opened): Promise<{ database: Place; gone?: Gone }> {
   const { database: name = "the Database", "database-server": serverName = "its server" } = o.saved.values;
   let server: SqlServer | undefined;
   try {
@@ -111,11 +117,14 @@ async function findPlace(o: Opened): Promise<{ database: Place; gone?: string }>
     return { database: { name: await findDatabase(o, server), server, serverName: server.name } };
   } catch (e) {
     if (!(e instanceof NotThere)) throw e;
-    return { database: { name, ...(server ? { server } : {}), serverName: server?.name ?? serverName }, gone: server ? `${name} is no longer on ${server.name}` : `${serverName} is no longer in this subscription` };
+    return {
+      database: { name, ...(server ? { server } : {}), serverName: server?.name ?? serverName },
+      gone: server ? { why: `${name} is no longer on ${server.name}`, withAccount: true } : { why: `${serverName} is not in this subscription, or you may no longer see it`, withAccount: false },
+    };
   }
 }
 
-async function list(o: Opened, door: Door | undefined, database: Place, databaseGone: string | undefined, wantedGroup: string): Promise<Listed> {
+async function list(o: Opened, door: Door | undefined, database: Place, databaseGone: Gone | undefined, wantedGroup: string): Promise<Listed> {
   const { azure, graph, app } = o;
   const group = (await groups(azure)).find((g) => g.name.toLowerCase() === wantedGroup.toLowerCase())?.name ?? wantedGroup;
   const mark = markOf(o.subscription.id, group, app);
@@ -125,7 +134,11 @@ async function list(o: Opened, door: Door | undefined, database: Place, database
   const account = o.saved.values["database-account"] ?? DEFAULT_ACCOUNT;
   return {
     mark, group, resources, database, account,
-    accountState: databaseGone ? { is: "not checked", why: databaseGone, databaseGone: true } : !door ? { is: "not checked", why: "" } : await accountState(o, door, database.name, account, mark),
+    accountState: databaseGone
+      ? { is: "not checked", why: databaseGone.why, ...(databaseGone.withAccount ? { databaseGone: true as const } : {}) }
+      : !door
+        ? { is: "not checked", why: "" }
+        : await accountState(o, door, database.name, account, mark),
     ...(registration ? { registration } : {}),
     ...(gone === "unseen" || gone?.ours ? { deletedVault: gone } : {}),
   };
@@ -139,13 +152,21 @@ async function accountState(o: Opened, door: Door, database: string, account: st
   } catch (e) {
     o.run.check();
     if (!(e instanceof SetupStopped)) throw e;
-    if (e instanceof FirewallBlocked) return { is: "not checked", why: "the firewall blocks this computer. With your yes, setup adds a temporary rule for it, and checks" };
+    if (e instanceof FirewallBlocked) return { is: "not checked", why: "the firewall blocks this computer. With your yes, setup adds a temporary rule for it, and checks", untilOpened: true };
     if (e instanceof SignInRefused) return { is: "not checked", why: "your Azure sign-in cannot open the Database" };
     return { is: "not checked", why: e.message.replace(/\.$/, "") };
   }
 }
 
 const whereOf = (l: Listed) => `${l.database.name} on ${l.database.serverName}`;
+const vaultName = (l: Listed) => l.resources.find((r) => r.key === "vault")!.name;
+
+/** Whether a part the run cannot check may be left, which keeps the setup file. */
+const mayBeLeft = (l: Listed) =>
+  l.resources.some((r) => r.state === "unseen") ||
+  l.registration === "unseen" ||
+  l.deletedVault === "unseen" ||
+  (l.accountState.is === "not checked" && !l.accountState.databaseGone && !l.accountState.untilOpened);
 
 function describe(o: Opened, l: Listed): string {
   const others = l.resources.filter((r) => r.state === "other").map((r) => `the ${r.label} ${r.name}`);
@@ -155,14 +176,15 @@ function describe(o: Opened, l: Listed): string {
     ...(l.deletedVault && l.deletedVault !== "unseen" ? [`the deleted Key Vault ${l.deletedVault.name}, for good`] : []),
     ...(l.accountState.is === "ours" ? [`the Database account ${l.account} in ${whereOf(l)}`] : []),
     ...(l.registration && l.registration !== "unseen" ? [`the Entra registration with the client ID ${l.registration.appId}. Staff members can no longer sign in`] : []),
-    `the files ${[basePath(o.app), appPath(o.app), setupPath(o.app)].join(", ")}`,
+    `the files ${[basePath(o.app), appPath(o.app), ...(mayBeLeft(l) ? [] : [setupPath(o.app)])].join(", ")}`,
   ];
   return [
     `Removing the Deployment ${o.app} deletes:`,
     ...gone.map((g) => `- ${g}`),
+    ...(mayBeLeft(l) ? [`It keeps ${setupPath(o.app)} while a part below that is NOT CHECKED may be there, so that running \`remove\` again carries on.`] : []),
     ...(l.accountState.is === "not checked" ? ["", `NOT CHECKED: whether the Database account ${l.account} is in ${whereOf(l)}: ${l.accountState.why}. If setup can check it then, it drops the account it made; if not, it prints the SQL that does.`] : []),
     ...l.resources.filter((r) => r.state === "unseen").flatMap((r) => ["", `NOT CHECKED: whether the ${r.label} ${r.name} is there, because you may not see it. Setup cannot delete it, and says who can.`]),
-    ...(l.deletedVault === "unseen" ? ["", `NOT CHECKED: whether the Key Vault was deleted earlier and still holds its name, because seeing that needs a right on the subscription.`] : []),
+    ...(l.deletedVault === "unseen" ? ["", `NOT CHECKED: whether the Key Vault ${vaultName(l)} was deleted earlier and still holds its name, because seeing that needs a right on the subscription.`] : []),
     ...(l.registration === "unseen" ? ["", `NOT CHECKED: whether the Entra registration setup made is there, because you may not see registrations in Entra ID. Setup cannot delete it, and says who can.`] : []),
     ...(others.length > 0 ? ["", `Left alone, because setup did not make it: ${others.join(", ")}.`] : []),
   ].join("\n");
@@ -201,7 +223,7 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
   const remains: string[] = [];
   const unchecked: string[] = [];
   const failed = new Set<string>();
-  const where = `in the Azure portal, in the resource group ${l.group}`;
+  const askThem = (start: "Ask" | "ask") => `${start} whoever administers the subscription to delete it in the Azure portal, in the resource group ${l.group}`;
   const ours = l.resources.filter((r): r is Found => r.state === "ours");
   // One limit for them all, so a removal that Azure never finishes is reported within 30 minutes.
   const until = run.deps.now() + DELETE_MS;
@@ -214,7 +236,7 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
       failed.add(r.key);
       if (isForbidden(e)) {
         remains.push(`the ${r.label} ${r.name}`);
-        left.push(`Azure did not let you delete the ${r.label} ${r.name}. Ask whoever administers the subscription to delete it ${where}, or to give you the right to, and run the same command again.`);
+        left.push(`Azure did not let you delete the ${r.label} ${r.name}. ${askThem("Ask")}, or to give you the right to, and run the same command again.`);
       } else if (e instanceof SetupStopped) {
         stuck.push(e.message);
       } else throw e;
@@ -222,7 +244,14 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
   }
   for (const r of l.resources.filter((r) => r.state === "unseen")) {
     unchecked.push(`the ${r.label} ${r.name}`);
-    left.push(`The ${r.label} ${r.name} could not be checked, because you may not see it. If it is there, ask whoever administers the subscription to delete it ${where}. Setup made it with the tag ${MARK} set to ${l.mark}.`);
+    left.push(`The ${r.label} ${r.name} could not be checked, because you may not see it. If it is there, ${askThem("ask")}. Setup made it with the tag ${MARK} set to ${l.mark}.`);
+  }
+  if (l.deletedVault === "unseen") {
+    unchecked.push(`the deleted Key Vault ${vaultName(l)}`);
+    left.push(
+      `Setup could not check whether the deleted Key Vault ${vaultName(l)} still holds its name, because seeing deleted vaults needs a right on the subscription. ` +
+        `If it does, Azure removes it for good 7 days after it was deleted, and whoever administers the subscription can purge it sooner. Until then, deploying again under the same app name in this resource group needs another app name.`,
+    );
   }
   const vault = ours.find((r) => r.key === "vault" && !failed.has(r.key));
   const purge = vault ? { name: vault.name, location: vault.resource!.location } : l.deletedVault === "unseen" || failed.has("vault") ? undefined : l.deletedVault;

@@ -162,25 +162,33 @@ export type Found = { key: ResourceKey; label: string; name: string; id: string;
 export type FoundOrUnseen = Found | (Omit<Found, "state" | "resource"> & { state: "unseen" });
 
 /** Each resource the templates would make, as it is now: absent, carrying this Deployment's mark, or something else's. */
-export const findResources = (azure: Azure, group: string, app: string, mark: string) => look(azure, group, app, mark, false) as Promise<Found[]>;
+export async function findResources(azure: Azure, group: string, app: string, mark: string): Promise<Found[]> {
+  return Promise.all(spotsOf(azure, group, app).map(async (s) => asFound(s, await azure.get<Resource>(`${s.id}?api-version=${s.api}`), mark)));
+}
 
 /** The same, for a person who may have no right to look at some of them: those are "unseen" rather than a stop. */
-export const findResourcesOrUnseen = (azure: Azure, group: string, app: string, mark: string) => look(azure, group, app, mark, true);
-
-async function look(azure: Azure, group: string, app: string, mark: string, mayNotSee: boolean): Promise<FoundOrUnseen[]> {
-  const scope = groupId(azure.subscription!, group);
+export async function findResourcesOrUnseen(azure: Azure, group: string, app: string, mark: string): Promise<FoundOrUnseen[]> {
   return Promise.all(
-    resourcesOf(scope, app).map(async ({ key, label, name, type, api }) => {
-      const id = `${scope}/providers/${type}/${name}`;
-      const resource = await azure.get<Resource>(`${id}?api-version=${api}`).catch((e: unknown) => {
-        if (mayNotSee && isForbidden(e)) return "unseen" as const;
+    spotsOf(azure, group, app).map(async (s): Promise<FoundOrUnseen> => {
+      try {
+        return asFound(s, await azure.get<Resource>(`${s.id}?api-version=${s.api}`), mark);
+      } catch (e) {
+        if (isForbidden(e)) return { ...s, state: "unseen" };
         throw e;
-      });
-      if (resource === "unseen") return { key, label, name, id, api, state: "unseen" } as const;
-      const state = !resource ? "absent" : resource.tags?.[MARK] === mark ? "ours" : "other";
-      return { key, label, name, id, api, state, ...(resource ? { resource } : {}) } as Found;
+      }
     }),
   );
+}
+
+/** Where each resource the templates would make is, whether or not it is there. */
+function spotsOf(azure: Azure, group: string, app: string) {
+  const scope = groupId(azure.subscription!, group);
+  return resourcesOf(scope, app).map(({ key, label, name, type, api }) => ({ key, label, name, api, id: `${scope}/providers/${type}/${name}` }));
+}
+
+function asFound(spot: Omit<Found, "state" | "resource">, resource: Resource | undefined, mark: string): Found {
+  const state = !resource ? "absent" : resource.tags?.[MARK] === mark ? "ours" : "other";
+  return { ...spot, state, ...(resource ? { resource } : {}) };
 }
 
 export type DeletedVault = { name: string; location: string; ours: boolean };

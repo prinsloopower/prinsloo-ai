@@ -161,11 +161,11 @@ export function accountChange(account: string, chosen: Chosen[], held: Held[]): 
     } else if (h.class === 3 && h.schema_name !== null) {
       revoke.push(`REVOKE ${h.permission_name} ON SCHEMA::${quoteName(h.schema_name)} ${from(h)}`);
     } else {
-      notes.push(
-        `${account} also holds ${h.permission_name} on something setup does not manage, so setup does not count the account as done, and the Server may refuse it, until a Database administrator revokes it. ` +
-          `This finds it: SELECT class_desc, major_id, permission_name FROM sys.database_permissions WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID(${quoteText(account)}) AND class NOT IN (0, 1, 3);`,
-      );
+      notes.push(`${account} also holds ${h.permission_name} on something setup does not manage, so setup does not count the account as done, and the Server may refuse it, until a Database administrator revokes it.`);
     }
+  }
+  if (notes.length > 0) {
+    notes.push(`This finds ${notes.length === 1 ? "it" : "them"}: SELECT class_desc, major_id, permission_name FROM sys.database_permissions WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID(${quoteText(account)}) AND class NOT IN (0, 1, 3);`);
   }
   if (!given.some((h) => h.class === 0 && h.permission_name === "SHOWPLAN")) grant.push(`GRANT SHOWPLAN ${to}`);
   return { revoke, grant, notes };

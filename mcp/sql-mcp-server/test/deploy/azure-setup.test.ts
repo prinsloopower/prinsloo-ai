@@ -1026,6 +1026,7 @@ describe("when another person holds the rights", () => {
     expect(text).toContain("CREATE USER [sqlmcp_reader] WITH PASSWORD = N'<password>';");
     expect(text).toContain(`@value = N'${mark()}'`);
     expect(text).toContain("GRANT SELECT ON [sales].[customers] ([id], [name]) TO [sqlmcp_reader];");
+    expect(text).toContain("Run this in the database sales, never in master");
     expect(text).toContain("NOT CHECKED");
     expect(text).toContain("npm run setup:azure -- secret database-password");
     expect(w.statements).toEqual([]);
@@ -1190,14 +1191,16 @@ describe("remove", () => {
 
   it("azure_remove_works_without_the_database", async () => {
     // Whatever happened to the Database, the Deployment that bills can still go.
-    const cases: [string, (w: World) => void, RegExp][] = [
-      ["the database is gone", (w) => void w.state.databases.delete("sales"), /sales is no longer on contoso-sql/],
-      ["the server is gone", (w) => void (w.state.serverGone = true), /contoso-sql is no longer in this subscription/],
-      ["public access is off", (w) => void (w.state.server.publicNetworkAccess = "Disabled"), /does not accept connections from public networks/],
-      ["the port is blocked", (w) => void (w.state.portBlocked = true), /outbound port 1433/],
-      ["the sign-in is refused", (w) => void (w.state.server.adminSid = "someone-else"), /cannot open the Database/],
+    // Whether it keeps the setup file: only a Database it sees is gone takes the account with it. A server
+    // it no longer lists may be one the person can no longer see.
+    const cases: [string, (w: World) => void, RegExp, boolean][] = [
+      ["the database is gone", (w) => void w.state.databases.delete("sales"), /sales is no longer on contoso-sql/, false],
+      ["the server is gone", (w) => void (w.state.serverGone = true), /contoso-sql is not in this subscription, or you may no longer see it/, true],
+      ["public access is off", (w) => void (w.state.server.publicNetworkAccess = "Disabled"), /does not accept connections from public networks/, true],
+      ["the port is blocked", (w) => void (w.state.portBlocked = true), /outbound port 1433/, true],
+      ["the sign-in is refused", (w) => void (w.state.server.adminSid = "someone-else"), /cannot open the Database/, true],
     ];
-    for (const [what, arrange, why] of cases) {
+    for (const [what, arrange, why, kept] of cases) {
       const w = await deployed();
       await w.run("set", "database", "sales");
       await w.run("set", "database-server", "contoso-sql");
@@ -1208,8 +1211,7 @@ describe("remove", () => {
       expect([w.state.resources.size, w.state.registrations.size, w.state.deletedVaults.size, tempRules(w).length], what).toEqual([0, 0, 0, 0]);
       expect(w.output(), what).toMatch(why);
       expect(w.output(), what).toContain("DROP USER [sqlmcp_reader];");
-      // An account it could not check may still be there, so it keeps the setup file; one that went with its Database does not.
-      expect(w.files.has(`${APP}.setup.json`), what).toBe(!what.endsWith("is gone"));
+      expect(w.files.has(`${APP}.setup.json`), what).toBe(kept);
     }
     // It was read for the list, and cannot be reached when its turn comes.
     const w = await deployed();
