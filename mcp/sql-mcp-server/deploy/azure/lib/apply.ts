@@ -2,10 +2,10 @@ import { accountChange, accountSql } from "./account.js";
 import { CallFailed, isForbidden } from "./az.js";
 import { AZURE_SERVICES_RULE, type Resource, askToRegister, findResources, groupExists } from "./azure-view.js";
 import { type CheckScript, type Run, SetupStopped } from "./deps.js";
-import { Door, SignInRefused, removeLeftoverRules } from "./door.js";
+import { DATABASE_RESOURCE, Door, removeLeftoverRules } from "./door.js";
 import { MARK } from "./names.js";
 import { type Outputs, appParameters, baseParameters, revisionTime, runsAsPlanned } from "./parameters.js";
-import { planFor, sameAccount } from "./plan.js";
+import { accessChange, asItself, planFor } from "./plan.js";
 import { register, waitForRegistration } from "./sign-in.js";
 import { type Opened, type Survey, findServer, planCode, refuseOthers, survey, targetDigest } from "./survey.js";
 import { appPath, basePath } from "./store.js";
@@ -61,7 +61,7 @@ export async function apply(o: Opened, code: string): Promise<void> {
     step(6, `the Database account ${s.target.account}`);
     const waiting: string[] = [];
     if (s.target.accountBy === "setup") await makeAccount(o, s, door, vault);
-    else await waitForAccount(s, door, vault, waiting);
+    else await waitForAccount(o, s, door, vault, waiting, code);
 
     step(7, "Sign-in in Entra ID");
     const redirect = `${outputs.publicUrl}/oauth/callback`;
@@ -161,20 +161,10 @@ const randomSecret = (run: Run) => run.hide(Buffer.from(run.deps.randomBytes(32)
 /** Random, and with each kind of character, because SQL Server refuses a password that lacks them. */
 const randomPassword = (run: Run) => run.hide(`${Buffer.from(run.deps.randomBytes(32)).toString("base64url")}aA1-`);
 
-/** Whether the vault's connection string signs in as the planned account. A failure to reach the Database is not a refusal, and stops. */
-async function signsIn(s: Survey, door: Door, vault: Vault): Promise<"yes" | "refused" | "other" | "missing"> {
+/** How the planned account signs in with the vault's connection string. A failure to reach the Database is not a refusal, and stops. */
+async function signsIn(s: Survey, door: Door, vault: Vault) {
   const secret = await vault.get("DATABASE-URL");
-  if (!secret) return "missing";
-  const c = readConnection(secret.value);
-  if (!c || !sameAccount(c, s.target)) return "other";
-  try {
-    const session = await door.connect(s.target.database, { user: c.account, password: c.password });
-    await session.query("SELECT 1 AS ok;");
-    return "yes";
-  } catch (e) {
-    if (e instanceof SignInRefused) return "refused";
-    throw e;
-  }
+  return asItself(s, door, secret && readConnection(secret.value));
 }
 
 /** The account, its mark and exactly the planned grants, then the connection string the Server signs in with. */
@@ -184,9 +174,9 @@ async function makeAccount(o: Opened, s: Survey, door: Door, vault: Vault): Prom
   const { account } = s.database;
   const exists = account.state === "ours";
   const change = accountChange(name, tables, exists ? account.held : []);
-  const password = exists && (await signsIn(s, door, vault)) === "yes" ? undefined : randomPassword(o.run);
+  const password = exists && (await signsIn(s, door, vault)).state === "yes" ? undefined : randomPassword(o.run);
   if (password !== undefined || change.revoke.length + change.grant.length > 0) {
-    const session = await door.connect(database, { token: await o.azure.token("https://database.windows.net/") });
+    const session = await door.connect(database, { token: await o.azure.token(DATABASE_RESOURCE) });
     try {
       await session.query(accountSql({ account: name, mark, exists, password, change }));
     } catch (e) {
@@ -197,15 +187,31 @@ async function makeAccount(o: Opened, s: Survey, door: Door, vault: Vault): Prom
   if (password !== undefined) await vault.put("DATABASE-URL", connectionString({ server, database, account: name, password }));
 }
 
-async function waitForAccount(s: Survey, door: Door, vault: Vault, waiting: string[]): Promise<void> {
-  const state = await signsIn(s, door, vault);
-  if (state === "yes") return;
+/**
+ * For an account another person makes: carries on only once it signs in with exactly the planned access, which
+ * setup reads signed in as the account itself. Until then, adds to `waiting` what is still to do.
+ */
+async function waitForAccount(o: Opened, s: Survey, door: Door, vault: Vault, waiting: string[], code: string): Promise<void> {
   const { account, database } = s.target;
+  let seen: Awaited<ReturnType<typeof signsIn>>;
+  try {
+    seen = await signsIn(s, door, vault);
+  } catch (e) {
+    o.run.check();
+    if (!(e instanceof SetupStopped)) throw e;
+    throw new SetupStopped(`The access of the Database account ${account} is NOT CONFIRMED, so the Server was not started: setup could not sign in as it to check. ${e.message}\nThen carry on with the same code: npm run setup:azure -- apply ${code}`);
+  }
+  if (seen.state === "yes") {
+    const { differences, sql } = accessChange(s, seen);
+    if (differences.length === 0) return;
+    waiting.push(`The Database account: ${account} signs in, but does not have exactly the planned access:\n${differences.map((d) => `- ${d}`).join("\n")}\nThe Database administrator runs this in the database ${database}. The password stays as it is:\n\n${sql}`);
+    return;
+  }
   const why = {
     missing: `The Database administrator runs the SQL that plan printed, in the database ${database}, and gives you the password of ${account}.`,
     other: `The vault still holds the connection of another server, database or account. Get the password of ${account} in the database ${database} from the Database administrator.`,
     refused: `The Database refused ${account} with the password in the vault. Check with the Database administrator that the SQL ran, and that this is the password.`,
-  }[state];
+  }[seen.state];
   waiting.push(`The Database account: ${why}\nPut the password in the vault yourself, in your own terminal, where it is not shown:\n  npm run setup:azure -- secret database-password`);
 }
 
@@ -226,7 +232,7 @@ async function runChecks(run: Run, script: CheckScript, url: string): Promise<vo
 
 function likelyCause(out: string): string {
   const aadsts = /AADSTS\d+/.exec(out)?.[0];
-  if (/"config":"invalid"/.test(out)) return "The likely cause: a Server setting it cannot use. The line above names it. Correct it, with `set` or in the vault.";
+  if (/"config":"invalid"/.test(out)) return "The likely cause: a Server setting it cannot use. The line above names it. Correct it with `set`, then make a new plan and apply it. For a secret another person gave, put the right one in the vault with `secret`, then run the same command again.";
   if (/"database":"unsafe"/.test(out)) return "The likely cause: the Database account can do more than read its tables. Ask the Database administrator what else it was given, and to take that back.";
   if (/"database":"unreachable"/.test(out)) return 'The likely cause: the Server cannot sign in to the Database. Check that the database is not paused or moved, and that "Allow Azure services" is still on for the Database server.';
   if (aadsts) return `The likely cause: Entra ID does not accept the registration yet (${aadsts}). A new one can take a few minutes. If it goes on, check its client ID and redirect URI.`;

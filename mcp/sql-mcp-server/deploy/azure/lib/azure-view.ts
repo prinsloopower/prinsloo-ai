@@ -3,7 +3,8 @@ import { SetupStopped } from "./deps.js";
 import type { Graph } from "./graph.js";
 import { MARK, PROVIDERS, type ResourceKey, resourcesOf } from "./names.js";
 
-const SQL_API = "2021-11-01";
+/** The API version of the SQL server requests, its firewall rules among them. */
+export const SQL_API = "2021-11-01";
 
 export type Subscription = { id: string; name: string; tenantId: string };
 export type SqlServer = {
@@ -150,7 +151,8 @@ export async function mayRegister(graph: Graph): Promise<boolean> {
     throw e;
   });
   if (policy?.defaultUserRolePermissions?.allowedToCreateApps) return true;
-  const roles = await graph.list<{ displayName: string }>("/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=displayName");
+  // Microsoft documents a cast like this one as needing an advanced query.
+  const roles = await graph.list<{ displayName: string }>("/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=displayName&$count=true", { ConsistencyLevel: "eventual" });
   return roles.some((r) => APP_ROLES.has(r.displayName));
 }
 

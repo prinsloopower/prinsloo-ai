@@ -11,14 +11,14 @@ import { Store } from "./store.js";
 const MIN_CLI = "2.54.0";
 
 /** What `check` found to choose from, for the prompts of the interactive form. */
-export type Choices = { subscriptions: Subscription[]; servers: SqlServer[]; databases: string[]; groups: string[] };
+export type Choices = { cli: boolean; subscriptions: Subscription[]; servers: SqlServer[]; databases: string[]; groups: string[] };
 
 /** `check`: reports what is ready and what is not, each with one thing to do. Changes nothing but a leftover rule of its own. */
 export async function check(run: Run): Promise<Choices> {
   const store = new Store(run.deps.files);
   const app = store.current();
   const values = app ? store.read(app)!.values : {};
-  const choices: Choices = { subscriptions: [], servers: [], databases: [], groups: [] };
+  const choices: Choices = { cli: false, subscriptions: [], servers: [], databases: [], groups: [] };
   let missing = 0;
   const ready = (what: string) => run.say(`ready    ${what}`);
   const todo = (what: string, action: string) => {
@@ -39,6 +39,7 @@ export async function check(run: Run): Promise<Choices> {
     todo("the Azure CLI", NO_AZ);
     return finish();
   }
+  choices.cli = true;
   if (older(version, MIN_CLI)) todo(`the Azure CLI ${MIN_CLI} or later; this is ${version}`, "Run az upgrade.");
   else ready(`the Azure CLI ${version}`);
   if ((await run.deps.az(["bicep", "version"])).code === 0) ready("Bicep, which the Azure CLI uses for the templates");
@@ -50,7 +51,8 @@ export async function check(run: Run): Promise<Choices> {
   } catch (e) {
     if (!(e instanceof SetupStopped)) throw e;
     run.check();
-    todo("your Azure sign-in", "Run az login, and choose the account that will deploy.");
+    if (/az login|AADSTS|expired|refresh token/i.test(e.message)) todo("your Azure sign-in", "Run az login, and choose the account that will deploy.");
+    else todo("the list of your subscriptions", `Azure did not give it: ${e.message}`);
     return finish();
   }
   const subs = choices.subscriptions;

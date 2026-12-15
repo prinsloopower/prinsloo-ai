@@ -5,13 +5,13 @@ import {
   sqlServers, subscriptions,
 } from "./azure-view.js";
 import { type Run, SetupStopped } from "./deps.js";
-import { type Door, FirewallBlocked, SignInRefused } from "./door.js";
+import { DATABASE_RESOURCE, type Door, FirewallBlocked, SignInRefused } from "./door.js";
 import { Graph } from "./graph.js";
 import { canonical, markOf, sha256 } from "./names.js";
 import { type Kept, keptSettings } from "./parameters.js";
 import { type Registration, findRegistration, registrationIfSeen } from "./sign-in.js";
 import { type Saved, Store } from "./store.js";
-import { type Chosen, DEFAULT_ACCOUNT, type ValueName, parseTables, valueNamed } from "./values.js";
+import { type Chosen, DEFAULT_ACCOUNT, DEFAULT_ROW_LIMIT, type ValueName, parseTables, valueNamed } from "./values.js";
 
 /** One Deployment, its saved values and its subscription: what every form that looks at Azure starts from. */
 export type Opened = { run: Run; store: Store; app: string; saved: Saved; azure: Azure; graph: Graph; subscription: Subscription };
@@ -139,7 +139,7 @@ export async function survey(o: Opened, door: Door, read: "must" | "try" | "no")
       signInBy: signInBy as Target["signInBy"],
       tables: "unread" in view ? chosen : matchTables(chosen, view.tables),
       boundary: values.boundary ?? "",
-      rowLimit: values["row-limit"] ?? "500",
+      rowLimit: values["row-limit"] ?? DEFAULT_ROW_LIMIT,
       retentionDays: Number(values["audit-retention-days"]),
       kept: keptSettings(run.deps.files, app, resources.find((r) => r.key === "app" && r.state === "ours")?.resource),
     },
@@ -157,7 +157,7 @@ export async function survey(o: Opened, door: Door, read: "must" | "try" | "no")
 async function readView(o: Opened, door: Door, database: string, account: string, mark: string, read: "must" | "try" | "no"): Promise<Survey["database"]> {
   if (read === "no") return { unread: "this plan was made without reading the Database" };
   try {
-    const session = await door.connect(database, { token: await o.azure.token("https://database.windows.net/") });
+    const session = await door.connect(database, { token: await o.azure.token(DATABASE_RESOURCE) });
     return await readDatabase(session, account, mark);
   } catch (e) {
     if (e instanceof SignInRefused) {

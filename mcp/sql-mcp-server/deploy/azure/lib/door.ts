@@ -1,7 +1,7 @@
 import { type Azure, isNotFound } from "./az.js";
 import { type SqlAuth, type SqlSession, SetupStopped } from "./deps.js";
 import { MARK, sha256 } from "./names.js";
-import type { SqlServer } from "./azure-view.js";
+import { SQL_API, type SqlServer } from "./azure-view.js";
 import { connectProblem } from "./sql.js";
 import type { Store } from "./store.js";
 
@@ -9,7 +9,6 @@ const WAKE_MS = 3 * 60_000;
 const RETRY_MS = 5_000;
 /** Longer than any run takes. A rule older than this is not in use, wherever it was opened. */
 const RULE_LIFE_MS = 2 * 3_600_000;
-const RULES_API = "2021-11-01";
 
 /** The firewall stopped this computer, and this run was not told it may open it. */
 export class FirewallBlocked extends SetupStopped {
@@ -38,6 +37,9 @@ const hostOf = (host: string) => sha256(host).slice(0, 8);
  * this computer's address is added, and `close` removes it. The rule's name says which computer and
  * process made it, and when, so a later run can tell one left behind from one in use.
  */
+/** The resource an Azure access token for the Database is asked for. */
+export const DATABASE_RESOURCE = "https://database.windows.net/";
+
 export class Door {
   private rule: string | undefined;
   private readonly sessions: SqlSession[] = [];
@@ -154,7 +156,7 @@ function inUse(name: string, prefix: string, me: { host: string; pid: number; is
 /** Removes any rule an earlier run of this Deployment's left behind, and leaves one that is in use. */
 export async function removeLeftoverRules(azure: Azure, store: Store, app: string, server: SqlServer): Promise<void> {
   const prefix = prefixOf(azure.subscription!, app);
-  for (const rule of await azure.list<{ name: string }>(`${server.id}/firewallRules?api-version=${RULES_API}`)) {
+  for (const rule of await azure.list<{ name: string }>(`${server.id}/firewallRules?api-version=${SQL_API}`)) {
     if (!rule.name.startsWith(prefix) || inUse(rule.name, prefix, azure.run.deps.process, azure.run.deps.now())) continue;
     if (await removeRule(azure, store, app, server, rule.name)) azure.run.say(`Removed a temporary firewall rule that an earlier run left on ${server.name}.`);
   }

@@ -23,7 +23,7 @@ export function runningSettings(app: Resource | undefined): Record<string, strin
 export const runningImage = (app: Resource | undefined) => (app?.properties.template as { containers?: { image?: string }[] } | undefined)?.containers?.[0]?.image;
 
 /** Whether an address is the Operator's own, not the one Azure gives a Container App. */
-const isCustom = (url: string | undefined) => url !== undefined && !/\.azurecontainerapps\.io$/.test(url);
+export const isCustom = (url: string | undefined) => url !== undefined && !/\.azurecontainerapps\.io$/.test(url);
 
 /** From this Deployment's parameter files, or, where they are lost, from the Container App itself. */
 export function keptSettings(files: Files, app: string, running: Resource | undefined): Kept {

@@ -1,6 +1,6 @@
 /**
- * The Azure Deployment kit's setup command: `npm run setup:azure [-- <form>]`. deploy/azure/guide.md
- * explains each form, and deploy/azure/operating.md lists every change it makes.
+ * The Azure Deployment kit's setup command: `npm run setup:azure [-- <form>]`. It prints its forms when
+ * given a wrong one, and deploy/azure/operating.md lists every change it makes.
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";

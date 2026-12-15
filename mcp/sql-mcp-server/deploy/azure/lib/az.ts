@@ -1,9 +1,8 @@
-import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { existsSync } from "node:fs";
 import { win32 } from "node:path";
+import type { Spawn } from "../../cloudflare/lib/wrangler.js";
 import { type Run, type RunResult, SetupStopped } from "./deps.js";
 
-type Spawn = (command: string, args: string[], options: SpawnOptions) => ChildProcess;
 type Cli = { command: string; before: string[]; env: Record<string, string> };
 type Environment = Record<string, string | undefined>;
 

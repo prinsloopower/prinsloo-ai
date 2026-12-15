@@ -4,7 +4,7 @@ import { Azure } from "./az.js";
 import { check, type Choices } from "./check.js";
 import { findResources, groups } from "./azure-view.js";
 import { type AzureDeps, type Prompt, Run, SetupStopped, UsageError } from "./deps.js";
-import { Door, FirewallBlocked, removeLeftoverRules, removeRecordedRule } from "./door.js";
+import { DATABASE_RESOURCE, Door, FirewallBlocked, SignInRefused, removeLeftoverRules, removeRecordedRule } from "./door.js";
 import { markOf } from "./names.js";
 import { plan } from "./plan.js";
 import { remove } from "./remove.js";
@@ -123,10 +123,11 @@ function set(run: Run, name: string, text: string): void {
 /** Checks a value and saves it. The app name also chooses which Deployment the forms work on. */
 function save(run: Run, value: Value, text: string): string {
   const store = new Store(run.deps.files);
-  let given = text;
-  if ((value.name === "tables" || value.name === "boundary") && text.startsWith("@")) {
-    const listed = run.deps.files.read(text.slice(1));
-    if (listed === undefined) throw new SetupStopped(`There is no file ${text.slice(1)} in this folder.`);
+  // In a prompt, a file name can come in the quotes PowerShell needs round it on a command line.
+  let given = /^"@.*"$/.test(text) ? text.slice(1, -1) : text;
+  if ((value.name === "tables" || value.name === "boundary") && given.startsWith("@")) {
+    const listed = run.deps.files.read(given.slice(1));
+    if (listed === undefined) throw new SetupStopped(`There is no file ${given.slice(1)} in this folder.`);
     given = listed.replace(/^﻿/, "");
   }
   const read = value.read(given);
@@ -142,7 +143,16 @@ async function tables(o: Opened, mayOpen: boolean): Promise<void> {
   const database = await findDatabase(o, server);
   const door = new Door(o.azure, o.store, o.app, server, mayOpen);
   try {
-    const session = await door.connect(database, { token: await o.azure.token("https://database.windows.net/") });
+    let session;
+    try {
+      session = await door.connect(database, { token: await o.azure.token(DATABASE_RESOURCE) });
+    } catch (e) {
+      if (!(e instanceof SignInRefused)) throw e;
+      throw new SignInRefused(
+        `${e.message} Your Azure sign-in cannot open it, so setup cannot list its tables. Type them instead, as schema.table, with the columns in brackets when only some may be read:\n` +
+          `  npm run setup:azure -- set tables "sales.orders, sales.customers(id, name)"\nA Database administrator can tell you the names.`,
+      );
+    }
     const all = await readCatalog(session);
     // A name is data: one that holds a control character is shown without it, so it cannot pass for setup's own words.
     const plain = (text: string) => text.replace(/\p{C}/gu, "?");
@@ -166,6 +176,7 @@ async function putSecret(run: Run, name: (typeof SECRETS)[number]): Promise<void
   const what = name === "database-password" ? "The Database account's password" : "The client secret's Value";
   const value = run.hide(await run.deps.ask({ key: name, text: `${what} (hidden)`, hidden: true }));
   if (!value) throw new SetupStopped("Nothing was typed, so nothing was changed.");
+  await sweep(run);
   const o = await openDeployment(run);
   const wanted = o.saved.values["resource-group"];
   const group = (await groups(o.azure)).find((g) => g.name.toLowerCase() === wanted?.toLowerCase())?.name;
@@ -218,6 +229,7 @@ async function interactive(run: Run): Promise<void> {
   };
 
   let choices: Choices = await check(run);
+  if (!choices.cli) throw new SetupStopped("Install the Azure CLI first, as above. Then run npm run setup:azure again.");
   const store = new Store(deps.files);
   for (const value of VALUES) {
     const saved = (store.current() ? store.require().saved.values : {})[value.name];
@@ -232,10 +244,14 @@ async function interactive(run: Run): Promise<void> {
     if (value.default && saved === undefined && offered?.length === 1) continue;
     if (value.name === "client-id" && store.require().saved.values["sign-in-by"] !== "administrator") continue;
     if (value.name === "tables" && (await yes("list-tables", "List the Database's tables and columns, by name only, to choose from?"))) {
-      await opening(
-        async (mayOpen) => tables(await openDeployment(run), mayOpen),
-        () => run.say("The tables are not listed. Type them instead."),
-      );
+      const typeThem = () => run.say("The tables are not listed. Type them instead.");
+      try {
+        await opening(async (mayOpen) => tables(await openDeployment(run), mayOpen), typeThem);
+      } catch (e) {
+        if (!(e instanceof SignInRefused)) throw e;
+        run.say(e.message.split("\n")[0]!);
+        typeThem();
+      }
     }
     await ask(value, value.name === "resource-group" ? undefined : offered, saved);
     // What there is to choose from depends on the subscription and the server.

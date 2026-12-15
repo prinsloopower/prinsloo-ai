@@ -1081,7 +1081,8 @@ describe("when another person holds the rights", () => {
     expect(first).toContain("secret database-password");
     expect(first).toContain("secret idp-client-secret");
     // The Database administrator and the person who registers applications do their parts.
-    w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: [{ class: 1, state: "G", permission_name: "SELECT", schema_name: "sales", object_name: "orders", column_name: null }] });
+    const grant = (permission: string, table: string | null = null, column: string | null = null) => ({ class: table ? 1 : 0, state: "G", permission_name: permission, schema_name: table && "sales", object_name: table, column_name: column });
+    w.database().users.set("sqlmcp_reader", { type: "S", mark: mark(), password: "their-password", held: [grant("CONNECT"), grant("SELECT", "orders"), grant("SELECT", "customers", "id"), grant("SELECT", "customers", "name"), grant("SHOWPLAN")] });
     w.state.registrations.set("theirs", { id: "theirs", appId: CLIENT_ID, displayName: "x", tags: [], web: { redirectUris: [`${ADDRESS_OF}/oauth/callback`] }, passwordCredentials: [{ keyId: "k", displayName: "x", endDateTime: "2028-01-01T00:00:00Z" }], secrets: new Map([["k", "their-client-secret"]]) });
     w.state.servicePrincipals.add(CLIENT_ID);
     await w.run("secret", "database-password");

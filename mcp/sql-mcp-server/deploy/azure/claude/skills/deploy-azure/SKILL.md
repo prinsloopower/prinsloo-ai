@@ -79,11 +79,15 @@ Give them the connector address. Help them add it to Claude or ChatGPT with the 
 
 ## Changing a Deployment
 
-This is for other tables or columns, another Row limit or Boundary, a new version of the Server, or a client secret that is about to expire.
+This is for other tables or columns, another Row limit or Boundary, or a client secret that is about to expire.
 
 1. Run `npm run setup:azure -- values`, and check with them that it shows the Deployment they mean. If not, choose it with the value `app-name`.
-2. Save only what they want to change, as in step 3. For other tables, follow step 4. The new list replaces the old one, so it has to name every table the Agent may read. For a new version or a client secret, there is nothing to save.
-3. Show the plan, wait for a yes and run it, as in steps 5 and 6. Point out each line that takes something back.
+2. Save only what they want to change, as in step 3. For other tables, follow step 4. The new list replaces the old one, so it has to name every table the Agent may read. For a client secret setup made, there is nothing to save: the plan replaces it in its last 60 days.
+3. Show the plan, wait for a yes and run it, as in steps 5 and 6. Point out each line that takes something back, and each setting the plan shows as "from … to …".
+
+A client secret another person made is theirs to renew. They give the Operator its Value as their organisation shares secrets, and the Operator puts it in the vault in their own terminal, where it is not shown: `npm run setup:azure -- secret idp-client-secret`. Then plan and apply as above, so the Server reads it.
+
+A new version of the Server is not done here. Point them to the steps for upgrading in `deploy/azure/operating.md`.
 
 ## Removing a Deployment
 

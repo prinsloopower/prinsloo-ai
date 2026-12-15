@@ -11,7 +11,7 @@ export type Saved = {
   /** The plan `apply` was told to run, until it finishes. */
   approved?: PlanRecord;
   /** The latest list of what `remove` would delete, and whether it was told to. */
-  removal?: PlanRecord & { approved?: boolean };
+  removal?: RemovalRecord;
   /** A firewall rule this computer opened and has not yet removed. */
   openRule?: { subscription: string; group: string; server: string; name: string };
   /** The Entra registration setup made. */
@@ -27,6 +27,9 @@ export type PlanRecord = {
   /** Whether setup could read the Database when it made the plan. */
   databaseRead: boolean;
 };
+
+/** A removal's code is a digest of the list it showed, so it has no target of its own. */
+export type RemovalRecord = Omit<PlanRecord, "target"> & { approved?: boolean };
 
 export const setupPath = (app: string) => `${app}.setup.json`;
 export const basePath = (app: string) => `${app}.base.bicepparam`;

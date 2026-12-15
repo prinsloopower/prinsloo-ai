@@ -84,7 +84,7 @@ Setup works out what it can, and offers it. Claude and the command ask for the r
 | `row-limit` | the Row limit: the most rows one query can return | a whole number from 1 to 10,000 | 500 |
 | `account-by` | who makes the Database account | `setup`, or `administrator` if a Database administrator will run the SQL that `plan` prints | `setup`, unless `check` finds you cannot |
 | `sign-in-by` | who registers Sign-in in Entra ID | `setup`, or `administrator` if another person will follow the steps that `apply` prints | `setup`, unless `check` finds you cannot |
-| `client-id` | the Application (client) ID, when another person registers Sign-in | from the person who registered it | setup's own registration |
+| `client-id` | the Application (client) ID, when another person registers Sign-in | from the person who registered it | none yet: `apply` stops and prints the steps for the person who registers it |
 
 Setup saves these in `<app name>.setup.json`, beside two parameter files it writes for Azure. None of the three holds a secret. Keep them: they are how you change the Deployment later.
 

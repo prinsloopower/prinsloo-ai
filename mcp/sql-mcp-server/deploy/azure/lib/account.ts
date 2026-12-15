@@ -187,6 +187,43 @@ export function accountSql(o: { account: string; mark: string; exists: boolean; 
   return ["SET XACT_ABORT ON;", "BEGIN TRANSACTION;", ...start, ...o.change.revoke, ...o.change.grant, "COMMIT TRANSACTION;"].join("\n");
 }
 
+/**
+ * For a Database setup could not read: the SQL a Database administrator runs, whether the account is there or
+ * not. It makes the account, or gives the one this Deployment made the new password; then takes back every grant
+ * it holds and grants exactly the chosen tables. An account of that name without the mark stops it.
+ */
+export function anyAccountSql(o: { account: string; mark: string; chosen: Chosen[] }): string {
+  const user = quoteName(o.account);
+  const name = quoteText(o.account);
+  const password = quoteText("<password>");
+  // Each grant or denial-free permission it holds, as the statement that takes it back. CONNECT is what lets it sign in.
+  const revokeAll = `DECLARE @revoke nvarchar(max) = N'';
+SELECT @revoke += N'REVOKE ' + p.permission_name
+  + CASE p.class WHEN 1 THEN N' ON OBJECT::' + QUOTENAME(OBJECT_SCHEMA_NAME(p.major_id)) + N'.' + QUOTENAME(OBJECT_NAME(p.major_id)) + ISNULL(N' (' + QUOTENAME(COL_NAME(p.major_id, NULLIF(p.minor_id, 0))) + N')', N'')
+      WHEN 3 THEN N' ON SCHEMA::' + QUOTENAME(SCHEMA_NAME(p.major_id)) ELSE N'' END
+  + N' FROM ' + QUOTENAME(${name}) + N' CASCADE;'
+FROM sys.database_permissions p
+WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(${name}) AND p.state IN ('G', 'W') AND p.class IN (0, 1, 3)
+  AND NOT (p.class = 0 AND p.permission_name = 'CONNECT');
+EXEC sys.sp_executesql @revoke;`;
+  return [
+    "SET XACT_ABORT ON;",
+    "BEGIN TRANSACTION;",
+    `IF DATABASE_PRINCIPAL_ID(${name}) IS NULL`,
+    "BEGIN",
+    `  CREATE USER ${user} WITH PASSWORD = ${password};`,
+    `  EXEC sys.sp_addextendedproperty @name = ${quoteText(MARK)}, @value = ${quoteText(o.mark)}, @level0type = N'USER', @level0name = ${name};`,
+    "END",
+    `ELSE IF NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 4 AND major_id = DATABASE_PRINCIPAL_ID(${name}) AND name = ${quoteText(MARK)} AND CAST(value AS nvarchar(400)) = ${quoteText(o.mark)})`,
+    `  THROW 50001, 'This Database account was not made by setup for this Deployment, so it was not changed.', 1;`,
+    "ELSE",
+    `  ALTER USER ${user} WITH PASSWORD = ${password};`,
+    revokeAll,
+    ...accountChange(o.account, o.chosen, []).grant,
+    "COMMIT TRANSACTION;",
+  ].join("\n");
+}
+
 /** Drops the account only if it carries this Deployment's mark; any other of that name is left alone. */
 export const dropAccountSql = (account: string, mark: string) =>
   [

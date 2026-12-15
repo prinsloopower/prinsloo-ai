@@ -57,6 +57,8 @@ const SCHEMAS = new RegExp(`^(?:${NAME})(?:\\s*,\\s*(?:${NAME}))*$`, "u");
 
 /** The Database account's name when none is set. */
 export const DEFAULT_ACCOUNT = "sqlmcp_reader";
+/** The Server's own Row limit when none is set. */
+export const DEFAULT_ROW_LIMIT = "500";
 /** Names SQL Server keeps for itself, which no Database account may take. */
 const RESERVED = new Set(["dbo", "guest", "public", "sys", "sa", "information_schema"]);
 
@@ -140,7 +142,7 @@ export const VALUES: Value[] = [
     name: "row-limit",
     purpose: "the Row limit: the most rows one query can return",
     source: `a whole number from 1 to ${ROW_LIMIT_MAX.toLocaleString("en")}`,
-    default: "500",
+    default: DEFAULT_ROW_LIMIT,
     read: wholeNumber(1, ROW_LIMIT_MAX),
   },
   {
@@ -161,7 +163,7 @@ export const VALUES: Value[] = [
     name: "client-id",
     purpose: "the Application (client) ID, when another person registers Sign-in",
     source: "from the person who registered it",
-    default: "setup's own registration",
+    default: "none yet: `apply` stops and prints the steps for the person who registers it",
     read: matching(GUID, "Give the Application (client) ID, not the Object ID or the secret. It looks like 00000000-0000-0000-0000-000000000000.", lower),
   },
 ];

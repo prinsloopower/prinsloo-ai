@@ -54,6 +54,9 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     actions: ["*"],
     subscriptionActions: undefined as string[] | undefined,
     mayCreateApps: true,
+    /** Whether the person may list and read registrations in Entra ID, and delete one setup made. */
+    mayReadApps: true,
+    mayDeleteApps: true,
     directoryRoles: [] as string[],
     myGroups: [] as string[],
     registrations: new Map<string, Registration>(),
@@ -190,6 +193,8 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
   /** Microsoft Graph, as one directory answers it. */
   function graph(method: string, path: string, body: any, directory: string): RunResult {
     const missing = () => bad('Not Found({"error":{"code":"Request_ResourceNotFound","message":"Resource does not exist"}})');
+    const denied = () => bad('Forbidden({"error":{"code":"Authorization_RequestDenied","message":"Insufficient privileges to complete the operation."}})');
+    if (!state.mayReadApps && path.startsWith("/applications") && method === "get") return denied();
     const shown = ({ secrets: _, ...r }: Registration) => r;
     const registrations = directory === TENANT ? state.registrations : state.strayRegistrations;
     if (path.startsWith("/me?")) return ok({ id: directory === TENANT ? ME : "my-id-in-another-directory" });
@@ -209,6 +214,11 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
       return ok({ value: [...registrations.values()].filter((r) => r.tags.includes(tag!)).map(shown) });
     }
     if (path === "/servicePrincipals" && method === "post") return change("graph: create service principal", () => (state.servicePrincipals.add(body.appId), ok({ id: "sp" })));
+    const byAppId = /^\/applications\(appId='([^']+)'\)/.exec(path)?.[1];
+    if (byAppId) {
+      const found = [...registrations.values()].find((x) => x.appId === byAppId);
+      return found ? ok(shown(found)) : missing();
+    }
     const principal = /^\/servicePrincipals\(appId='([^']+)'\)/.exec(path)?.[1];
     if (principal) return state.servicePrincipals.has(principal) ? ok({ id: "sp" }) : missing();
     const [, objectId, action] = /^\/applications\/([^/?]+)(?:\/(\w+))?/.exec(path) ?? [];
@@ -216,7 +226,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     if (!r) return missing();
     if (method === "get") return ok(shown(r));
     if (method === "patch") return change("graph: change registration", () => (Object.assign(r, body), ok()));
-    if (method === "delete") return change("graph: delete registration", () => (registrations.delete(r.id), ok()));
+    if (method === "delete") return state.mayDeleteApps ? change("graph: delete registration", () => (registrations.delete(r.id), ok())) : denied();
     if (action === "addPassword") {
       return change("graph: add client secret", () => {
         const keyId = `key-${++counter}`;
@@ -422,7 +432,7 @@ export function azureWorld(opts: { values?: Record<string, string>; answers?: Re
     try {
       const { code, stdout, stderr } = graph(method.toLowerCase(), path, init.body ? JSON.parse(String(init.body)) : undefined, directory);
       if (code === 0) return new Response(stdout || null, { status: stdout ? 200 : 204 });
-      return new Response(/\{.*\}/.exec(stderr)?.[0] ?? "", { status: stderr.includes("Not Found(") ? 404 : 500 });
+      return new Response(/\{.*\}/.exec(stderr)?.[0] ?? "", { status: stderr.includes("Not Found(") ? 404 : stderr.includes("Forbidden(") ? 403 : 500 });
     } catch (e) {
       return Response.json({ error: { code: "InternalServerError", message: (e as Error).message } }, { status: 500 });
     }

@@ -69,7 +69,7 @@ The Container App serves HTTPS only. Its ingress redirects plain HTTP to HTTPS, 
 - **The firewall.** When the Database server's firewall blocks the Operator's computer, setup adds a rule for that one address and removes it when the command ends, after a failure or an interruption too. If the command is killed outright, the rule stays until setup next runs. Reading the Database needs the Operator's yes to that rule. Approving a plan includes it.
 - **Secrets.** Setup makes the Server's secret, the Database account's password and the client secret. It holds each in memory, and sends it only in the body of an encrypted request to the Database or the vault. It prints none, writes none to a file, and puts none on a command line. A secret that another person made is typed by the Operator, hidden, and goes straight to the vault.
 
-Once a Deployment is made, setup is not needed for it to run, and nothing of setup's stays in the Server.
+Once a Deployment is made, nothing of setup's stays in the Server. Setup is needed again within a year, to replace the client secret before it expires: an `apply` does it, or it is renewed by hand as `deploy/azure/operating.md` says.
 
 ## What Claude sees
 

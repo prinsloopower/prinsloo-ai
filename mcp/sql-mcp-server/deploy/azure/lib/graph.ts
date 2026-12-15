@@ -15,9 +15,9 @@ export class Graph {
   constructor(private readonly azure: Azure) {}
 
   /** What is at a path, or undefined when there is nothing. */
-  async get<T>(path: string): Promise<T | undefined> {
+  async get<T>(path: string, headers?: Record<string, string>): Promise<T | undefined> {
     try {
-      return await this.send<T>("GET", path);
+      return await this.send<T>("GET", path, undefined, headers);
     } catch (e) {
       if (isNotFound(e)) return undefined;
       throw e;
@@ -25,12 +25,12 @@ export class Graph {
   }
 
   /** Every page of a list. */
-  list<T>(path: string): Promise<T[]> {
-    return everyPage<T>(path, (next) => this.get(next.replace(GRAPH, "")));
+  list<T>(path: string, headers?: Record<string, string>): Promise<T[]> {
+    return everyPage<T>(path, (next) => this.get(next.replace(GRAPH, ""), headers));
   }
 
   /** One request. Its body never holds a secret. Its answer can, so it is never printed. */
-  async send<T = void>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  async send<T = void>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
     const { run } = this.azure;
     for (let renewed = false; ; renewed = true) {
       const token = await (this.token ??= this.azure.token("https://graph.microsoft.com"));
@@ -40,7 +40,7 @@ export class Graph {
       try {
         response = await run.deps.fetch(`${GRAPH}${path}`, {
           method,
-          headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+          headers: { ...headers, authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           signal: AbortSignal.timeout(REQUEST_MS),
         });

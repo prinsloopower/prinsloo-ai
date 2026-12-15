@@ -28,12 +28,18 @@ export async function findRegistration(graph: Graph, mark: string, saved?: { id:
   return found;
 }
 
-/** The same, for a person who may have no right to look. */
-export const registrationIfSeen = (graph: Graph, mark: string, saved?: { id: string }) =>
+/** The same, for a person who may have no right to look: "unseen" when they may not. */
+export const registrationOrUnseen = (graph: Graph, mark: string, saved?: { id: string }) =>
   findRegistration(graph, mark, saved).catch((e) => {
-    if (isForbidden(e)) return undefined;
+    if (isForbidden(e)) return "unseen" as const;
     throw e;
   });
+
+/** The same, where one that cannot be seen is taken as not there. */
+export const registrationIfSeen = async (graph: Graph, mark: string, saved?: { id: string }) => {
+  const found = await registrationOrUnseen(graph, mark, saved);
+  return found === "unseen" ? undefined : found;
+};
 
 /** The key the vault's client secret was made from, when Entra ID still has it and it is not about to expire. */
 export function workingKey(registration: Registration | undefined, secret: Secret | undefined, now: number) {
