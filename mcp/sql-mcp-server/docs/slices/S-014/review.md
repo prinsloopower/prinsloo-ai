@@ -1,55 +1,50 @@
 # Review — S-014
 
-Round 4. Reviewed: commit c92fe0e (the rework being 928637c..c92fe0e) against the slice spec as revised at 14041cc, each axis in its own fresh context.
-Tests: `npx vitest run --project default` → 547 passed, 0 failed; `npx vitest run --project mssql` → 84 passed, 0 failed; `npx vitest run test/export` on the committed tree → 21 passed; `npx tsc --noEmit` passes.
+Round 5. Reviewed: commits 7fb40fa and 406104b (the rework being 1751405..406104b) against the slice spec as revised at 7fb40fa, each axis in its own fresh context.
+Tests: `npx vitest run --project default` → 549 passed, 0 failed; `npx vitest run --project mssql` → 84 passed, 0 failed; `npx vitest run test/export` → 21 passed; `npx tsc --noEmit` passes.
 
-Round 1 (0c9b455) failed with 5 blockers, 13 gaps and 1 nit; round 2 (9c87610) with 2 blockers, 9 gaps and 1 nit; round 3 (928637c) with 1 blocker, 9 gaps and 1 nit. Both reviewers found every round-3 blocker and gap fixed, and all but one point of its nit.
+Round 1 (0c9b455) failed with 5 blockers, 13 gaps and 1 nit; round 2 (9c87610) with 2 blockers, 9 gaps and 1 nit; round 3 (928637c) with 1 blocker, 9 gaps and 1 nit; round 4 (1751405) held with 0 blockers, 3 gaps and 6 nits. Both reviewers found every round-4 gap and nit fixed, apart from one case of the second gap, below.
 
-## gap — remove stops, deleting nothing, when the person may not open the firewall
-Where: deploy/azure/lib/remove.ts:131
+## gap — a soft-deleted vault remove cannot see is left out, and the setup file is deleted
+Where: deploy/azure/lib/remove.ts:228
 Axis: spec and scope
-With a code, `remove` may open the firewall to check the Database account. When the person has no right on the Database server, which is usual when a Database administrator holds it, `az sql server firewall-rule create` fails with AuthorizationFailed. That is a `CallFailed`, not a `SetupStopped`, so it is thrown on, and `remove` stops in its listing before any deletion while the Container App keeps billing. Rule 3 and the spec's remove section say a part setup cannot reach never stops the others.
+When `deletedVault` is "unseen", `removeListed` skips the purge and adds nothing to `left`, `remains` or `unchecked`. With rights on the resource group only, the first `remove` deletes the vault, cannot purge it and keeps the setup file; the second run, with the same code, cannot see the deleted vault, prints "The Deployment … is removed." and deletes the setup file, while the vault holds its name for up to 7 days and nothing tells the Operator. Rule 3 and the remove clause added this round say a part setup could not check is listed, with steps, and keeps the file.
 
-## gap — a part remove could not see neither keeps the setup file nor changes "is removed"
-Where: deploy/azure/lib/remove.ts:65
+## gap — the removal list promises to delete the setup file where it is now kept
+Where: deploy/azure/lib/remove.ts:158
+Axis: standards and naming
+`describe` always lists the setup file under "Removing the Deployment … deletes:", though `remove` now keeps it whenever a part is NOT CHECKED, and those NOT CHECKED lines are printed just below. The Operator approves a list that says the file goes, and is then told it was kept.
+
+## nit — a Database server the person can no longer see is reported as gone
+Where: deploy/azure/lib/remove.ts:114
+Axis: spec and scope
+`findServer` lists only servers the person may read, so one they lost the right to read is "no longer in this subscription", and its account is taken as gone with it, so the setup file is deleted. The output still gives the SQL that drops the account; only the reason and the kept record are wrong, and only when rights change after deploying.
+
+## nit — the note's query is repeated per permission and untested
+Where: deploy/azure/lib/account.ts:166
 Axis: both
-`remains` counts only parts seen and not deleted. An unseen resource, an unseen registration or an unchecked account go only into `left`, so the setup file and its approved code are deleted and the run says "The Deployment … is removed." The doc on `removeListed` (remove.ts:185) and this comment say the file stays until all setup made is gone, which the code does not do.
+The same `class NOT IN (0, 1, 3)` query is attached to each unmanaged permission, so three print it three times, and azure_plan_keeps_warnings_for_a_handed_over_account checks only "also holds IMPERSONATE", so the query could break unnoticed.
 
-## gap — the new SQL Server test copies the existing hand-off fixture, and has already drifted
-Where: test/deploy/azure-handoff-roles.mssql.int.test.ts:8
+## nit — "ask whoever administers the subscription to delete it" written out twice
+Where: deploy/azure/lib/remove.ts:217
 Axis: standards and naming
-It copies the account, mark, `summary`, `handoff`, `drop` and setup of azure-handoff.mssql.int.test.ts instead of adding one test there. Its `summary` leaves out the column, so it could not tell a column grant from a table grant; two fixtures for one SQL will diverge further.
+The phrase is copied into the refused and the unseen messages (:217 and :225); rewording one leaves the other behind, where the Entra steps at :263 are shared.
 
-## nit — a permission setup does not manage keeps the account from ever being done
-Where: deploy/azure/lib/plan.ts:78
-Axis: spec and scope
-A NOTE counts as a difference, but no SQL setup gives takes it back, and the note does not name the object, so `apply` stops on every run until the Database administrator works out the REVOKE.
-
-## nit — this round's tests are on no Verified-by line
-Where: docs/slices/S-014/spec.md:209
-Axis: spec and scope
-The nine new tests are not named under T-004, T-005, T-007 or T-008, so the lint does not keep them.
-
-## nit — a positional flag where the codebase uses an …OrUnseen function
-Where: deploy/azure/lib/azure-view.ts:166
+## nit — the two "For the Database administrator" texts disagree
+Where: deploy/azure/lib/plan.ts:181
 Axis: standards and naming
-`findResources(…, true)` says nothing at the call site, and "unseen" enters `Found` for every caller, where `registrationOrUnseen` keeps it to `remove`.
+`forTheAdministrator` names the database; the hand-off text two lines below is hand-written and does not, so one plan can say it both ways.
 
-## nit — the tables fallback trims another message by its exact words
-Where: deploy/azure/lib/setup.ts:252
+## nit — a test's expected value comes from its case labels
+Where: test/deploy/azure-setup.test.ts:1212
 Axis: standards and naming
-If the message at setup.ts:152 is reworded, the replace does nothing and the repetition returns, with no test to catch it.
+`toBe(!what.endsWith("is gone"))` derives whether the file is kept from each case's description, so rewording a label silently flips the expectation.
 
-## nit — wording by string surgery, and "in the database" twice
-Where: deploy/azure/lib/remove.ts:205
+## nit — an unchecked cast, and arrow exports among functions
+Where: deploy/azure/lib/azure-view.ts:165
 Axis: standards and naming
-`A${theirSteps.slice(1)}` capitalises a shared phrase by slicing; apply.ts:207 prints "in the database X. Run this in the database, never in master."
+`look(…, false) as Promise<Found[]>` asserts what the compiler cannot check, and the two new exports are `const` arrows where the file's others are `async function`.
 
-## nit — small points
-Where: deploy/azure/lib/plan.ts:145
-Axis: standards and naming
-`"unread" in database` is tested again inside the `!read` branch; the credential shape at plan.ts:254 is written inline instead of extending `Registration`; `toPlannedAccess` reads as a conversion; `azure_plan_settings_read_plainly` does not say what it checks; the new test file's `MARK` holds a mark value where names.ts's `MARK` is the tag's name.
+Not checked by either: real Azure refusing a firewall rule, a resource read, a deletion or a read of deleted vaults for lack of rights; and everything T-011 and T-012 cover.
 
-Not checked by either: real Azure refusing a firewall rule, a resource read or a deletion for lack of rights; what Microsoft Graph returns for `/applications(appId=…)` without rights; and everything T-011 and T-012 cover.
-
-Verdict: hold (0 blockers, 3 gaps, 6 nits)
+Verdict: hold (0 blockers, 2 gaps, 6 nits)
