@@ -1,72 +1,67 @@
 # Review — S-014
 
-Round 2. Reviewed: commit ab1b4f4 (diff 5c9af80..ab1b4f4, the rework being 0c9b455..ab1b4f4) against the slice spec, each axis in its own fresh context.
-Tests: `npm test` → 610 passed, 0 failed (78 files). `npx tsc --noEmit` passes.
+Round 3. Reviewed: commit 021e717 (the rework being 9c87610..021e717) against the slice spec as revised at 14041cc, each axis in its own fresh context.
+Tests: `npx vitest run` → 15 failed, 607 passed (622), all 15 in test/export/export.test.ts. `npx tsc --noEmit` passes.
 
-Round 1 (commit 0c9b455) failed with 5 blockers, 13 gaps and 1 nit. Both reviewers checked their own earlier findings: all blockers and gaps are fixed. Of the small points, three repeated literals and one comment remain.
+Round 1 (0c9b455) failed with 5 blockers, 13 gaps and 1 nit; round 2 (9c87610) with 2 blockers, 9 gaps and 1 nit, which it traced to the spec's part on other people's rights. The spec was revised, and both reviewers found every round-2 blocker and gap fixed: `apply` no longer reports ready without the planned access, `remove` finishes without rights on the registration, and the rest.
 
-## blocker — apply reports success when the Database administrator has not made the planned change
-Where: deploy/azure/lib/apply.ts:202
-Axis: standards and naming
-When another person makes the Database account, `apply` only tests that the password signs in. On a working Deployment, a plan that takes a table back finishes with "every check passed" while the old grant is still there, and its code is used up. The Operator is told a table is closed, and the Agent can still read it.
-
-## blocker — remove cannot finish for someone without rights on the Entra registration
-Where: deploy/azure/lib/remove.ts:99
+## blocker — the clean-copy export is refused
+Where: test/deploy/azure-handover.test.ts:6
 Axis: both
-`plan` allows for a person who may not list registrations, and `remove` does not: it stops before it lists anything, so a Deployment they could make keeps running and billing. Someone who may read the registration but not delete it loses the Azure resources, then stops on a raw refusal at every run, without the steps or the SQL for what is left.
+The new test file's header comment names the slice, which the export refuses as a reference to the development process. All 15 export tests fail, `export_ships_azure_setup_and_skill` among them, so no clean copy for Operators can be made. The full run before the commit passed only because the file was not yet committed, and the export reads committed files.
 
-## gap — the SQL for an existing account cannot run when setup cannot read the Database
-Where: deploy/azure/lib/plan.ts:31
-Axis: standards and naming
-A Database setup did not read is taken as having no account, so a later plan prints `CREATE USER` for one that exists. The administrator's transaction fails, and this Operator has no working way to change tables.
-
-## gap — the skill's part on changing a Deployment is wrong for two cases
-Where: deploy/azure/claude/skills/deploy-azure/SKILL.md:85
-Axis: standards and naming
-A new version needs `git pull` and `npm ci` first, or the plan changes nothing. A client secret another person made is never renewed by `apply`, so Sign-in would stop when it expires.
-
-## gap — later plans ask another person for what they already gave
-Where: deploy/azure/lib/plan.ts:117
-Axis: both
-The client ID, the client secret and the Database account are listed as still to come on every plan, so a finished handover looks like an open one.
-
-## gap — the plan does not show a change to a setting kept in the parameter files, or to retention
-Where: deploy/azure/lib/plan.ts:132
-Axis: both
-With Redaction running as on and the file changed to `off`, the plan says "off, as it is set now". A shorter retention shows only the new number. Someone can approve turning off Redaction without being shown a change.
-
-## gap — tables stops with no next step for someone who cannot open the Database
-Where: deploy/azure/lib/setup.ts:145
-Axis: standards and naming
-The message is only that the Database refused the sign-in. It does not say that the tables can be typed instead, and the interactive form ends there.
-
-## gap — the client-id prompt promises the wrong thing for Enter
-Where: deploy/azure/lib/values.ts:164
-Axis: standards and naming
-It is asked only after choosing another person, yet says Enter means setup's own registration. Enter really leaves it until `apply` prints the steps.
-
-## gap — the list of every change leaves out the secret form
-Where: deploy/azure/operating.md:38
-Axis: standards and naming
-`secret` replaces `DATABASE-URL` and `IDP-CLIENT-SECRET` in the vault. The Security material says that page lists every change.
-
-## gap — a temporary firewall rule Azure will not delete during remove is forgotten
-Where: deploy/azure/lib/remove.ts:63
+## gap — remove stops when a resource cannot be seen
+Where: deploy/azure/lib/azure-view.ts:168
 Axis: spec and scope
-`remove` then deletes the setup file, the only record of the rule, so no later run looks for it, though setup says the next one removes it.
+`findResources` turns only a 404 into "absent"; a 403 on any resource stops `remove` before it lists or deletes anything. Rule 3 wants an unseen part listed as NOT CHECKED and the rest deleted.
 
-## gap — the secret form leaves a leftover firewall rule in place
-Where: deploy/azure/lib/setup.ts:157
+## gap — a resource left for lack of rights does not say who deals with it
+Where: deploy/azure/lib/remove.ts:194
 Axis: spec and scope
-The spec says the next run of any form removes it.
+A refusal from Azure, a 403 included, is reported with Azure's first line and "run the same command again", which does not help someone without the right. Rule 3 asks for who deals with each part, and how.
+
+## gap — the setup file goes while things setup made are left
+Where: deploy/azure/lib/remove.ts:66
+Axis: spec and scope
+It is kept only for a resource stuck in deletion or an open firewall rule, not for a registration Entra refused to delete, an account the Database refused to drop, or a vault that was not purged. The spec keeps it while anything setup made is left.
+
+## gap — the SQL for an account without the mark can never succeed
+Where: deploy/azure/lib/plan.ts:72
+Axis: standards and naming
+For an account that signs in without the mark, `accessChange` gives `anyAccountSql`, which throws on exactly that account, under the words "The password stays as it is" though it holds `<password>`. `apply` then waits with no step that works.
+
+## gap — a handed-over account hides the plan's warnings
+Where: deploy/azure/lib/plan.ts:121
+Axis: standards and naming
+The new "done" and "change" branches come before the one for a Database setup read, so a later plan drops "every user of the database can already read …" and the "left out of" lines.
+
+## gap — a registration that is gone is reported as one the person may not read
+Where: deploy/azure/lib/plan.ts:247
+Axis: both
+`graph.get` gives undefined on a 404, so a deleted registration gets "because you may not read that registration", under a "done:" line. The expiry shown is also the latest of all its secrets, not the one in the vault.
+
+## gap — a comment says the plan marks the account NOT CHECKED when it does not
+Where: deploy/azure/lib/plan.ts:217
+Axis: standards and naming
+That is true only when the Database was not read.
+
+## gap — the Door class lost its doc comment
+Where: deploy/azure/lib/door.ts:41
+Axis: standards and naming
+`DATABASE_RESOURCE` was put between Door's comment and the class.
+
+## gap — the registration's tag is spelt out by hand
+Where: deploy/azure/lib/remove.ts:231
+Axis: standards and naming
+`registrationTag(mark)` builds the same string; if the tag changes, the message names one that does not exist.
 
 ## nit — small points from both axes
-Where: deploy/azure/lib/azure-view.ts:153
+Where: deploy/azure/lib/plan.ts:206
 Axis: both
-The directory role lookup leaves out a header Microsoft documents as required; the reviewer rated this a gap, and real Microsoft Graph then answered the same request without it. Repeated literals; the prompts show quotes round `@<file>` that they then refuse; the interactive form asks every question before stopping when the Azure CLI is missing; `check` calls any listing failure a missing sign-in; advice after `config: invalid` that needs a new plan; `remove` naming a registration that was never made; small inaccuracies in three documents and one type; Cloudflare's hidden-prompt message reworded.
+The rotation line prints "from true to false"; a first plan drops "so the grants alone decide"; notes lose their "NOTE:" prefix, and one setup cannot fix keeps the account from ever counting as done; a setting setup cannot read prints no NOT CHECKED; the interactive tables fallback repeats itself after a colon; "is still there" repeats the resource's name; "the password stays as it is" is written in two places; the comment on the hand-off SQL's revokes is unclear; that SQL leaves role memberships and denials, which `apply`'s check then catches.
 
-Not checked by either: the refusal a guest gets from a real directory, whether stage 2 returns only once the new revision serves, and everything T-011 and T-012 cover.
+Not checked by either: real Azure SQL Database for a contained user reading its own extended property and roles, what Microsoft Graph returns for `/applications(appId=…)` without rights, a 403 on a resource from real Azure, and everything T-011 and T-012 cover.
 
-Upstream: the blockers and most gaps are in one part of the spec, "When another person holds the rights". It describes a first deployment. It does not say what a later plan, `apply` or `remove` does when another person holds a right.
+The build gate recorded a pass on 021e717 while the export tests fail on it.
 
-Verdict: fail (2 blockers, 9 gaps, 1 nit)
+Verdict: fail (1 blocker, 9 gaps, 1 nit)
