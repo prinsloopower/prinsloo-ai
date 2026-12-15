@@ -535,8 +535,9 @@
       "gates": {
         "slice-spec": {
           "result": "pass",
-          "by": "model",
-          "at": "2026-12-14T12:41:52+00:00"
+          "by": "human",
+          "at": "2026-12-15T03:18:21+00:00",
+          "quote": "Keep upgrading out of scope"
         },
         "build": {
           "result": "pass",
@@ -602,6 +603,5 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null,
-  "waiting_since": "2026-12-14T21:43:00+00:00"
+  "phase": null
 }
