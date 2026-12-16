@@ -191,6 +191,9 @@ function asFound(spot: Omit<Found, "state" | "resource">, resource: Resource | u
   return { ...spot, state, ...(resource ? { resource } : {}) };
 }
 
+/** Where a deleted Key Vault is purged by hand. */
+export const PURGE_WHERE = "in the Azure portal, under Key vaults, Manage deleted vaults";
+
 export type DeletedVault = { name: string; location: string; ours: boolean };
 /**
  * A soft-deleted vault of this name. Names are the same for the same resource group and app name alone.

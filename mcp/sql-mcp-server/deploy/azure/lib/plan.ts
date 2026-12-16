@@ -81,8 +81,8 @@ export function accessChange(s: Survey, seen: Extract<AsItself, { state: "yes" }
 }
 
 /** The words for the Database administrator, with the SQL that brings an account that signs in to the planned access. */
-export const forTheAdministrator = (database: string, sql: string, password = ". The password stays as it is") =>
-  `For the Database administrator. Run this in the database ${database}, never in master${password}:\n\n${sql}`;
+export const forTheAdministrator = (database: string, sql: string, passwordIs: "kept" | "theirs" = "kept") =>
+  `For the Database administrator. Run this in the database ${database}, never in master${passwordIs === "kept" ? ". The password stays as it is" : ", with a password they make in place of <password>"}:\n\n${sql}`;
 
 async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   const t = s.target;
@@ -179,7 +179,7 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
   if (handedOver?.change) {
     if (handedOver.change.sql) lines.push("", forTheAdministrator(t.database, handedOver.change.sql), "");
   } else if (byHand && !handedOver?.done) {
-    lines.push("", forTheAdministrator(t.database, handoffSql(s), ", with a password they make in place of <password>"), "");
+    lines.push("", forTheAdministrator(t.database, handoffSql(s), "theirs"), "");
     lines.push("They give you the password, as your organisation shares secrets. After the first run of `apply`, put it in the vault yourself, in your own terminal: npm run setup:azure -- secret database-password");
   }
   const old = leftBehind(s, vault);

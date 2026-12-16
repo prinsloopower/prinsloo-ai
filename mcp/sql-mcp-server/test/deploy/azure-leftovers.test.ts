@@ -140,10 +140,11 @@ describe("remove, for parts setup may not see or delete", () => {
     await w.removal();
     expect(lineWith(w, "- the files")).not.toContain(SETUP_FILE);
     expect(w.output()).toContain(`It keeps ${SETUP_FILE}`);
-    // A firewall it opens once approved does not keep the file.
+    // A firewall it opens once approved does not keep the file, unless Azure refuses the rule, which it says.
     const all = await deployed();
     await all.removal();
     expect(lineWith(all, "- the files")).toContain(SETUP_FILE);
+    expect(lineWith(all, "If Azure does not let you add the firewall rule")).toContain(`keeps ${SETUP_FILE}`);
   });
 });
 
