@@ -519,7 +519,7 @@
     {
       "id": "S-014",
       "title": "Deploying on Azure with Claude doing the steps",
-      "status": "built",
+      "status": "reviewed",
       "traces": [
         "J-001",
         "R-001",
@@ -545,9 +545,9 @@
           "at": "2026-12-16T00:19:05+00:00"
         },
         "review": {
-          "result": "hold",
+          "result": "pass",
           "by": "model",
-          "at": "2026-12-15T23:13:04+00:00"
+          "at": "2026-12-16T00:31:56+00:00"
         }
       }
     },
