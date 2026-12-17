@@ -308,6 +308,7 @@ async function removeListed(o: Opened, door: Door | undefined, l: Listed): Promi
         remains.push(`the Entra registration with the client ID ${l.registration.appId}`);
         left.push(`Entra ID did not let you delete the registration with the client ID ${l.registration.appId}. ${steps}`);
       }
+      else if (e instanceof SetupStopped) stuck.push(`The Entra registration with the client ID ${l.registration.appId} may still be there: ${e.message}`);
       else if (e instanceof CallFailed && !isNotFound(e)) stuck.push(`The Entra registration with the client ID ${l.registration.appId} is still there: ${run.clean(e.detail)}`);
       else if (!isNotFound(e)) throw e;
     }

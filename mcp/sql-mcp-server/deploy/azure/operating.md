@@ -127,7 +127,7 @@ Expect no rows. For each row, either revoke it, as in `REVOKE SELECT ON sales.lo
 
 **Value limits.** Decimal values past 15 significant digits are approximate, times are given to the millisecond, and datetimeoffset values are given in UTC.
 
-**Serverless databases.** On a serverless database with auto-pause, the first question after a pause can end as a Database error of class `connection`, and the next one succeeds, because the database takes longer than 5 seconds to wake. Where that matters, turn auto-pause off.
+**Serverless databases.** On a serverless database with auto-pause, questions asked just after a pause can end as a Database error of class `connection`. The first one starts the database waking. It can take a minute or two to wake, and the Server waits only 5 seconds for a connection. The answer says to wait a minute and try once more. Where that matters, turn auto-pause off.
 
 ## 3. The firewall
 

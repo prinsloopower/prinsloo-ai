@@ -1,4 +1,4 @@
-import { type Azure, CallFailed, everyPage, isNotFound } from "./az.js";
+import { type Azure, CallFailed, everyPage, isNotFound, throughOutage } from "./az.js";
 import { SetupStopped } from "./deps.js";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -30,7 +30,12 @@ export class Graph {
   }
 
   /** One request. Its body never holds a secret. Its answer can, so it is never printed. */
-  async send<T = void>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  send<T = void>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    const once = () => this.sendOnce<T>(method, path, body, headers);
+    return method === "GET" || method === "DELETE" ? throughOutage(this.azure.run, "Microsoft Graph", once) : once();
+  }
+
+  private async sendOnce<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
     const { run } = this.azure;
     for (let renewed = false; ; renewed = true) {
       const token = await (this.token ??= this.azure.token("https://graph.microsoft.com"));

@@ -114,7 +114,11 @@ describe("the Azure Deployment guide", () => {
   it("azure_guide_gives_serverless_auto_pause_note", () => {
     const account = section(2);
     expect(account).toMatch(/serverless[^.]*auto-pause/);
-    expect(account).toMatch(/Database error of class `connection`[^.]*next one succeeds/);
+    expect(account).toMatch(/Database error of class `connection`/);
+    // More than one question can fail while it wakes, so nothing promises that the second succeeds.
+    expect(account).not.toMatch(/next one succeeds/);
+    expect(account).toMatch(/a minute or two to wake/);
+    expect(read("deploy/cloudflare/staff.md")).toMatch(/could not be reached[^\n]*wait a minute/i);
     expect(account).toMatch(/auto-pause off/);
   });
 

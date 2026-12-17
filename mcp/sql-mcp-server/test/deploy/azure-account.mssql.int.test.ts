@@ -1,3 +1,4 @@
+import { type AddressInfo, type Socket, connect, createServer } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { accountChange, accountSql, dropAccountSql, matchTables, readDatabase } from "../../deploy/azure/lib/account.js";
 import type { SqlSession } from "../../deploy/azure/lib/deps.js";
@@ -65,6 +66,57 @@ afterAll(async () => {
   await admin.close();
   await drop();
   await dropTables();
+});
+
+/** A way to the test server that lets only so many connections through, as a firewall does that has just closed. */
+async function narrowDoor(allowed: number) {
+  let used = 0;
+  const open = new Set<Socket>();
+  const door = createServer((from) => {
+    open.add(from);
+    from.on("error", () => undefined);
+    if (++used > allowed) return void from.destroy();
+    const to = connect(PORT, HOST);
+    open.add(to);
+    to.on("error", () => from.destroy());
+    to.on("close", () => from.destroy());
+    from.on("close", () => to.destroy());
+    from.pipe(to).pipe(from);
+  });
+  await new Promise<void>((resolve) => door.listen(0, HOST, resolve));
+  return {
+    target: { server: `${HOST},${(door.address() as AddressInfo).port}`, database: DATABASE },
+    used: () => used,
+    close: () => {
+      for (const s of open) s.destroy();
+      door.close();
+    },
+  };
+}
+
+describe("setup's connection to the Database, on SQL Server", () => {
+  it("azure_connection_is_refused_before_it_is_used", async () => {
+    const sa = { user: "sa", password: SA_PASSWORD };
+    // The driver signs in once to test the way, and again to work. A door that closes between them refuses the connection itself.
+    const closing = await narrowDoor(1);
+    try {
+      await expect(connectSql(closing.target, sa)).rejects.toThrow();
+    } finally {
+      closing.close();
+    }
+    // Once connected, the work needs no further connection, so nothing can refuse it.
+    const open = await narrowDoor(100);
+    try {
+      const session = await connectSql(open.target, sa);
+      const used = open.used();
+      expect(await session.query("SELECT 1 AS one")).toEqual([{ one: 1 }]);
+      expect(await session.query("SELECT 2 AS two")).toEqual([{ two: 2 }]);
+      expect(open.used()).toBe(used);
+      await session.close();
+    } finally {
+      open.close();
+    }
+  });
 });
 
 describe("the Database account setup makes, on SQL Server", () => {

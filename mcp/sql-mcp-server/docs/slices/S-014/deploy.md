@@ -1,0 +1,34 @@
+# Deployment — S-014
+
+## Live run 1, 2026-12-15 to 2026-12-17: failed
+
+Commit 39fe66b, the one review round 7 passed, with the Server image of version 0.3.0. Claude followed the steps of the `/deploy-azure` skill in the repository, not in a fresh export. The Deployment `sqlmcp-t011` went into a resource group of its own and read six tables of `mcp-test`. The product owner approved each firewall rule for a read, the plan, the removal and the deletion of the empty resource group.
+
+It was deployed, it answered a question from Claude, and `remove` left nothing of it behind. It did not do so as the spec says, so the run counts as failed:
+
+| step | what happened |
+|---|---|
+| `plan` | the first run stopped with a raw firewall error; the second passed |
+| `apply` | the first run stopped at step 6 with the same error. The second, with the same code, made nothing twice and passed every check, 2 minutes 23 seconds after it started |
+| the first question | two calls, 7 seconds apart, said the database could not be reached. `mcp-test` was paused, and was awake 44 seconds after the first call |
+| the question again | `list_tables` gave the six planned tables, and five queries succeeded, each in 113 ms or less |
+| `remove` | three runs. The first ended on one "Service Unavailable" from Azure, 18 minutes into deleting the Container Apps environment. The second ended on a "Not Found" that meant a deletion had worked. The third finished |
+
+Checked in Azure after `remove`: the resource group was empty, and there was no deleted vault, role assignment, Entra registration, service principal or firewall rule of this Deployment's, and no file. That the Database account was dropped is setup's own report, not checked separately.
+
+### What was wrong, and the fix
+
+1. **A firewall refusal part-way.** The SQL driver signs in once to test the way, closes that connection, and opens another for the first statement. While Azure applied the removal of an earlier rule, it let the first through and refused the second, where setup did not expect it. Setup now opens the connection it will use before it calls itself connected, and keeps it.
+2. **One bad answer from Azure ended the run.** Reads and deletions are now tried again for up to 2 minutes.
+3. **"Not Found" with nothing after it** was not recognised. It is now.
+4. **A paused database looked broken.** The Server's answer, `operating.md` and `staff.md` now say it may be waking, and to wait a minute (D-183).
+
+The tests had missed the first three because the stand-in for Azure refused only at the first connection, never had an outage, and always gave details with "Not Found".
+
+## Still to do
+
+A second live run, on the reviewed fixes and with the product owner's approval. The new sentence in fix 4 reaches a Deployment only with a new released image.
+
+Verified by: manual — T-011 has to pass in a second live run; the first failed
+Rollback: nothing is deployed. `npm run setup:azure -- remove` takes a Deployment away, with its Audit records. The Database's data is never changed.
+Try it: nothing is running to try until the second live run.

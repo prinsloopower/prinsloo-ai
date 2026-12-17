@@ -148,6 +148,72 @@ describe("remove, for parts setup may not see or delete", () => {
   });
 });
 
+/** Azure's answer while it is out for a moment, as the CLI passes it on: a web page. */
+const OUTAGE = "ERROR: Service Unavailable(<!DOCTYPE html><html><body><h2>Our services aren't available right now</h2></body></html>)";
+
+/** Makes the reads of a resource fail for a while once it is being deleted. */
+function outage(w: World, name: string, times: number) {
+  const az = w.deps.az;
+  let left = times;
+  w.deps.az = async (args) => {
+    const polls = args[0] === "rest" && args[2] === "get" && args[4]!.includes(`/${name}?`) && [...w.state.deleting.keys()].some((id) => id.endsWith(`/${name}`));
+    return polls && left-- > 0 ? { code: 1, stdout: "", stderr: OUTAGE } : az(args);
+  };
+}
+
+describe("when Azure answers badly for a moment", () => {
+  it("azure_waits_out_a_brief_outage", async () => {
+    const w = await deployed();
+    const code = await w.removal();
+    outage(w, `cae-${APP}`, 3);
+    // Microsoft Graph has a moment of its own.
+    const fetch = w.deps.fetch;
+    let graphLeft = 2;
+    w.deps.fetch = (async (url: string, init?: RequestInit) =>
+      url.startsWith("https://graph.microsoft.com") && init?.method === "DELETE" && graphLeft-- > 0 ? new Response("", { status: 503 }) : fetch(url, init)) as typeof globalThis.fetch;
+    await w.run("remove", code);
+    expect([names(w), w.state.registrations.size, w.files.has(SETUP_FILE)]).toEqual([[], 0, false]);
+    expect(graphLeft).toBeLessThanOrEqual(0);
+    expect(w.said.filter((t) => t.includes("is not answering properly"))).toHaveLength(2);
+    expect(w.output()).not.toContain("<html>");
+  });
+
+  it("azure_long_outage_stops_one_part_not_the_rest", async () => {
+    const w = await deployed();
+    const code = await w.removal();
+    outage(w, `cae-${APP}`, Infinity);
+    const from = w.state.now;
+    const message = await stopped(w.run("remove", code));
+    expect(message).toContain(`cae-${APP}`);
+    expect(message).toContain("run the same command again to carry on");
+    expect(message).not.toContain("<html>");
+    expect(w.state.now - from).toBeLessThan(10 * 60_000);
+    // The rest is gone, and the setup file stays for the next run.
+    expect([names(w), w.state.registrations.size, w.database().users.has("sqlmcp_reader")]).toEqual([[], 0, false]);
+    expect(w.files.has(SETUP_FILE)).toBe(true);
+    // Any other change is sent once, because Azure may have made it the first time.
+    const once = await deployed();
+    const az = once.deps.az;
+    let sent = 0;
+    once.deps.az = async (args) => (args[0] === "keyvault" && args[1] === "purge" ? (sent++, { code: 1, stdout: "", stderr: OUTAGE }) : az(args));
+    await once.run("remove", await once.removal());
+    expect(sent).toBe(1);
+  });
+
+  it("azure_reads_not_found_without_details", async () => {
+    const w = await deployed();
+    const code = await w.removal();
+    const az = w.deps.az;
+    // Some Azure services say only this, with nothing after it.
+    w.deps.az = async (args) => {
+      const r = await az(args);
+      return r.stderr.startsWith("ERROR: Not Found(") ? { ...r, stderr: "ERROR: Not Found\n" } : r;
+    };
+    await w.run("remove", code);
+    expect([names(w), w.state.registrations.size, w.files.has(SETUP_FILE)]).toEqual([[], 0, false]);
+  });
+});
+
 describe("a later plan, for parts another person holds", () => {
   it("azure_plan_gives_no_sql_for_an_unmarked_account", async () => {
     const w = azureWorld({ answers: { "database-password": "their-password" } });

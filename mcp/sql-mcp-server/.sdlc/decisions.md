@@ -1518,3 +1518,11 @@ Rationale: the spec leaves these open, or a test on a real shell or a real servi
 - **What a person may not see is marked NOT CHECKED, and does not stop the plan.** Deleted vaults and resource providers belong to the subscription, so someone with rights on the resource group alone may not see them. If one is in the way, stage 1 stops and says what to do.
 - **A role the Database account was added to is shown, not undone.** The plan warns that the Agent can read what the role can, and gives the SQL.
 Alternatives rejected: documenting a different command for each shell; failing a finished Deployment over a leftover rule; keeping `remove` back until the Database answers.
+
+## D-183 — A connection error says a paused database may be waking; amends D-080 and D-123
+Decided by: human | Date: 2026-12-17 | Phase: deploy (S-014)
+Rationale: in S-014's live run, `mcp-test` had auto-paused. Two Tool calls seven seconds apart both ended as `connection`, and the database was awake 44 seconds after the first. D-080's sentence gave the Agent no reason to wait, and D-123's note, that the next call succeeds, was wrong. The product owner approved changing both ("Yes, fix all four and run the eighth review"). The exact words are the model's:
+- `connection`: "The database could not be reached. If it was paused, it may now be waking: wait a minute, then try once more."
+- The guide says that questions asked just after a pause can fail while the database wakes. environments.md says so at its next revision.
+- The sentence is the Server's, so a Deployment has it only from the next released image.
+Alternatives rejected: a longer connect limit, which would hold every Tool call to a database that is really down; turning auto-pause off in setup, which costs the Operator money on a database that is theirs.

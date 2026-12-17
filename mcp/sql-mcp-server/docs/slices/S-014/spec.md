@@ -73,7 +73,7 @@ It reports each of these as ready, or as missing with one thing to do about it: 
 If public network access is off, every form that needs the Database stops, says where the setting is, and says that turning it on reaches every database on that server and wakes its old firewall rules (D-181).
 
 ### Reaching the Database
-Setup signs in to the Database with the person's own Azure sign-in, by access token, so it asks for no Database password. When the firewall blocks this computer, `tables` and `plan` stop and say so. With `open-firewall`, which needs its own yes (D-181), they add a rule for the address Azure's refusal names, read, and remove the rule. Every connection waits up to 3 minutes for a paused database to wake, and says that it is waiting.
+Setup signs in to the Database with the person's own Azure sign-in, by access token, so it asks for no Database password. When the firewall blocks this computer, `tables` and `plan` stop and say so. With `open-firewall`, which needs its own yes (D-181), they add a rule for the address Azure's refusal names, read, and remove the rule. Every connection waits up to 3 minutes for a paused database to wake, and says that it is waiting. Azure can take some minutes to apply a rule's removal, so one connection can be let through and the next refused. Setup therefore holds the connection it has tried, and a refusal comes while it connects, where it adds the rule.
 
 `tables` reads only `sys` catalog views, and prints each table with its columns and types.
 
@@ -124,6 +124,9 @@ These rules hold for every plan, `apply` and `remove`, not only the first:
 
 ### remove
 It deletes, when they carry the mark: the Container App, its environment, the workspace, the identity, the vault (purged when the person's rights allow), the Database account and the Entra registration. It opens and closes the firewall as `apply` does. It never deletes a resource group, a database or a Database server. A Database that is gone or cannot be reached does not stop it: the rest goes, and it prints the SQL that drops the account. Then it deletes the two parameter files. It keeps the setup file while anything it made is left, such as a resource Azure would not delete or a temporary firewall rule, or may be, because it could not check it, so that running `remove` again carries on. Once nothing it made is left, it deletes the setup file too. Either way it clears the plan's random value, so an old plan code never matches again.
+
+### When Azure answers badly for a moment
+A read or a deletion sent straight to Azure's or Microsoft Graph's own interface, and answered with "Service Unavailable" or the like, is tried again for up to 2 minutes, and setup says so. After that, setup stops and says to run the same command again. In `remove`, only that part stops, and the rest goes. Any other change is sent once, because Azure may have made it. "Not Found" counts as gone with or without details after it.
 
 ### Secrets
 Setup holds each secret in memory and sends it only in the body of a request to the Database or to Key Vault. No secret or access token is printed, written to a file, put in an argument, or included in an error message. `az` output that can hold one is read by setup and never passed on.
@@ -191,7 +194,7 @@ Verified by: azure_values_each_say_purpose_and_source, azure_set_rejects_invalid
 Verified by: azure_check_names_each_missing_requirement, azure_check_changes_nothing_but_its_leftover_rule, azure_check_reports_provider_rights, azure_cli_runs_without_a_shell, azure_calls_always_name_the_subscription, azure_directory_calls_follow_the_subscription, azure_cli_output_is_read_as_utf8, azure_stops_when_public_access_is_off
 
 ### T-003 — Reading the Database shows names only, and opens the firewall only when told to
-Verified by: azure_tables_reads_catalog_names_only, azure_tables_refused_says_type_them_instead, azure_secret_form_removes_leftover_rule, azure_reads_stop_at_firewall_without_option, azure_firewall_rule_removed_after_every_outcome, azure_leftover_rule_removed_by_next_run, azure_rule_in_use_is_left_alone, azure_waits_for_a_paused_database, azure_blocked_port_is_not_called_a_pause
+Verified by: azure_tables_reads_catalog_names_only, azure_tables_refused_says_type_them_instead, azure_secret_form_removes_leftover_rule, azure_reads_stop_at_firewall_without_option, azure_firewall_rule_removed_after_every_outcome, azure_leftover_rule_removed_by_next_run, azure_rule_in_use_is_left_alone, azure_waits_for_a_paused_database, azure_blocked_port_is_not_called_a_pause, azure_connection_is_refused_before_it_is_used
 
 ### T-004 — The Database account holds exactly the planned grants
 Verified by: azure_account_passes_server_account_check, azure_account_grants_exactly_the_plan, azure_account_and_mark_are_made_together, azure_account_roles_are_read, azure_unmarked_account_is_never_touched, azure_account_names_are_quoted_safely, azure_handoff_sql_works_without_reading_the_database, azure_account_reads_its_own_access, azure_handoff_sql_takes_the_account_out_of_roles
@@ -206,7 +209,7 @@ Verified by: azure_apply_from_nothing_passes_checks, azure_apply_resumes_after_e
 Verified by: azure_handoff_prints_sql_with_placeholder, azure_handoff_prints_redirect_uri_after_stage_1, azure_secret_refuses_without_hidden_input, azure_apply_waits_for_handed_off_secret, azure_handed_off_secret_belongs_to_its_client_id, azure_apply_waits_until_handed_off_account_matches_plan, azure_plan_lists_handed_over_parts_as_done, azure_plan_gives_no_sql_for_an_unmarked_account, azure_plan_shows_expiry_of_the_secret_in_the_vault, azure_plan_names_a_registration_that_is_gone
 
 ### T-008 — remove deletes this Deployment and nothing else
-Verified by: azure_remove_deletes_only_its_own, azure_remove_needs_its_plan_code, azure_remove_works_without_the_database, azure_remove_names_why_a_deletion_failed, azure_remove_lists_what_it_may_not_see_or_delete, azure_remove_keeps_record_of_a_rule_left_behind, azure_remove_lists_a_resource_it_may_not_see, azure_remove_says_who_deletes_a_refused_resource, azure_remove_keeps_setup_file_while_parts_are_left, azure_remove_goes_on_when_it_may_not_open_the_firewall, azure_remove_keeps_setup_file_for_parts_it_could_not_check, azure_remove_names_a_deleted_vault_it_may_not_see, azure_remove_list_says_when_it_keeps_the_setup_file
+Verified by: azure_remove_deletes_only_its_own, azure_remove_needs_its_plan_code, azure_remove_works_without_the_database, azure_remove_names_why_a_deletion_failed, azure_remove_lists_what_it_may_not_see_or_delete, azure_remove_keeps_record_of_a_rule_left_behind, azure_remove_lists_a_resource_it_may_not_see, azure_remove_says_who_deletes_a_refused_resource, azure_remove_keeps_setup_file_while_parts_are_left, azure_remove_goes_on_when_it_may_not_open_the_firewall, azure_remove_keeps_setup_file_for_parts_it_could_not_check, azure_remove_names_a_deleted_vault_it_may_not_see, azure_remove_list_says_when_it_keeps_the_setup_file, azure_waits_out_a_brief_outage, azure_long_outage_stops_one_part_not_the_rest, azure_reads_not_found_without_details
 
 ### T-009 — An Operator without Claude Code is asked the same questions
 Verified by: azure_interactive_setup_asks_every_value_then_applies, azure_prompts_show_what_enter_chooses, azure_client_id_prompt_says_enter_waits_for_apply
@@ -220,6 +223,10 @@ Verified by: manual — with the product owner's approval, one run with Claude d
 
 ### T-012 — The timed trial passes
 Verified by: manual — the trial runs as **The timed trial** says, within 60 minutes, and its entry is in `docs/deployment-trials.md`
+
+### T-013 — A paused database is not taken for a broken one
+The Server's answer, the Operator's guide and the Staff guide say that a paused database can take a minute or two to wake (D-183).
+Verified by: database_error_says_a_paused_database_may_be_waking, azure_guide_gives_serverless_auto_pause_note
 
 ## Critique findings
 

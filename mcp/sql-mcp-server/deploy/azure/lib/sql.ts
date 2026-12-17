@@ -16,7 +16,8 @@ export async function connectSql(target: SqlTarget, auth: SqlAuth): Promise<SqlS
     database: target.database,
     connectionTimeout: CONNECT_MS,
     requestTimeout: STATEMENT_MS,
-    pool: { max: 1, min: 0 },
+    // The one connection is kept, so the firewall cannot refuse a later one part-way.
+    pool: { max: 1, min: 1 },
     options: { encrypt: true, trustServerCertificate: false },
     ...("token" in auth
       ? { authentication: { type: "azure-active-directory-access-token", options: { token: auth.token } } }
@@ -25,6 +26,14 @@ export async function connectSql(target: SqlTarget, auth: SqlAuth): Promise<SqlS
   // Without a listener, an error on an idle connection would end the process.
   pool.on("error", () => undefined);
   await pool.connect();
+  try {
+    // `connect` signs in, closes that connection, and opens another for the first statement. Azure can let
+    // the first through and refuse the second while it applies a firewall change, so this opens the second here.
+    await pool.request().batch("SELECT 1");
+  } catch (e) {
+    await pool.close().catch(() => undefined);
+    throw e;
+  }
   return {
     query: async <T>(sql: string) => ((await pool.request().batch(sql)).recordset ?? []) as unknown as T[],
     close: () => pool.close(),

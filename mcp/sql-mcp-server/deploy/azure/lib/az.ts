@@ -63,8 +63,36 @@ export class CallFailed extends Error {
 }
 
 /** Where a subscription has never used a kind of resource, Azure refuses to look for one rather than finding none. */
-const NOT_FOUND = /ERROR: Not Found\(|\b(?:ResourceNotFound|ResourceGroupNotFound|Request_ResourceNotFound|DeploymentNotFound|ParentResourceNotFound|MissingSubscriptionRegistration)\b/;
+const NOT_FOUND = /ERROR: Not Found(?:\(|\s*$)|\b(?:ResourceNotFound|ResourceGroupNotFound|Request_ResourceNotFound|DeploymentNotFound|ParentResourceNotFound|MissingSubscriptionRegistration)\b/;
 const FORBIDDEN = /\bAuthorizationFailed\b|ERROR: Forbidden\(|\bAuthorization_RequestDenied\b|does not have authorization/;
+
+/** Azure is out for a moment, or asks for fewer requests. `az rest` gives the status in words, and does not try again itself. */
+const OUTAGE = /ERROR: (Too Many Requests|Bad Gateway|Service Unavailable|Gateway Time-?out)(?:\(|\s*$)/i;
+const OUTAGE_MS = 2 * 60_000;
+const OUTAGE_RETRY_MS = 10_000;
+
+const outageIn = (e: unknown): string | undefined => {
+  if (!(e instanceof CallFailed)) return undefined;
+  return e.status === undefined ? OUTAGE.exec(e.detail)?.[1] : [429, 502, 503, 504].includes(e.status) ? `status ${e.status}` : undefined;
+};
+
+/** Repeats a request through a short outage. Only for a read or a deletion, which can be sent twice without harm. */
+export async function throughOutage<T>(run: Run, service: string, send: () => Promise<T>): Promise<T> {
+  const until = run.deps.now() + OUTAGE_MS;
+  for (let said = false; ; said = true) {
+    try {
+      return await send();
+    } catch (e) {
+      const why = outageIn(e);
+      if (!why) throw e;
+      if (run.deps.now() >= until) {
+        throw new SetupStopped(`${service} did not answer ${(e as CallFailed).call} properly for 2 minutes (${why}). This usually passes: wait a few minutes, then run the same command again.`);
+      }
+      if (!said) run.step(`${service} is not answering properly just now (${why}). Trying again for up to 2 minutes.`);
+      await run.wait(OUTAGE_RETRY_MS);
+    }
+  }
+}
 
 /** The Azure CLI for one subscription, which every call names, so the CLI's own default never matters. */
 export class Azure {
@@ -102,7 +130,7 @@ export class Azure {
   /** A resource, or undefined when there is none. */
   async get<T>(url: string): Promise<T | undefined> {
     try {
-      return await this.json<T>(["rest", "--method", "get", "--url", url]);
+      return await throughOutage(this.run, "Azure", () => this.json<T>(["rest", "--method", "get", "--url", url]));
     } catch (e) {
       if (isNotFound(e)) return undefined;
       throw e;
@@ -115,7 +143,7 @@ export class Azure {
   }
 
   async delete(url: string): Promise<void> {
-    await this.command(["rest", "--method", "delete", "--url", url]);
+    await throughOutage(this.run, "Azure", () => this.command(["rest", "--method", "delete", "--url", url]));
   }
 
   /** An access token for another service, remembered so it is never printed. */
