@@ -1,87 +1,62 @@
-# Review — S-014, round 8
+# Review — S-014, round 9
 
-Reviewed: commit 2b39bbe (39fe66b..2b39bbe) against the slice spec and the failed live run in deploy.md, by two reviewers in fresh context. Round 7 passed commit 2de8842; its review is in this file at commit 39fe66b.
+Reviewed: commit 8801aa5 (d1f9415..8801aa5) against the slice spec, the round 8 review and the failed live run in deploy.md, by two reviewers in fresh context. Round 8 failed commit 2b39bbe; its review is in this file at commit d1f9415.
 
 Tests:
-- `npx vitest run --project default` → 534 passed, 21 skipped, 1 file failed: the export's setup timed out while other tests ran. `npx vitest run test/export` alone → 21 passed.
-- `npx vitest run --project mssql` → 73 passed, 12 skipped, 1 file failed: test/mssql/account-check.int.test.ts timed out in its setup. Alone → 12 passed.
+- `npx vitest run --project default` → 540 passed, 21 skipped, 1 file failed: the export's setup timed out at 10 s while other tests ran (both reviewers). `npx vitest run test/export` alone → 21 passed.
+- `npx vitest run --project mssql` → 86 passed in 13 files, 0 failed, including azure_connection_is_kept_while_idle.
 - `npx tsc --noEmit` → passes.
 
-Would each fix have prevented what happened live? The spec reviewer says yes for the firewall refusal, the "Service Unavailable" and the bare "Not Found", and for the paused database, not until a new image is released.
+Every round 8 finding is fixed, apart from environments.md:23, which D-183 defers. Both reviewers say each fault of live run 1 would now be prevented, the paused database's once 0.3.1 is published.
 
-## blocker — Ctrl+C during a Database connection can leave setup running for good
-Where: deploy/azure/lib/sql.ts:20
+## gap — The spec was narrowed for an outage while `remove` lists, with no decision recorded
+Where: docs/slices/S-014/spec.md:129
 Axis: spec and scope
-`Door.connect` (door.ts:82) abandons `connectSql` on Ctrl+C. Before this rework the abandoned call left nothing open. Now it goes on to open a connection with `min: 1` that no session records, so nothing closes it and the process never ends; more Ctrl+C presses do nothing. The reviewer reproduced it with the real `sql.ts`, `Run` and pool, and a stand-in connection: the old code exited after 0.3 s, the new code was still running at 90 s. It needs Ctrl+C to land while a connection attempt is under way that then succeeds. The firewall rule is still removed.
+Round 8 found that an outage past 2 minutes while `remove` is still listing stops all of it. The rework kept that behaviour and added to the gated spec that it stops with nothing deleted. No D-### records the choice, and the product owner has not approved it. The behaviour is defensible, since nothing is deleted and running again carries on.
 
-## gap — The kit deploys an image that does not give the answer its guide describes
-Where: deploy/azure/operating.md:130
+## gap — Whether release 0.3.1 needs a benchmark report of its own is not decided
+Where: test/bench/release.test.ts:7
 Axis: spec and scope
-The guide says the answer tells the person to wait a minute, but deploy/azure/release.json pins the 0.3.0 image, built before that change. The next live run and the timed trial would show the old sentence, and an exported guide would be wrong. No task makes the new image, and spec.md:21 still says the Server does not change and the image stays 0.3.0, which contradicts T-013.
+The PRD (docs/prd.md:29) measures correctness by the benchmark report each release produces. D-184 makes 0.3.1 a release without saying whether it needs a report or carries 0.3.0's, while the pin for the release measured now says 0.3.1 and every report was run on 0.3.0. The next patch release would decide the rule again.
 
-## gap — An outage while `remove` is still listing stops all of it
-Where: deploy/azure/lib/azure-view.ts:181
+## nit — A long Key Vault outage in `plan` becomes NOT CHECKED rather than a stop
+Where: deploy/azure/lib/plan.ts:289
 Axis: spec and scope
-Every `remove` first reads the resources, the registration (sign-in.ts:40) and the Database server (remove.ts:129). An outage past 2 minutes in any of them ends the run with nothing deleted, even with an approved code. The spec says only that part stops and the rest goes, which holds only once deleting has begun.
+`readVault` takes every stop as an unreadable vault, so the plan says NOT CHECKED without naming the outage, where spec.md:129 says setup stops. Harmless, because `apply` reads the vault again.
 
-## gap — Two kinds of read still end the run on one bad answer
-Where: deploy/azure/lib/azure-view.ts:141
+## nit — A second outage within 2 minutes of the first is not announced
+Where: deploy/azure/lib/az.ts:107
 Axis: spec and scope
-`checkMemberGroups` is a read that Microsoft Graph takes as a POST, so it is sent once: one 503 ends `check`, `plan` or `apply` with a raw error when the server's administrator is a group. Key Vault reads (deploy/azure/lib/vault.ts:34) also wait only on a 403 or a network failure, so one 503 stops `apply` at steps 5 to 8. This is the live run's second fault in places the fix missed.
+The announcement is silenced per service until the first one's deadline, so a separate outage that starts in that window prints nothing, where the spec says once per outage.
 
-## gap — No test holds the 2-minute limit
-Where: test/deploy/azure-leftovers.test.ts:192
-Axis: spec and scope
-The long-outage test asserts only that the removal took under 10 minutes, so the limit could be 1 or 8 minutes while the messages, which have "2 minutes" typed in, say otherwise. Only 503 is tested, not 429, 502 or 504.
-
-## gap — Two comments describe behaviour the rework changed
-Where: deploy/azure/lib/remove.ts:202
+## nit — `Graph.ask` reuses a verb that means asking the person
+Where: deploy/azure/lib/graph.ts:42
 Axis: standards and naming
-`deleteResource`'s comment says a failure names the resource and why it is still there. A long outage now passes through with a raw address instead, no label such as "the Container Apps environment", and no word on whether the part is still there, unlike the registration's message in the same list. `Graph.send` (deploy/azure/lib/graph.ts:32) is still documented as "One request", though a read or a deletion is now repeated.
+Elsewhere `ask` is a prompt or advice to a person (`deps.ask`, `askToRegister`, `askThem`), and the name says neither read nor POST.
 
-## nit — An outage during the vault purge still prints Azure's web page
-Where: deploy/azure/lib/remove.ts:275
+## nit — The registration's outage line still holds the raw request
+Where: deploy/azure/lib/remove.ts:317
 Axis: standards and naming
-The purge does not go through `throughOutage`, so its message would hold up to 3,000 characters of HTML.
+It uses the full message, with the Microsoft Graph address, while the resource lines beside it use the brief wording.
 
-## nit — One outage is announced once per request
-Where: deploy/azure/lib/az.ts:91
-Axis: both reviewers
-Setup reads the resources in parallel, so one outage prints the same line several times. If one read fails for another reason, the others can go on printing for up to 2 minutes after "Stopped:".
-
-## nit — The kept connection is not held by its test
-Where: test/deploy/azure-account.mssql.int.test.ts:107
+## nit — The 2-minute test also holds "nothing is deleted while listing"
+Where: test/deploy/azure-outages.test.ts:87
 Axis: standards and naming
-The driver drops an idle connection only after 30 seconds, so the test passes with `min: 0` too.
+Its name does not say so, and the check proves nothing in the Key Vault case, which runs `apply`.
 
-## nit — One test holds a second rule its name does not mention
-Where: test/deploy/azure-leftovers.test.ts:194
+## nit — A second stand-in for an outage during deletion
+Where: test/deploy/azure-outages.test.ts:38
 Axis: standards and naming
-The long-outage test also checks that another change is sent once, with a purge as its example, which reads as contradicting "a deletion is tried again". A Microsoft Graph POST is not tested.
+`azureOutWhileDeleting` repeats `outage()` in azure-leftovers.test.ts, and the long-outage rules are now split across two files.
 
-## nit — deploy.md claims more retries than the code makes
-Where: docs/slices/S-014/deploy.md:22
+## nit — `release_version_is_0_3_0_everywhere` now checks 0.3.1
+Where: test/bench/release.test.ts:11
 Axis: standards and naming
-The purge, the firewall rule's deletion and reads through other `az` commands are still sent once.
+D-184 keeps the name because S-008's spec cites it, but the name tells a reader the wrong version.
 
 ## nit — The system spec still says the next call succeeds
 Where: docs/system-spec/environments.md:23
-Axis: standards and naming
-D-183 leaves this to its next revision, so it is a known debt.
+Axis: spec and scope
+D-183 leaves this to its next revision.
 
-## nit — The purge steps have a second copy
-Where: deploy/azure/lib/survey.ts:183
-Axis: standards and naming
-Standing from round 7: it does not use `PURGE_WHERE`.
-
-## nit — The 7-day fact is worded three ways
-Where: deploy/azure/lib/remove.ts:15
-Axis: standards and naming
-Standing from round 7: `FOR_GOOD` is private to remove.ts, while apply.ts:146 and plan.ts:111 word it their own way.
-
-## nit — The firewall line comes before the line that introduces the rule
-Where: deploy/azure/lib/remove.ts:190
-Axis: standards and naming
-Standing from round 7.
-
-Verdict: fail (1 blocker, 5 gaps, 9 nits)
+Verdict: hold (0 blockers, 2 gaps, 8 nits)
