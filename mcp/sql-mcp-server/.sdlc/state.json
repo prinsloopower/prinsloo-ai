@@ -546,9 +546,9 @@
           "at": "2026-12-18T03:35:34+00:00"
         },
         "review": {
-          "result": "fail",
+          "result": "hold",
           "by": "model",
-          "at": "2026-12-17T16:35:41+00:00"
+          "at": "2026-12-18T03:53:41+00:00"
         },
         "deploy": {
           "result": "fail",
@@ -607,7 +607,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": null,
+  "blocked_on": "review: round 9: 0 blockers, 2 gaps, 8 nits; both gaps are decisions for the product owner",
   "open_questions": [],
   "phase": null
 }

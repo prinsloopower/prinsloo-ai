@@ -188,3 +188,4 @@
 {"iteration": 1, "phase": "build", "slice": "S-014", "gate": "pass", "duration_s": 1497, "rework_count": 0, "defects_found": 0, "output_bytes": 0}
 {"iteration": 1, "phase": "review", "slice": "S-014", "gate": "fail", "duration_s": null, "rework_count": 4, "defects_found": 6, "output_bytes": 6020}
 {"iteration": 1, "phase": "build", "slice": "S-014", "gate": "pass", "duration_s": 3034, "rework_count": 0, "defects_found": 0, "output_bytes": 0}
+{"iteration": 1, "phase": "review", "slice": "S-014", "gate": "hold", "duration_s": null, "rework_count": 4, "defects_found": 6, "output_bytes": 6020}
