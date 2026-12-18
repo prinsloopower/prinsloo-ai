@@ -21,6 +21,8 @@ Where: test/bench/release.test.ts:7
 Axis: spec and scope
 The PRD (docs/prd.md:29) measures correctness by the benchmark report each release produces. D-184 makes 0.3.1 a release without saying whether it needs a report or carries 0.3.0's, while the pin for the release measured now says 0.3.1 and every report was run on 0.3.0. The next patch release would decide the rule again.
 
+Resolved: the product owner approved carrying 0.3.0's report, with the rule recorded as D-186.
+
 ## nit — A long Key Vault outage in `plan` becomes NOT CHECKED rather than a stop
 Where: deploy/azure/lib/plan.ts:289
 Axis: spec and scope

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SERVER_INFO } from "../../src/mcp.js";
 
-// The release the measurements are made on. These stay with the measuring tests: the next release
-// moves both pins.
+// The current release. These stay with the measuring tests: the next release moves both pins.
+// 0.3.1 changes no answer, so it carries 0.3.0's benchmark report (D-186).
 const RELEASE = "0.3.1";
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8")) as { version: string; packages?: Record<string, { version: string }> };
 

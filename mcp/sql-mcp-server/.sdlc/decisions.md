@@ -1542,3 +1542,11 @@ Rationale: review round 9 found the spec narrowed to this with no decision behin
 - **While `remove` is still reading what there is, an Azure, Microsoft Graph or Key Vault outage past 2 minutes stops it before anything is deleted.** It names the service and says to wait a few minutes and run the same command again, which starts the list afresh.
 - **Once deleting has begun, an outage stops only the part it meets** (spec.md, "Outages"): that part is named as possibly still there, and the rest goes.
 Alternatives rejected: deleting from a partial list, which could leave a part unnamed in the summary while saying everything was removed.
+
+## D-186 — A patch release that changes no answer carries the last benchmark report
+Decided by: human | Date: 2026-12-18 | Phase: review (S-014)
+Rationale: review round 9 asked whether 0.3.1 needs a benchmark report of its own (docs/prd.md:29). Its only change to the Server is one sentence of a connection error, which no benchmark question reaches. The product owner approved carrying the report: "Yes, carry 0.3.0's report and record the rule".
+- **0.3.1 carries 0.3.0's benchmark run report** for the answer-correctness and still-refused metrics.
+- **The rule:** a patch release whose changes to the Server reach no Tool, no setting, no query and no answer carries the last release's benchmark report forward. A release that changes any of them produces its own.
+- **The release's other evidence is unchanged:** its visibility test run and deployment trial log are still its own.
+Alternatives rejected: a fresh benchmark run for 0.3.1, which would cost a full run to measure answers nothing changed.
