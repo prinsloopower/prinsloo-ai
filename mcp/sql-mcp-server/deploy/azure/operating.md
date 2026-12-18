@@ -209,7 +209,7 @@ cp example.app.bicepparam <app name>.app.bicepparam
 
 - `appName`: as in stage 1.
 - `environmentName`, `identityName`, `vaultName` and `publicUrl`: stage 1's outputs.
-- `imageTag`: the image's 40-character commit SHA tag. The image's package page, under `https://github.com/prinsloopower?tab=packages`, lists each SHA tag beside its version tag. Use the SHA tag beside the newest version tag, such as `0.3.0`, because an older image can lack what this guide describes. A SHA tag never moves, and the template refuses any other.
+- `imageTag`: the image's 40-character commit SHA tag. The image's package page, under `https://github.com/prinsloopower?tab=packages`, lists each SHA tag beside its version tag. Use the SHA tag beside the newest version tag, such as `0.3.1`, because an older image can lack what this guide describes. A SHA tag never moves, and the template refuses any other.
 - `idpIssuer`: `https://login.microsoftonline.com/<tenant id>/v2.0`, with the Directory (tenant) ID from section 5.
 - `idpClientId`: the Application (client) ID.
 - the optional settings, empty unless you need them (below).

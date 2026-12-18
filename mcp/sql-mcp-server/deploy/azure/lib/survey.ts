@@ -2,7 +2,7 @@ import { type DatabaseView, matchTables, readDatabase } from "./account.js";
 import { Azure } from "./az.js";
 import {
   type DeletedVault, type Found, type SqlServer, type Subscription, allowsAzureServices, databases, deletedVault, findResources, groups, isDatabaseAdmin, mayRegister, missingProviders, myId,
-  sqlServers, subscriptions,
+  PURGE_WHERE, sqlServers, subscriptions,
 } from "./azure-view.js";
 import { type Run, SetupStopped } from "./deps.js";
 import { DATABASE_RESOURCE, type Door, FirewallBlocked, SignInRefused } from "./door.js";
@@ -180,7 +180,7 @@ export function refuseOthers(s: Survey): void {
     throw new SetupStopped(`The resource group ${group} already has ${others.join(", ")}, which setup did not make for this Deployment, so nothing was changed. Choose another name: ${command("set app-name <name>")}`);
   }
   if (s.deletedVault && s.deletedVault !== "unseen" && !s.deletedVault.ours) {
-    throw new SetupStopped(`A deleted vault named ${s.deletedVault.name} still holds the name the Deployment ${app} needs, and setup did not make it. Choose another name with ${command("set app-name <name>")}, or have it purged in the Azure portal under Key vaults, Manage deleted vaults.`);
+    throw new SetupStopped(`A deleted vault named ${s.deletedVault.name} still holds the name the Deployment ${app} needs, and setup did not make it. Choose another name with ${command("set app-name <name>")}, or have it purged ${PURGE_WHERE}.`);
   }
   if (!("unread" in s.database) && s.database.account.state === "unmarked") {
     throw new SetupStopped(`The Database already has an account ${account} that setup did not make for this Deployment, so nothing was changed. Choose another name: ${command("set database-account <name>")}`);

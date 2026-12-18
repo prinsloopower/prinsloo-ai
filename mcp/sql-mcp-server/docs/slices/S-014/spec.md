@@ -18,7 +18,7 @@ None (D-046). The Operator sees Claude Code or a terminal, and a browser for sig
 | the README | its Azure part gives the four things to install (Claude Code, Node 24, git, the Azure CLI), then says to open Claude Code in `mcp/sql-mcp` and type `/deploy-azure` |
 | `docs/security-material/azure.md` | gains what setup can reach and change, and what Claude sees while it runs (D-014) |
 
-The Server does not change, and the image stays `0.3.0`. Both Bicep templates gain one optional parameter, `setupMark`, which tags each resource. Empty, they deploy as today.
+The Server changes in one sentence, its answer when the Database cannot be reached (T-013), so this slice releases `0.3.1` and the kit deploys that image (D-184). Both Bicep templates gain one optional parameter, `setupMark`, which tags each resource. Empty, they deploy as today.
 
 **Where today's guide goes.** `operating.md` takes these from it, with their tests:
 - what `public` can read, the tables queries cannot read, value limits, and serverless databases;
@@ -73,7 +73,7 @@ It reports each of these as ready, or as missing with one thing to do about it: 
 If public network access is off, every form that needs the Database stops, says where the setting is, and says that turning it on reaches every database on that server and wakes its old firewall rules (D-181).
 
 ### Reaching the Database
-Setup signs in to the Database with the person's own Azure sign-in, by access token, so it asks for no Database password. When the firewall blocks this computer, `tables` and `plan` stop and say so. With `open-firewall`, which needs its own yes (D-181), they add a rule for the address Azure's refusal names, read, and remove the rule. Every connection waits up to 3 minutes for a paused database to wake, and says that it is waiting. Azure can take some minutes to apply a rule's removal, so one connection can be let through and the next refused. Setup therefore holds the connection it has tried, and a refusal comes while it connects, where it adds the rule.
+Setup signs in to the Database with the person's own Azure sign-in, by access token, so it asks for no Database password. When the firewall blocks this computer, `tables` and `plan` stop and say so. With `open-firewall`, which needs its own yes (D-181), they add a rule for the address Azure's refusal names, read, and remove the rule. Every connection waits up to 3 minutes for a paused database to wake, and says that it is waiting. Azure can take some minutes to apply a rule's removal, so one connection can be let through and the next refused. Setup therefore holds the connection it has tried, and a refusal comes while it connects, where it adds the rule. A connection still under way when Ctrl+C is pressed is closed as soon as it opens, so setup ends.
 
 `tables` reads only `sys` catalog views, and prints each table with its columns and types.
 
@@ -126,7 +126,7 @@ These rules hold for every plan, `apply` and `remove`, not only the first:
 It deletes, when they carry the mark: the Container App, its environment, the workspace, the identity, the vault (purged when the person's rights allow), the Database account and the Entra registration. It opens and closes the firewall as `apply` does. It never deletes a resource group, a database or a Database server. A Database that is gone or cannot be reached does not stop it: the rest goes, and it prints the SQL that drops the account. Then it deletes the two parameter files. It keeps the setup file while anything it made is left, such as a resource Azure would not delete or a temporary firewall rule, or may be, because it could not check it, so that running `remove` again carries on. Once nothing it made is left, it deletes the setup file too. Either way it clears the plan's random value, so an old plan code never matches again.
 
 ### When Azure answers badly for a moment
-A read or a deletion sent straight to Azure's or Microsoft Graph's own interface, and answered with "Service Unavailable" or the like, is tried again for up to 2 minutes, and setup says so. After that, setup stops and says to run the same command again. In `remove`, only that part stops, and the rest goes. Any other change is sent once, because Azure may have made it. "Not Found" counts as gone with or without details after it.
+A read or a deletion sent straight to Azure's or Microsoft Graph's own interface, and a read from Key Vault, answered with status 429, 502, 503 or 504 ("Too Many Requests", "Bad Gateway", "Service Unavailable", "Gateway Timeout"), is tried again every 10 seconds for up to 2 minutes. A read Microsoft Graph takes as a POST, such as whether the person is in a group, counts as a read. Setup says so once per outage, however many requests meet it. After 2 minutes, setup stops, names the service, and says to wait a few minutes and run the same command again. Once `remove` has begun deleting, only that part stops: it is named, with that it may still be there, and the rest goes. While `remove` is still reading what there is, an outage stops it with nothing deleted. Any other change is sent once, because Azure may have made it, and its message gives the status, not Azure's web page. "Not Found" counts as gone with or without details after it.
 
 ### Secrets
 Setup holds each secret in memory and sends it only in the body of a request to the Database or to Key Vault. No secret or access token is printed, written to a file, put in an argument, or included in an error message. `az` output that can hold one is read by setup and never passed on.
@@ -194,7 +194,7 @@ Verified by: azure_values_each_say_purpose_and_source, azure_set_rejects_invalid
 Verified by: azure_check_names_each_missing_requirement, azure_check_changes_nothing_but_its_leftover_rule, azure_check_reports_provider_rights, azure_cli_runs_without_a_shell, azure_calls_always_name_the_subscription, azure_directory_calls_follow_the_subscription, azure_cli_output_is_read_as_utf8, azure_stops_when_public_access_is_off
 
 ### T-003 — Reading the Database shows names only, and opens the firewall only when told to
-Verified by: azure_tables_reads_catalog_names_only, azure_tables_refused_says_type_them_instead, azure_secret_form_removes_leftover_rule, azure_reads_stop_at_firewall_without_option, azure_firewall_rule_removed_after_every_outcome, azure_leftover_rule_removed_by_next_run, azure_rule_in_use_is_left_alone, azure_waits_for_a_paused_database, azure_blocked_port_is_not_called_a_pause, azure_connection_is_refused_before_it_is_used
+Verified by: azure_tables_reads_catalog_names_only, azure_tables_refused_says_type_them_instead, azure_secret_form_removes_leftover_rule, azure_reads_stop_at_firewall_without_option, azure_firewall_rule_removed_after_every_outcome, azure_leftover_rule_removed_by_next_run, azure_rule_in_use_is_left_alone, azure_waits_for_a_paused_database, azure_blocked_port_is_not_called_a_pause, azure_connection_is_refused_before_it_is_used, azure_connection_is_kept_while_idle, azure_interrupted_connection_is_closed_when_it_arrives
 
 ### T-004 — The Database account holds exactly the planned grants
 Verified by: azure_account_passes_server_account_check, azure_account_grants_exactly_the_plan, azure_account_and_mark_are_made_together, azure_account_roles_are_read, azure_unmarked_account_is_never_touched, azure_account_names_are_quoted_safely, azure_handoff_sql_works_without_reading_the_database, azure_account_reads_its_own_access, azure_handoff_sql_takes_the_account_out_of_roles
@@ -227,6 +227,14 @@ Verified by: manual — the trial runs as **The timed trial** says, within 60 mi
 ### T-013 — A paused database is not taken for a broken one
 The Server's answer, the Operator's guide and the Staff guide say that a paused database can take a minute or two to wake (D-183).
 Verified by: database_error_says_a_paused_database_may_be_waking, azure_guide_gives_serverless_auto_pause_note
+
+### T-014 — A short outage in any read is waited out, for 2 minutes and no longer
+Verified by: azure_outage_is_waited_out_for_two_minutes_then_stops, azure_long_outage_names_the_part_that_may_be_left, azure_brief_outage_in_any_read_is_waited_out, azure_one_outage_is_announced_once, azure_sends_other_changes_once_through_an_outage
+
+### T-015 — Release 0.3.1 takes the new answer to Operators
+`package.json`, its lock file, `SERVER_INFO` and `release.json` say `0.3.1`, and `release.json` names the commit the image is built from (D-184).
+Verified by: export_leaves_no_process_reference, azure_release_names_the_current_image
+Verified by: manual — after the product owner approves publishing, the tags `0.3.1` and the commit SHA name one digest on GHCR that reads without credentials, and the second live run deploys it. The deploy record shows each
 
 ## Critique findings
 

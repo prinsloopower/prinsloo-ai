@@ -1,6 +1,6 @@
 import { accountChange, accountSql } from "./account.js";
 import { CallFailed, isForbidden } from "./az.js";
-import { AZURE_SERVICES_RULE, PURGE_WHERE, type Resource, askToRegister, findResources, groupExists } from "./azure-view.js";
+import { AZURE_SERVICES_RULE, PURGE_WHERE, type Resource, VAULT_KEPT_DAYS, askToRegister, findResources, groupExists } from "./azure-view.js";
 import { type CheckScript, type Run, SetupStopped } from "./deps.js";
 import { DATABASE_RESOURCE, Door, removeLeftoverRules } from "./door.js";
 import { MARK } from "./names.js";
@@ -143,7 +143,7 @@ async function deploy<T>(o: Opened, s: Survey, stage: "base" | "app", file: stri
       const wait = passing(e.detail);
       if (!wait || o.run.deps.now() - from >= wait.ms) {
         const held = /deleted state/i.test(e.detail)
-          ? `A vault with the name this Deployment needs was deleted in the last 7 days, and you may not see or recover it. Choose another name with npm run setup:azure -- set app-name <name>, then plan again. Or ask someone with the Key Vault Contributor role on the subscription to purge it, ${PURGE_WHERE}, then run the same command again.`
+          ? `A vault with the name this Deployment needs was deleted in the last ${VAULT_KEPT_DAYS} days, and you may not see or recover it. Choose another name with npm run setup:azure -- set app-name <name>, then plan again. Or ask someone with the Key Vault Contributor role on the subscription to purge it, ${PURGE_WHERE}, then run the same command again.`
           : "Fix what it names, then run the same command again: it carries on from here.";
         throw new SetupStopped(`Stage ${stage === "base" ? 1 : 2} did not finish: ${o.run.clean(e.detail)}\n${held}`);
       }

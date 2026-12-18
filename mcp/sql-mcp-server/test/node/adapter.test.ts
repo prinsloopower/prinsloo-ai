@@ -177,7 +177,7 @@ describe("the Node adapter serves the shared app", () => {
 
   it("node_adapter_reports_package_version_only", async () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
-    expect(pkg.version).toBe("0.3.0");
+    expect(pkg.version).toBe("0.3.1");
     const h = await nodeHarness();
     const s = await signIn(h);
     const res = await callMcp(h, s.access_token, "/mcp", { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });

@@ -29,10 +29,18 @@ export class Graph {
     return everyPage<T>(path, (next) => this.get(next.replace(GRAPH, ""), headers));
   }
 
-  /** One request. Its body never holds a secret. Its answer can, so it is never printed. */
+  /**
+   * One request, tried again through a short outage when it is a read or a deletion, which can be sent twice
+   * without harm. Its body never holds a secret. Its answer can, so it is never printed.
+   */
   send<T = void>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
     const once = () => this.sendOnce<T>(method, path, body, headers);
     return method === "GET" || method === "DELETE" ? throughOutage(this.azure.run, "Microsoft Graph", once) : once();
+  }
+
+  /** A read that Microsoft Graph takes as a POST, so it is tried again through a short outage as a GET is. */
+  ask<T>(path: string, body: unknown): Promise<T> {
+    return throughOutage(this.azure.run, "Microsoft Graph", () => this.sendOnce<T>("POST", path, body));
   }
 
   private async sendOnce<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {

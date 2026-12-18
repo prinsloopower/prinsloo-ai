@@ -68,13 +68,29 @@ const FORBIDDEN = /\bAuthorizationFailed\b|ERROR: Forbidden\(|\bAuthorization_Re
 
 /** Azure is out for a moment, or asks for fewer requests. `az rest` gives the status in words, and does not try again itself. */
 const OUTAGE = /ERROR: (Too Many Requests|Bad Gateway|Service Unavailable|Gateway Time-?out)(?:\(|\s*$)/i;
+/** The same statuses, where a service gives the number. */
+export const OUTAGE_STATUSES = [429, 502, 503, 504];
 const OUTAGE_MS = 2 * 60_000;
 const OUTAGE_RETRY_MS = 10_000;
+const OUTAGE_LIMIT = `${OUTAGE_MS / 60_000} minutes`;
 
 const outageIn = (e: unknown): string | undefined => {
   if (!(e instanceof CallFailed)) return undefined;
-  return e.status === undefined ? OUTAGE.exec(e.detail)?.[1] : [429, 502, 503, 504].includes(e.status) ? `status ${e.status}` : undefined;
+  return e.status === undefined ? OUTAGE.exec(e.detail)?.[1] : OUTAGE_STATUSES.includes(e.status) ? `status ${e.status}` : undefined;
 };
+
+/** A service that answered badly for longer than setup waits. `brief` says it without the call. */
+export class Outage extends SetupStopped {
+  readonly brief: string;
+  constructor(service: string, call: string, why: string) {
+    const after = `This usually passes: wait a few minutes, then run the same command again.`;
+    super(`${service} did not answer ${call} properly for ${OUTAGE_LIMIT} (${why}). ${after}`);
+    this.brief = `${service} did not answer properly for ${OUTAGE_LIMIT} (${why}). ${after}`;
+  }
+}
+
+/** Until when each service's outage has been announced, for each run, so requests sent together say it once. */
+const announced = new WeakMap<Run, Map<string, number>>();
 
 /** Repeats a request through a short outage. Only for a read or a deletion, which can be sent twice without harm. */
 export async function throughOutage<T>(run: Run, service: string, send: () => Promise<T>): Promise<T> {
@@ -85,10 +101,13 @@ export async function throughOutage<T>(run: Run, service: string, send: () => Pr
     } catch (e) {
       const why = outageIn(e);
       if (!why) throw e;
-      if (run.deps.now() >= until) {
-        throw new SetupStopped(`${service} did not answer ${(e as CallFailed).call} properly for 2 minutes (${why}). This usually passes: wait a few minutes, then run the same command again.`);
+      if (run.deps.now() >= until) throw new Outage(service, (e as CallFailed).call, why);
+      const quiet = announced.get(run) ?? new Map<string, number>();
+      announced.set(run, quiet);
+      if (!said && (quiet.get(service) ?? -Infinity) <= run.deps.now()) {
+        quiet.set(service, until);
+        run.step(`${service} is not answering properly just now (${why}). Trying again for up to ${OUTAGE_LIMIT}.`);
       }
-      if (!said) run.step(`${service} is not answering properly just now (${why}). Trying again for up to 2 minutes.`);
       await run.wait(OUTAGE_RETRY_MS);
     }
   }
@@ -120,7 +139,8 @@ export class Azure {
       const command = /^az login .+$/m.exec(detail)?.[0].trim() ?? "az login";
       throw new SetupStopped(`Azure needs you to sign in. Run ${command}, choose the right account in the browser, then run the same command again.`);
     }
-    throw new CallFailed(callName(args), detail);
+    // During an outage Azure sends a web page, which says nothing the status does not.
+    throw new CallFailed(callName(args), OUTAGE.test(detail) ? `ERROR: ${OUTAGE.exec(detail)![1]}` : detail);
   }
 
   async json<T>(args: string[]): Promise<T> {

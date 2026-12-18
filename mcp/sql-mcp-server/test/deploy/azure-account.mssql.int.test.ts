@@ -119,6 +119,23 @@ describe("setup's connection to the Database, on SQL Server", () => {
   });
 });
 
+describe("setup's connection to the Database, while it waits", () => {
+  it("azure_connection_is_kept_while_idle", { timeout: 90_000 }, async () => {
+    // The driver closes a connection that has been idle for 30 seconds, unless one is to be kept. A plan can wait that long on Azure.
+    const open = await narrowDoor(100);
+    try {
+      const session = await connectSql(open.target, { user: "sa", password: SA_PASSWORD });
+      const used = open.used();
+      await new Promise((resolve) => setTimeout(resolve, 35_000));
+      expect(await session.query("SELECT 1 AS one")).toEqual([{ one: 1 }]);
+      expect(open.used()).toBe(used);
+      await session.close();
+    } finally {
+      open.close();
+    }
+  });
+});
+
 describe("the Database account setup makes, on SQL Server", () => {
   it("azure_account_passes_server_account_check", async () => {
     await bring(CHOSEN);

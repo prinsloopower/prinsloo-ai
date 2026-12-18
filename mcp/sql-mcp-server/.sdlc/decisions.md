@@ -1526,3 +1526,12 @@ Rationale: in S-014's live run, `mcp-test` had auto-paused. Two Tool calls seven
 - The guide says that questions asked just after a pause can fail while the database wakes. environments.md says so at its next revision.
 - The sentence is the Server's, so a Deployment has it only from the next released image.
 Alternatives rejected: a longer connect limit, which would hold every Tool call to a database that is really down; turning auto-pause off in setup, which costs the Operator money on a database that is theirs.
+
+## D-184 — S-014 releases 0.3.1
+Decided by: model | Date: 2026-12-17 | Phase: build (S-014)
+Rationale: review round 8 found the kit deploying the 0.3.0 image, which lacks D-183's sentence, while the guide describes it. The product owner said to fix every finding and prepare the release without publishing it.
+- **The release is 0.3.1.** One sentence of the Server's changes, and no setting or Tool does.
+- **`release.json` names the commit the image is built from,** in a commit of its own after it, as 0.3.0's did. That commit holds the version bump and every change under `src/`.
+- **S-008's test `release_version_is_0_3_0_everywhere` keeps its name,** because S-008's spec names it. Its pin moves to 0.3.1, as its comment says the next release does.
+- **The image is published by hand, after the review passes and the product owner approves** (D-104).
+Alternatives rejected: keeping 0.3.0 and narrowing the guide's sentence, which would leave the live run and the timed trial on an answer the guide no longer describes.

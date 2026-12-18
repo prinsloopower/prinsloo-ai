@@ -19,7 +19,7 @@ Checked in Azure after `remove`: the resource group was empty, and there was no 
 ### What was wrong, and the fix
 
 1. **A firewall refusal part-way.** The SQL driver signs in once to test the way, closes that connection, and opens another for the first statement. While Azure applied the removal of an earlier rule, it let the first through and refused the second, where setup did not expect it. Setup now opens the connection it will use before it calls itself connected, and keeps it.
-2. **One bad answer from Azure ended the run.** Reads and deletions are now tried again for up to 2 minutes.
+2. **One bad answer from Azure ended the run.** A read or a deletion sent to Azure's or Microsoft Graph's own interface, and a read from Key Vault, is now tried again for up to 2 minutes. Other changes, such as the vault's purge and the firewall rule's removal, and reads through other `az` commands, are still sent once.
 3. **"Not Found" with nothing after it** was not recognised. It is now.
 4. **A paused database looked broken.** The Server's answer, `operating.md` and `staff.md` now say it may be waking, and to wait a minute (D-183).
 
@@ -27,7 +27,7 @@ The tests had missed the first three because the stand-in for Azure refused only
 
 ## Still to do
 
-A second live run, on the reviewed fixes and with the product owner's approval. The new sentence in fix 4 reaches a Deployment only with a new released image.
+A second live run, on the reviewed fixes and with the product owner's approval. The new sentence in fix 4 reaches a Deployment only with a new released image, so the kit now deploys release 0.3.1 (T-015, D-184), which is published with the product owner's approval before that run.
 
 Verified by: manual — T-011 has to pass in a second live run; the first failed
 Rollback: nothing is deployed. `npm run setup:azure -- remove` takes a Deployment away, with its Audit records. The Database's data is never changed.

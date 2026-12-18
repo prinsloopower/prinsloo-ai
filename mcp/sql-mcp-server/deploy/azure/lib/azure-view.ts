@@ -138,7 +138,7 @@ export async function isDatabaseAdmin(graph: Graph, server: SqlServer, me: strin
   if (!server.admin) return false;
   if (server.admin.sid === me) return true;
   if (!server.admin.isGroup) return false;
-  const found = await graph.send<{ value: string[] }>("POST", "/me/checkMemberGroups", { groupIds: [server.admin.sid] });
+  const found = await graph.ask<{ value: string[] }>("/me/checkMemberGroups", { groupIds: [server.admin.sid] });
   return found.value.includes(server.admin.sid);
 }
 
@@ -190,6 +190,9 @@ function asFound(spot: Omit<Found, "state" | "resource">, resource: Resource | u
   const state = !resource ? "absent" : resource.tags?.[MARK] === mark ? "ours" : "other";
   return { ...spot, state, ...(resource ? { resource } : {}) };
 }
+
+/** How many days Azure keeps a deleted Key Vault, which holds its name until then. */
+export const VAULT_KEPT_DAYS = 7;
 
 /** Where a deleted Key Vault is purged by hand. */
 export const PURGE_WHERE = "in the Azure portal, under Key vaults, Manage deleted vaults";

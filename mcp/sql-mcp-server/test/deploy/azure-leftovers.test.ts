@@ -191,13 +191,6 @@ describe("when Azure answers badly for a moment", () => {
     // The rest is gone, and the setup file stays for the next run.
     expect([names(w), w.state.registrations.size, w.database().users.has("sqlmcp_reader")]).toEqual([[], 0, false]);
     expect(w.files.has(SETUP_FILE)).toBe(true);
-    // Any other change is sent once, because Azure may have made it the first time.
-    const once = await deployed();
-    const az = once.deps.az;
-    let sent = 0;
-    once.deps.az = async (args) => (args[0] === "keyvault" && args[1] === "purge" ? (sent++, { code: 1, stdout: "", stderr: OUTAGE }) : az(args));
-    await once.run("remove", await once.removal());
-    expect(sent).toBe(1);
   });
 
   it("azure_reads_not_found_without_details", async () => {

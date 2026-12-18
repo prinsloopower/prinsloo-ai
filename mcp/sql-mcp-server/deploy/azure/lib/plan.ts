@@ -1,6 +1,6 @@
 import { type Account, type CatalogTable, accountChange, accountSql, anyAccountSql, dropAccountSql, quoteName, readAccount, readCatalog } from "./account.js";
 import { isForbidden } from "./az.js";
-import type { Resource } from "./azure-view.js";
+import { type Resource, VAULT_KEPT_DAYS } from "./azure-view.js";
 import { SetupStopped } from "./deps.js";
 import { Door, SignInRefused, removeLeftoverRules } from "./door.js";
 import { isCustom, runningImage, runningSettings } from "./parameters.js";
@@ -108,8 +108,8 @@ async function describe(o: Opened, s: Survey, door: Door): Promise<string> {
     resource("workspace", `Keeps Audit records for ${t.retentionDays} days. Azure bills it by the amount of data.`),
     resource("environment", "Azure does not bill it on its own."),
     resource("identity", "It can read the vault's secrets and nothing else. Azure does not bill it."),
-    ...(s.deletedVault && s.deletedVault !== "unseen" ? [`recover: the Key Vault ${s.deletedVault.name}, deleted in the last 7 days, with the secrets it held`] : [resource("vault", "Azure bills it by use, usually very little.")]),
-    ...(s.deletedVault === "unseen" ? ["NOT CHECKED: whether a vault of that name was deleted in the last 7 days, because seeing that needs a right on the subscription. If one was, stage 1 stops and says what to do"] : []),
+    ...(s.deletedVault && s.deletedVault !== "unseen" ? [`recover: the Key Vault ${s.deletedVault.name}, deleted in the last ${VAULT_KEPT_DAYS} days, with the secrets it held`] : [resource("vault", "Azure bills it by use, usually very little.")]),
+    ...(s.deletedVault === "unseen" ? [`NOT CHECKED: whether a vault of that name was deleted in the last ${VAULT_KEPT_DAYS} days, because seeing that needs a right on the subscription. If one was, stage 1 stops and says what to do`] : []),
     "give two roles on that vault alone: Key Vault Secrets User to the identity, and Key Vault Secrets Officer to you",
     resource("app", "It runs 1 copy of the Server all the time, and up to 3 when busy, so Azure bills it all the time."),
   ]);

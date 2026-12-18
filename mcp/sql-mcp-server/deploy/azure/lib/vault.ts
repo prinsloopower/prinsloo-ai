@@ -1,5 +1,5 @@
 import { readNodeSettings } from "../../../src/node-deps.js";
-import type { Azure } from "./az.js";
+import { type Azure, CallFailed, OUTAGE_STATUSES, throughOutage } from "./az.js";
 import { type Run, SetupStopped } from "./deps.js";
 
 const API = "api-version=7.4";
@@ -27,8 +27,13 @@ export class Vault {
     return new Vault(azure.run, name, await azure.token("https://vault.azure.net"), patient);
   }
 
+  /** A secret, or undefined when there is none. A read is tried again through a short outage. */
   async get(name: SecretName): Promise<Secret | undefined> {
-    const response = await this.request("GET", name);
+    const response = await throughOutage(this.run, "Key Vault", async () => {
+      const r = await this.request("GET", name);
+      if (OUTAGE_STATUSES.includes(r.status)) throw new CallFailed(`GET https://${this.name}.vault.azure.net/secrets/${name}`, `it answered with status ${r.status}`, r.status);
+      return r;
+    });
     if (response.status === 404) return undefined;
     if (!response.ok) throw await this.refused("read", name, response);
     const s = (await response.json()) as { value: string; tags?: Record<string, string>; attributes: { updated: number } };

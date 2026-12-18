@@ -77,12 +77,17 @@ export class Door {
     let said = false;
     let answered = false;
     for (;;) {
+      const attempt = this.run.deps.connect({ server: this.server.address, database }, auth);
       try {
-        const session = await this.run.orStop(this.run.deps.connect({ server: this.server.address, database }, auth));
+        const session = await this.run.orStop(attempt);
         this.sessions.push(session);
         return session;
       } catch (e) {
-        if (e instanceof SetupStopped) throw e;
+        if (e instanceof SetupStopped) {
+          // Ctrl+C left the connection on its way. Once it opens, it is closed, or it would keep setup running.
+          attempt.then((s) => s.close(), () => undefined).catch(() => undefined);
+          throw e;
+        }
         const problem = connectProblem(e);
         if (problem.kind === "public_access_off") throw publicAccessOff(this.server.name);
         if (problem.kind === "refused") throw new SignInRefused(`The database ${database} on ${this.server.name} refused the sign-in.`);

@@ -4,7 +4,7 @@ import { SERVER_INFO } from "../../src/mcp.js";
 
 // The release the measurements are made on. These stay with the measuring tests: the next release
 // moves both pins.
-const RELEASE = "0.3.0";
+const RELEASE = "0.3.1";
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8")) as { version: string; packages?: Record<string, { version: string }> };
 
 describe("S-008 the release measured", () => {

@@ -1,6 +1,6 @@
 import { dropAccountSql, readAccount } from "./account.js";
-import { CallFailed, isForbidden, isNotFound } from "./az.js";
-import { type DeletedVault, type Found, type FoundOrUnseen, PURGE_WHERE, type SqlServer, deletedVault, findResourcesOrUnseen, groups } from "./azure-view.js";
+import { CallFailed, Outage, isForbidden, isNotFound } from "./az.js";
+import { type DeletedVault, type Found, type FoundOrUnseen, PURGE_WHERE, type SqlServer, VAULT_KEPT_DAYS, deletedVault, findResourcesOrUnseen, groups } from "./azure-view.js";
 import { SetupStopped } from "./deps.js";
 import { DATABASE_RESOURCE, Door, FirewallBlocked, SignInRefused, removeLeftoverRules } from "./door.js";
 import { MARK, canonical, markOf, registrationTag, sha256 } from "./names.js";
@@ -12,7 +12,7 @@ import { DEFAULT_ACCOUNT } from "./values.js";
 const DELETE_MS = 30 * 60_000;
 const DELETE_RETRY_MS = 10_000;
 /** What happens to a deleted Key Vault that nobody purges. */
-const FOR_GOOD = "Azure removes it for good 7 days on";
+const FOR_GOOD = `Azure removes it for good ${VAULT_KEPT_DAYS} days on`;
 
 type Listed = {
   mark: string;
@@ -186,10 +186,10 @@ function describe(o: Opened, l: Listed): string {
     `Removing the Deployment ${o.app} deletes:`,
     ...gone.map((g) => `- ${g}`),
     ...(mayBeLeft(l) ? [`It keeps ${setupPath(o.app)} while a part below that is NOT CHECKED may be there, so that running \`remove\` again carries on.`] : []),
+    ...(l.accountState.is === "not checked" ? ["", `NOT CHECKED: whether the Database account ${l.account} is in ${whereOf(l)}: ${l.accountState.why}. If setup can check it then, it drops the account it made; if not, it prints the SQL that does.`] : []),
     ...(l.accountState.is === "not checked" && l.accountState.untilOpened
       ? [`If Azure does not let you add the firewall rule, setup cannot check the Database account either, and keeps ${setupPath(o.app)} for it.`]
       : []),
-    ...(l.accountState.is === "not checked" ? ["", `NOT CHECKED: whether the Database account ${l.account} is in ${whereOf(l)}: ${l.accountState.why}. If setup can check it then, it drops the account it made; if not, it prints the SQL that does.`] : []),
     ...l.resources.filter((r) => r.state === "unseen").flatMap((r) => ["", `NOT CHECKED: whether the ${r.label} ${r.name} is there, because you may not see it. Setup cannot delete it, and says who can.`]),
     ...(l.deletedVault === "unseen" ? ["", `NOT CHECKED: whether the Key Vault ${vaultName(l)} was deleted earlier and still holds its name, because seeing that needs a right on the subscription.`] : []),
     ...(l.registration === "unseen" ? ["", `NOT CHECKED: whether the Entra registration setup made is there, because you may not see registrations in Entra ID. Setup cannot delete it, and says who can.`] : []),
@@ -199,22 +199,28 @@ function describe(o: Opened, l: Listed): string {
 
 /**
  * Deletes one resource and waits until it is gone. Through `az rest`, because `az resource delete` leaves out Azure's reason for refusing.
- * A refusal for lack of rights is thrown as Azure gave it; any other names the resource and why it is still there.
+ * A refusal for lack of rights is thrown as Azure gave it; any other names the resource and why it is still there,
+ * or, after an outage, that it may be.
  */
 async function deleteResource(o: Opened, r: Found, until: number): Promise<void> {
   const { azure, run } = o;
   const url = `${r.id}?api-version=${r.api}`;
   try {
-    await azure.delete(url);
+    try {
+      await azure.delete(url);
+    } catch (e) {
+      if (isNotFound(e)) return;
+      if (isForbidden(e) || e instanceof Outage) throw e;
+      if (e instanceof CallFailed) throw new SetupStopped(`Azure did not delete the ${r.label} ${r.name}: ${run.clean(e.detail)}`);
+      throw e;
+    }
+    while (await azure.get(url)) {
+      if (run.deps.now() >= until) throw new SetupStopped(`Azure accepted the deletion of the ${r.label} ${r.name}, but it is still there after 30 minutes. Its Activity log in the Azure portal says why.`);
+      await run.wait(DELETE_RETRY_MS);
+    }
   } catch (e) {
-    if (isNotFound(e)) return;
-    if (isForbidden(e)) throw e;
-    if (e instanceof CallFailed) throw new SetupStopped(`Azure did not delete the ${r.label} ${r.name}: ${run.clean(e.detail)}`);
+    if (e instanceof Outage) throw new SetupStopped(`The ${r.label} ${r.name} may still be there: ${e.brief}`);
     throw e;
-  }
-  while (await azure.get(url)) {
-    if (run.deps.now() >= until) throw new SetupStopped(`Azure accepted the deletion of the ${r.label} ${r.name}, but it is still there after 30 minutes. Its Activity log in the Azure portal says why.`);
-    await run.wait(DELETE_RETRY_MS);
   }
 }
 
