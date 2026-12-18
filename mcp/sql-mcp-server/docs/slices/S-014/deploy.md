@@ -25,9 +25,23 @@ Checked in Azure after `remove`: the resource group was empty, and there was no 
 
 The tests had missed the first three because the stand-in for Azure refused only at the first connection, never had an outage, and always gave details with "Not Found".
 
+## Release 0.3.1, published 2026-12-18
+
+Review round 9 passed with D-185 and D-186; 0.3.1 carries 0.3.0's benchmark report (D-186). With the product owner's approval, the image was built by hand (D-104) and published to `ghcr.io/prinsloopower/sql-mcp`, with two tags:
+- `d14bc5266369e30535ba8a4126928a75c0caa1e5`, the tag that never moves, which `release.json` names;
+- `0.3.1`.
+
+Both name `sha256:098ed9fe13904624fcaeab1d1afe1bf2234ae4027d8abc042f4abe5d4b9d21d7`. Nothing `src/`, `Dockerfile` or `package.json` holds has changed since d14bc52, and the image was built with `npm run build:image && docker build -t sql-mcp:local .`.
+
+Before the push, the local image reported version 0.3.1 and ran as `node`. Its `--print-check-sql` gave SHA-256 `05d2e7e1…a8f2`, 0.3.0's value, so the Azure SQL Database statement is unchanged. Run against the Docker SQL Server as `sqlmcp_reader`, with the test CA named by `NODE_EXTRA_CA_CERTS`, `scripts/smoke.mjs` inside the container gave 6 of 6. The settings went to the container in an env file, deleted afterwards.
+
+The product owner typed the GHCR token at `docker login`'s prompt, and it never reached this session. After the push, `docker logout ghcr.io` removed the credential and the local copies were removed. Both tags then pulled without credentials, as `sha256:098ed9fe…21d7` with user `node` and the same check SQL hash. `0.3.0` was not moved. The `main` branch is not yet pushed: the export and push wait for their own approval.
+
+Rollback for the image: delete the two tags under the package's versions on GitHub. No Deployment uses 0.3.1 yet.
+
 ## Still to do
 
-A second live run, on the reviewed fixes and with the product owner's approval. The new sentence in fix 4 reaches a Deployment only with a new released image, so the kit now deploys release 0.3.1 (T-015, D-184), which is published with the product owner's approval before that run.
+A second live run, on the reviewed fixes and with the product owner's approval, now that the kit's release 0.3.1 is published (T-015, D-184).
 
 Verified by: manual — T-011 has to pass in a second live run; the first failed
 Rollback: nothing is deployed. `npm run setup:azure -- remove` takes a Deployment away, with its Audit records. The Database's data is never changed.
