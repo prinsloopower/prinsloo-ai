@@ -14,6 +14,8 @@ Where: docs/slices/S-014/spec.md:129
 Axis: spec and scope
 Round 8 found that an outage past 2 minutes while `remove` is still listing stops all of it. The rework kept that behaviour and added to the gated spec that it stops with nothing deleted. No D-### records the choice, and the product owner has not approved it. The behaviour is defensible, since nothing is deleted and running again carries on.
 
+Resolved: the product owner approved the behaviour, recorded as D-185.
+
 ## gap — Whether release 0.3.1 needs a benchmark report of its own is not decided
 Where: test/bench/release.test.ts:7
 Axis: spec and scope

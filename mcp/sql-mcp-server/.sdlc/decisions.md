@@ -1535,3 +1535,10 @@ Rationale: review round 8 found the kit deploying the 0.3.0 image, which lacks D
 - **S-008's test `release_version_is_0_3_0_everywhere` keeps its name,** because S-008's spec names it. Its pin moves to 0.3.1, as its comment says the next release does.
 - **The image is published by hand, after the review passes and the product owner approves** (D-104).
 Alternatives rejected: keeping 0.3.0 and narrowing the guide's sentence, which would leave the live run and the timed trial on an answer the guide no longer describes.
+
+## D-185 — An outage while `remove` is still listing stops it with nothing deleted
+Decided by: human | Date: 2026-12-18 | Phase: review (S-014)
+Rationale: review round 9 found the spec narrowed to this with no decision behind it. The product owner approved it: "Yes, approve it and record the decision".
+- **While `remove` is still reading what there is, an Azure, Microsoft Graph or Key Vault outage past 2 minutes stops it before anything is deleted.** It names the service and says to wait a few minutes and run the same command again, which starts the list afresh.
+- **Once deleting has begun, an outage stops only the part it meets** (spec.md, "Outages"): that part is named as possibly still there, and the rest goes.
+Alternatives rejected: deleting from a partial list, which could leave a part unnamed in the summary while saying everything was removed.
