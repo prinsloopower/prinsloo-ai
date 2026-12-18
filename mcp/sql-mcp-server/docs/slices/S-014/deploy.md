@@ -39,10 +39,28 @@ The product owner typed the GHCR token at `docker login`'s prompt, and it never 
 
 Rollback for the image: delete the two tags under the package's versions on GitHub. No Deployment uses 0.3.1 yet.
 
-## Still to do
+## Live run 2, 2026-12-18: passed
 
-A second live run, on the reviewed fixes and with the product owner's approval, now that the kit's release 0.3.1 is published (T-015, D-184).
+Commit eec97e9, holding the code review round 9 passed, with the Server image of version 0.3.1. Claude followed the steps of the `/deploy-azure` skill in the repository, with the same values as run 1: the Deployment `sqlmcp-t011` in a new resource group `sqlmcp-t011-rg` (centralus), reading `mcp-test` on `prinslooai` as the account `sqlmcp_t011`, with 90 days' retention. The six tables were `sqlmcp_test.customers(id, name, region_id, segment, joined_on)`, `order_lines`, `orders`, `products`, `regions` and `targets`, leaving out `customers.email`, `staff` and the two visibility test tables. The product owner approved the values, listing the tables with a firewall rule, the six tables, the plan, and the removal.
 
-Verified by: manual — T-011 has to pass in a second live run; the first failed
+| step | what happened |
+|---|---|
+| `check` | everything ready |
+| `tables` | `mcp-test` was paused; setup waited for it, added a temporary firewall rule, listed 9 tables by name, and removed the rule |
+| `plan` | version 0.3.1; no WARNING, NOTE or NOT CHECKED line |
+| `apply` | one run, 11 steps, every check passed, 4 minutes 13 seconds. The Database account was made at step 6 with no firewall refusal |
+| the question | from Claude, through the connector and Sign-in: which region had the most revenue from orders last quarter against its target. The answer: South, about $92,404 from shipped orders against an $87,151 target, 106% |
+| `remove` | one run, 26 minutes, 24 of them deleting the Container Apps environment. `mcp-test` had paused again, and setup waited for it before dropping the account. The vault was purged |
+
+Checked in Azure after `remove`: the resource group holds no resource and no role assignment; there is no deleted vault `kv-dyibw6c6pnpaa`, no Entra registration or service principal `sqlmcp-t011`, and no firewall rule on `prinslooai` but "Allow Azure services". The three files setup wrote are gone. That the Database account was dropped is setup's own report, not checked separately.
+
+No outage happened, so fix 2 was not exercised live; the tests in `test/deploy/azure-outages.test.ts` stand for it. The first question met an awake database, so the paused-database sentence (fix 4) was not seen live either; T-013's tests stand for it.
+
+Verified by: manual — T-011: live run 2 deployed to a resource group of its own, answered a question from Claude, and `remove` left nothing of it behind, as recorded above
 Rollback: nothing is deployed. `npm run setup:azure -- remove` takes a Deployment away, with its Audit records. The Database's data is never changed.
-Try it: nothing is running to try until the second live run.
+Try it: nothing stays running. To see it, follow `/deploy-azure` from a clone: the address `apply` prints is the connector address, added in Claude as `deploy/cloudflare/staff.md` says.
+
+## Not covered
+
+- The timed trial (T-012), by someone new to the project, is still owed.
+- The empty resource group `sqlmcp-t011-rg` is left for the product owner to delete, as setup says.
