@@ -63,4 +63,4 @@ Try it: nothing stays running. To see it, follow `/deploy-azure` from a clone: t
 ## Not covered
 
 - The timed trial (T-012), by someone new to the project, is still owed.
-- The empty resource group `sqlmcp-t011-rg` is left for the product owner to delete, as setup says.
+- Setup leaves its resource group, as it says. With the product owner's approval, the empty `sqlmcp-t011-rg` was deleted with `az group delete` after `remove`, as in run 1.
