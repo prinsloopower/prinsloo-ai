@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(az keyvault secret show *)",
+      "Bash(az keyvault secret download *)",
+      "Bash(az keyvault secret list *)",
+      "Bash(az account get-access-token *)",
+      "PowerShell(az keyvault secret show *)",
+      "PowerShell(az keyvault secret download *)",
+      "PowerShell(az keyvault secret list *)",
+      "PowerShell(az account get-access-token *)"
+    ],
+    "ask": [
+      "Bash(az *)",
+      "Bash(npm run setup:azure *apply *)",
+      "Bash(npm run setup:azure *remove *)",
+      "Bash(npm run setup:azure *open-firewall*)",
+      "PowerShell(az *)",
+      "PowerShell(npm run setup:azure *apply *)",
+      "PowerShell(npm run setup:azure *remove *)",
+      "PowerShell(npm run setup:azure *open-firewall*)"
+    ]
+  }
+}

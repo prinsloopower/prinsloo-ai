@@ -1,6 +1,6 @@
 // Stage 2 of an Azure Deployment: the Container App, running the published image by its commit SHA
 // tag, with its secrets read from the Key Vault through the managed identity. Deploy it after stage 1
-// and after writing the secrets, as deploy/azure/guide.md describes. Every run makes a new revision,
+// and after writing the secrets, as deploy/azure/operating.md describes. Every run makes a new revision,
 // which reads every secret again.
 
 // The Container App's name, as given to stage 1.
@@ -30,11 +30,16 @@ param rowLimit string = ''
 param redaction string = ''
 param boundary string = ''
 
+// The setup command's mark, which tags every resource so it finds its own. Leave it empty when deploying by hand.
+param setupMark string = ''
+
 // True for the whole of a SERVER_SECRET rotation, so the previous key keeps verifying.
 param rotating bool = false
 
 // The deploy time. Never set it: its default makes each run's revision suffix new.
 param deployStamp string = utcNow('yyyyMMddHHmmss')
+
+var tags = empty(setupMark) ? {} : { 'sql-mcp-setup': setupMark }
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: environmentName
@@ -93,6 +98,7 @@ var optionalSettings = [
 resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
   name: appName
   location: resourceGroup().location
+  tags: tags
   identity: {
     type: 'UserAssigned'
     userAssignedIdentities: {

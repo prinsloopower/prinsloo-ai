@@ -1,6 +1,6 @@
 {
   "name": "sql-mcp-server",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -19,6 +19,7 @@
     "build:image": "esbuild src/server.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/server.js --metafile=dist/server.meta.json \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "print:check-sql": "node dist/server.js --print-check-sql",
     "setup": "tsx deploy/cloudflare/setup.ts",
+    "setup:azure": "tsx deploy/azure/setup.ts",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

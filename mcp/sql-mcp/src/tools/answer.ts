@@ -19,7 +19,8 @@ export interface ToolAnswer {
 
 /** The Agent's sentence for each Database error class. */
 export const DATABASE_ERROR_SENTENCE: Record<ReasonClass, string> = {
-  connection: "The database could not be reached.",
+  // A paused database takes longer to wake than the Server waits, so trying again at once fails too.
+  connection: "The database could not be reached. If it was paused, it may now be waking: wait a minute, then try once more.",
   timeout: "The database stopped the query before it finished.",
   permission: "The database refused this for lack of permission.",
   constraint: "The database refused the change because it breaks a rule on the data.",
