@@ -1558,3 +1558,33 @@ Rationale: the spec has `remove` take the Deployment away after the trial, and t
 - **`remove` needs the trial's clone.** The files setup wrote are only in that folder, so it stays until `remove` has run.
 - **The resource group is not deleted for this trial.** The Deployment went into `ai-dev`, which was there before and holds other things.
 Alternatives rejected: removing it straight after the trial, as the spec says.
+
+## D-188 — The product owner and a fresh Claude session do S-009's reviewer walkthrough
+Decided by: human | Date: 2026-12-19 | Phase: slice-spec (S-009)
+Rationale: the PRD's walkthrough needs a reviewer outside the project. Offered someone they know, themselves with a caveat, or a fresh Claude session as a rehearsal, the product owner answered: "I will act as an outside reviewer. I want a fresh Claude session to also review."
+- **Both answer R-014's four questions** from the Security material and a Deployment's settings alone.
+- **The log says the product owner owns the project,** as the option offered them said and as the deployment trials do (D-100, D-173). The PRD's metric therefore stays unmet, and the walkthrough by someone outside stays owed for the release (Q-039).
+Alternatives rejected: holding S-009 until someone outside the project is found.
+
+## D-189 — Only Microsoft Entra ID is tested this release; Google is deferred; confirms D-073
+Decided by: human | Date: 2026-12-19 | Phase: slice-spec (S-009)
+Rationale: D-073 had already dropped Google from D-048's release tests. The question was put again without noticing that, and the product owner gave the same answer: "Entra ID only. Defer Google."
+- **The PRD's sign-in metric** is measured with Entra ID alone, from both Claude and ChatGPT.
+- **The Security material says Google is untested.** Any OpenID Connect provider with discovery is still accepted, and nothing in the Server changes.
+Alternatives rejected: a Google OAuth client and a second round of sign-in tests.
+
+## D-190 — Choices made specifying S-009
+Decided by: model | Date: 2026-12-19 | Confirmed: proposed by model, confirmed by the product owner at the slice-spec hold of S-009 on 2026-12-19 ("Yes, and yes") | Phase: slice-spec (S-009)
+Rationale: D-174 and D-188 leave these open. Those marked (critique) follow the spec's first gate:
+- **Two commands, `signin` and `audit`.** The second reads a file the person exports from the Host, so it holds no Host credentials.
+- **Every Tool call a run makes carries a code in its Request text,** because a successful answer gives no Audit record id. Claude and ChatGPT are asked to include one, so their calls can be found too.
+- **Each run leaves a file git ignores, with its tokens and the values it received,** so the audit check can search for them. It is deleted after a pass. The audit check takes several, so it covers the visibility run, and S-010's later (critique).
+- **Both test Deployments move to 0.3.1 first,** and the visibility run is repeated there, because D-186 says each release has its own.
+- **`sql-mcp-test` is the reference Deployment.** The trial's `sql-mcp-t3` may be removed at any time (D-187).
+- **Claude reviews first,** so its misses are fixed before the product owner reads the material. It also answers for the Cloudflare test Deployment.
+- **The answer key comes from the source code and the real settings,** so an error in the Security material shows as a miss.
+- **The product owner does not see the key, or Claude's answers, until they have written their own** (critique).
+- **The product owner's first marks stand.** A miss is fixed in the material and shown fixed by a new Claude session, not by asking them again, because they would know the answer (critique).
+- **An Audit record nobody can account for fails the audit check.** It passes only if the person says it was someone else's use, and the report gives that answer (critique).
+- **The Operator's copy gets a summary of the results,** not the reports, which name the test Deployments' addresses (critique).
+Alternatives rejected: giving the harness Host credentials; marking against the Security material itself; adding an AI tool's name to the Audit record, which changes the Server.

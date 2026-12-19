@@ -208,9 +208,10 @@ Raised by: slice-spec (S-005) | Blocks: nothing; apply at the next revision of e
 - **operations.md's release model** describes tags and CI that do not exist yet. D-104 says what Operators deploy until they do.
 These are left out of the gated documents for now, because editing them re-gates the slice backlog (Q-028).
 
-## Q-039 — What the release still owes before it ships: the PRD's trial by an engineer new to the project, and a tagged release
+## Q-039 — What the release still owes before it ships: the PRD's trial by an engineer new to the project, its walkthrough by an outside reviewer, and a tagged release
 Raised by: slice-spec (S-005) | Blocks: the release
 - **The deployment-time metric** is measured by an engineer new to the project, working from the docs alone (PRD). S-005's trial is the product owner's, a lower bound (D-100). Who runs the real one, and when?
+- **The reviewer walkthrough** is done by a Security reviewer outside the project (PRD). S-009's are the product owner's and a fresh Claude session's (D-188). Who does the real one, and when?
 - **A tagged release** with CI-built artifacts (operations.md). Until it exists, Operators deploy from the default branch (D-104).
 
 ## Q-040 — A planned rotation of SERVER_SECRET signs everyone out on a kit-made Deployment

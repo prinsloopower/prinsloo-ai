@@ -59,7 +59,7 @@ After: S-008, S-013
 The command opens the Azure SQL server's firewall to the Operator's own address after a yes, and closes it again when done. Claude may see the names of all tables and columns, and never a row (D-179). Answers Q-055 (D-177, D-178). It fixes the stalls of the failed Azure trial, and exports the clean copy again. The trial by someone new to the project stays owed for the release (Q-039).
 
 ## S-009 — A Security reviewer approves a read-only Deployment
-Delivers: a Security reviewer can approve or reject a read-only Deployment on either pairing, knowing what it exposes, who can call it and what it records, and the PRD's reviewer-walkthrough metric is met on a reference Deployment. They can rely on two reports from both test Deployments: the sign-in test run, and the audit check over every record left by test runs made for this slice, within the Host's log retention (D-174). Write tiers are not yet theirs to judge.
+Delivers: a Security reviewer can approve or reject a read-only Deployment on either pairing, knowing what it exposes, who can call it and what it records. The product owner and a fresh Claude session each answer R-014's four questions on a reference Deployment; the PRD's walkthrough by someone outside the project stays owed for the release (D-188, Q-039). They can rely on two reports from both test Deployments: the sign-in test run, and the audit check over every record left by test runs made for this slice, within the Host's log retention (D-174). Write tiers are not yet theirs to judge.
 Traces: J-002, J-007, J-008, R-009, R-010, R-011, R-014
 After: S-005, S-008, S-014
 
@@ -69,7 +69,7 @@ Traces: J-005, J-008, J-009, R-003, R-005, R-007, R-008, R-010, R-011
 After: S-009
 Combines the earlier S-010 and S-011 (D-168). Both tiers are checked by hand from Claude and from ChatGPT, and one round of that covers both.
 
-Deferred: R-016, J-006 — the earlier S-012, by the product owner (D-169). R-007's full tier adding anything over read-write-and-delete waits with them (D-170). What earlier gates deferred is listed under Critique findings below.
+Deferred: R-016, J-006 — the earlier S-012, by the product owner (D-169). R-007's full tier adding anything over read-write-and-delete waits with them (D-170). Testing Sign-in with Google (D-073, D-189). What earlier gates deferred is listed under Critique findings below.
 
 ## Critique findings
 
@@ -159,3 +159,5 @@ Amendment review, 2026-12-13, by a fresh critic. Verdict: hold (0 blockers, 5 ga
 Hold resolved by the product owner, 2026-12-13 (D-179): gap 1 "With Claude", gap 2 "Yes, temporarily", gap 4 "Yes, names only". Gap 3 is resolved in D-178: the command hands over SQL with a placeholder, and a secret goes to the vault or into the Operator's own terminal, never through Claude. S-014 says the rest.
 
 Approved by the product owner, 2026-12-13: "Yes, approve all four", with D-178's choices, Azure first among them.
+
+Amendment, 2026-12-19, directed by the product owner. On S-009's reviewer (D-188): "I will act as an outside reviewer. I want a fresh Claude session to also review." On its Identity providers (D-189): "Entra ID only. Defer Google." S-009's `Delivers:` line no longer says the PRD's walkthrough metric is met, and the `Deferred:` line names Google. No slice was added, removed or reordered.
