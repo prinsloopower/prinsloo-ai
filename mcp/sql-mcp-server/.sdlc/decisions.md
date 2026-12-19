@@ -1500,7 +1500,7 @@ Rationale: the product owner's answers after the spec's first critique:
 Alternatives rejected: typing the tables unseen; setup turning public access on; instructions to Claude alone.
 
 ## D-182 — Choices made building S-014
-Decided by: model | Date: 2026-12-14 | Phase: build (S-014)
+Decided by: model | Date: 2026-12-14 | Confirmed: proposed by model, confirmed by the product owner at S-014's verification gate on 2026-12-19 ("Confirm D-182 and D-184") | Phase: build (S-014)
 Rationale: the spec leaves these open, or a test on a real shell or a real service showed it could not work as written:
 - **`open-firewall` is a word, not an option,** and a Boundary can be given as schema names. PowerShell drops the `--` that npm needs before an option, and takes the quotes out of JSON, so `plan --open-firewall` and `set boundary '{"schemas":…}'` both failed there. The option and the JSON still work where the shell allows them. The guardrails match either.
 - **Setup stops at a denial.** If the Database administrator has denied the account something in a chosen table, setup says so and changes nothing. It never lifts a denial.
@@ -1528,7 +1528,7 @@ Rationale: in S-014's live run, `mcp-test` had auto-paused. Two Tool calls seven
 Alternatives rejected: a longer connect limit, which would hold every Tool call to a database that is really down; turning auto-pause off in setup, which costs the Operator money on a database that is theirs.
 
 ## D-184 — S-014 releases 0.3.1
-Decided by: model | Date: 2026-12-17 | Phase: build (S-014)
+Decided by: model | Date: 2026-12-17 | Confirmed: proposed by model, confirmed by the product owner at S-014's verification gate on 2026-12-19 ("Confirm D-182 and D-184") | Phase: build (S-014)
 Rationale: review round 8 found the kit deploying the 0.3.0 image, which lacks D-183's sentence, while the guide describes it. The product owner said to fix every finding and prepare the release without publishing it.
 - **The release is 0.3.1.** One sentence of the Server's changes, and no setting or Tool does.
 - **`release.json` names the commit the image is built from,** in a commit of its own after it, as 0.3.0's did. That commit holds the version bump and every change under `src/`.
@@ -1550,3 +1550,11 @@ Rationale: review round 9 asked whether 0.3.1 needs a benchmark report of its ow
 - **The rule:** a patch release whose changes to the Server reach no Tool, no setting, no query and no answer carries the last release's benchmark report forward. A release that changes any of them produces its own.
 - **The release's other evidence is unchanged:** its visibility test run and deployment trial log are still its own.
 Alternatives rejected: a fresh benchmark run for 0.3.1, which would cost a full run to measure answers nothing changed.
+
+## D-187 — The trial's Deployment stays up after S-014's timed trial
+Decided by: human | Date: 2026-12-19 | Phase: verify (S-014)
+Rationale: the spec has `remove` take the Deployment away after the trial, and the product owner delete its resource group and database. Asked whether to do that, the product owner answered: "I will keep it for now."
+- **Kept:** the Deployment `sql-mcp-t3`, the database `mcp-trial`, and the query editor's firewall rule on `prinslooai`.
+- **`remove` needs the trial's clone.** The files setup wrote are only in that folder, so it stays until `remove` has run.
+- **The resource group is not deleted for this trial.** The Deployment went into `ai-dev`, which was there before and holds other things.
+Alternatives rejected: removing it straight after the trial, as the spec says.

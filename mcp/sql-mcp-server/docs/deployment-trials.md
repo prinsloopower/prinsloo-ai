@@ -10,6 +10,22 @@ One entry per trial, newest first. Each entry gives:
 - every place they stalled or needed something the docs did not give, with what was changed in the docs as a result. A stall that needed help from outside the docs means R-013 was not met;
 - on Azure, whether the trial showed a need for a setup command, as Cloudflare has (D-116).
 
+## Trial 3 — 2026-12-19, the product owner, on Azure with Claude: passed
+- **Who:** the product owner. Not new to the project, so the trial by an engineer new to it is still owed (Q-039).
+- **Code:** commit a5d2cdc, from a fresh clone of the public repository's `mcp/sql-mcp`, with Claude Code running `/deploy-azure`. The image tag is `d14bc5266369e30535ba8a4126928a75c0caa1e5` (0.3.1). The Database was `mcp-trial`, the Azure SQL Database kept from Trial 2, holding the benchmark's sample. Its service tier is General Purpose serverless, 2 vCores (`GP_S_Gen5_2`), pausing after 60 minutes idle. The tools already installed were not recorded.
+- **Result:** R-013 met on Azure, in about 46 minutes, with no outside help.
+- **Times:**
+  - 1:55pm: the README opened, as the product owner reported it;
+  - 2:37:00pm: `apply` began stage 1;
+  - 2:40:01pm: `apply` began stage 2, with the tables granted and Entra ID registered since 2:37:00;
+  - 2:40:53pm: the smoke checks and the Sign-in smoke checks had all passed.
+  - The time of the first question was not recorded.
+- **Where the times come from:** the product owner first gave 2:37pm as the end. The files setup wrote show `apply` starting then, and Azure created the Container App at 2:40:16pm. Setup writes its last file only after every check passes, so that time is the end. The product owner agreed.
+- **Questions Claude asked:** about 7, as the product owner recalled.
+- **Outside Claude Code:** the product owner opened the Azure portal to see which database to give when Claude asked. A firewall rule of the kind the portal's query editor adds dates from about 2:21pm, and setup does not remove it. Other steps, such as signing in, were not recorded.
+- **Stalls:** none was reported. The portal visit is the one place the product owner is known to have looked elsewhere for a value. Setup's `values` says that `check` lists the databases. Nothing in the docs was changed.
+- **Afterwards:** Claude and ChatGPT each said they could list tables and run queries, and each gave the tables they could read with the number of rows in each. The row counts were not compared with the sample's.
+
 ## Trial 2 — 2026-12-13, the product owner, on Azure: failed
 - **Who:** the product owner. Not new to the project, so this trial would not have stood for R-013's engineer new to it either (Q-039).
 - **Code:** commit 244842b, from a fresh clone of the public repository's `mcp/sql-mcp`. The Database was an Azure SQL Database made for the trial, holding the benchmark's sample. Its service tier is General Purpose serverless, 2 vCores (`GP_S_Gen5_2`), pausing after 60 minutes idle. The tools already installed were not recorded. There is no image tag, because stage 2 was not reached.

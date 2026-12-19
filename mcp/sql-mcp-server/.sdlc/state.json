@@ -519,7 +519,7 @@
     {
       "id": "S-014",
       "title": "Deploying on Azure with Claude doing the steps",
-      "status": "built",
+      "status": "verified",
       "traces": [
         "J-001",
         "R-001",
@@ -546,14 +546,22 @@
           "at": "2026-12-18T03:35:34+00:00"
         },
         "review": {
-          "result": "hold",
-          "by": "model",
-          "at": "2026-12-18T03:53:41+00:00"
+          "result": "pass",
+          "by": "human",
+          "at": "2026-12-18T16:57:33+00:00",
+          "quote": "Yes, carry 0.3.0's report and record the rule"
         },
         "deploy": {
-          "result": "fail",
-          "by": "model",
-          "at": "2026-12-17T15:45:25+00:00"
+          "result": "pass",
+          "by": "human",
+          "at": "2026-12-18T19:38:13+00:00",
+          "quote": "Worked: South, at about $92,404 in revenue from shipped orders"
+        },
+        "verify": {
+          "result": "pass",
+          "by": "human",
+          "at": "2026-12-19T20:24:58+00:00",
+          "quote": "I have installed the Azure MCP successfully using the skill you built without any problems. Tested and working on both Claude and ChatGPT"
         }
       }
     },
@@ -607,7 +615,10 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": "review: round 9: 0 blockers, 2 gaps, 8 nits; both gaps are decisions for the product owner",
+  "blocked_on": null,
   "open_questions": [],
-  "phase": null
+  "phase": "slice-spec",
+  "phase_started_at": "2026-12-19T20:24:59+00:00",
+  "phase_paused_s": 0,
+  "waiting_since": "2026-12-19T20:25:39+00:00"
 }
