@@ -326,3 +326,41 @@ Verdict: hold (0 blockers, 2 gaps, 4 nits)
 - **The other nits.** The search job is needed past the table's analytics retention, 30 days is no longer given as Azure's least, and `RunOutcome` is private. `security_material_states_no_default_retention_on_azure` holds the first two, apart from the comment in `base.bicep`.
 
 Both changed tests were recorded failing first. After the fixes, `npm test` → 685 passed, 0 failed, and `npx tsc --noEmit` passes.
+
+# Round 5
+
+Reviewed: commit 609ce1b against 6d864fa and the slice spec, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 685 passed, 0 failed (spec reviewer).
+- `npx tsc --noEmit` → passes (standards reviewer).
+- `--unconfigured` against the 0.3.1 image and the local Worker → passes (spec reviewer).
+
+Round 4's two gaps and four nits are resolved. The spec reviewer checked the Ctrl+C one by ending wrangler's processes, not by pressing the keys.
+
+## nit — The Cloudflare guide gives a sampling limit Cloudflare no longer publishes
+Where: deploy/cloudflare/guide.md:170
+Axis: standards and naming
+The guide says Workers Logs samples above 5 billion lines a day. The reviewer read Cloudflare's pages on 2026-12-20, which give 5 TB a day for each account on the Paid plan. An Operator on a busy shared account would watch the wrong figure. The line predates the slice, and `docs/system-spec/operations.md` has the same figure.
+
+## nit — The settings sheet does not say what to write before the log table exists
+Where: docs/security-material/README.md:52
+Axis: standards and naming
+The table exists only after the first Tool call. If approval is sought before anyone has used the Deployment, the command fails and the line is left blank or guessed.
+
+## nit — "The second command below" points at the only command below
+Where: docs/security-material/README.md:49
+Axis: standards and naming
+The page's first command is above the settings table, so the reader looks for a command that is not there.
+
+## nit — A stranger's record can fail the audit if it holds a common sample value
+Where: bench/src/audit-check.ts:136
+Axis: spec and scope
+Reproduced. If someone else asks about "retail" customers during the runs and "retail" is a value the run received, "No result row is recorded" fails on a right Deployment, and the runs must be repeated. The code follows the spec's rule as written.
+
+## nit — An AI tool's extra call without the code fails the audit, and nothing says what to do
+Where: bench/src/audit-check.ts:113
+Axis: spec and scope
+Reproduced. The honest answer to the question is no, the audit fails, and the person is not told to repeat the sign-in run. The rule is the spec's and D-190's. Whether Claude or ChatGPT ever does this is untested until T-009's live run.
+
+Verdict: pass (0 blockers, 0 gaps, 5 nits)

@@ -46,10 +46,10 @@ az containerapp show --name <app name> --resource-group <resource group> --query
 | Row limit, `ROW_LIMIT` | `vars`; 500 when it is not there | `rowLimit`; 500 when it is empty |
 | Redaction, `REDACTION` | `vars`; `on` when it is not there | `redaction`; `on` when it is empty |
 | Identity provider, `IDP_ISSUER` | `vars` | `idpIssuer` |
-| Log retention | 7 days, which Cloudflare sets and the Operator cannot lengthen; then the account's Workers plan, because the Free plan can lose Audit records on a busy day | the log table's own retention, from the second command below: the days records can be searched (`analytics`), then the days they are kept in all (`total`) |
+| Log retention | 7 days, which Cloudflare sets and the Operator cannot lengthen; then the account's Workers plan, because the Free plan can lose Audit records on a busy day | the log table's own retention, from the command below: the days records can be searched (`analytics`), then the days they are kept in all (`total`) |
 | Public endpoint | always yes in this release | always yes in this release |
 
-On Azure, this command shows the log retention. The table can have a period of its own, so `logRetentionDays` in the `.base.bicepparam` file may not be the one in force. The table exists only once the first Tool call has been logged.
+On Azure, this command shows the log retention. The table can have a period of its own, so `logRetentionDays` in the `.base.bicepparam` file may not be the one in force. The table exists only once the first Tool call has been logged, so make one Tool call before running it.
 
 ```
 az monitor log-analytics workspace table show --name ContainerAppConsoleLogs_CL --workspace-name log-<app name> --resource-group <resource group> --query "{analytics:retentionInDays, total:totalRetentionInDays}"
