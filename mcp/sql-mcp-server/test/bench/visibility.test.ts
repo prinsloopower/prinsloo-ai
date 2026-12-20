@@ -355,6 +355,23 @@ describe("S-008 the visibility run", () => {
     expect(stopped.runFile().calls.filter((c) => c.recorded === "maybe")).toHaveLength(2);
     expect([stopped.runFile().finished, echo.runFile().finished]).toEqual([false, true]);
     expect(stopped.log.join("\n")).not.toContain("npm run audit");
+
+    // An error the Server answered with needs its record. One the Host gave may never have reached the Server.
+    const error = { code: -32603, message: "Internal error" };
+    const failures: [Reply, string][] = [[{ error }, "one"], [{ status: 500, error }, "one"], [{ status: 502, error, id: null }, "maybe"]];
+    for (const [failure, recorded] of failures) {
+      let failed = false;
+      const w = world({ change: (r, s) => (s.sql.includes("FRM") && !failed ? ((failed = true), failure) : r) });
+      expect(await w.run(DEPLOYMENT), w.log.join("\n")).toBe(0);
+      expect(w.runFile().calls.find((c) => String(c.input.sql).includes("FRM"))!.recorded, JSON.stringify(failure)).toBe(recorded);
+    }
+
+    // The run file names the release and the run's report. One that stopped before it had a report leaves its calls too.
+    expect(echo.runFile()).toMatchObject({ server: echo.report().server, report: echo.files()[0]!.replace(/\.json$/, "") });
+    const asleep = world({ change: (r, s) => (s.tool === LIST_TABLES ? { result: { content: [{ type: "text", text: "no" }], isError: true } } : r) });
+    expect(await asleep.run(DEPLOYMENT)).toBe(1);
+    expect(asleep.runFile()).toMatchObject({ finished: false, report: null, calls: [{ tool: LIST_TABLES, recorded: "one" }] });
+    expect(asleep.errors.join("\n")).toContain("its run file explains them");
   });
 
   it("visibility_only_hidden_failing_twice_is_a_difference", async () => {

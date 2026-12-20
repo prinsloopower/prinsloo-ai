@@ -1,8 +1,9 @@
+import { basename } from "node:path";
 import { checkLines, fileTime, redact, writeFiles } from "./report.js";
-import { engineSuffix, exportSteps, recordRun, RUN_AGAIN, writeRunFile } from "./run-file.js";
+import { engineSuffix, exportSteps, recordRun, writeRunFile } from "./run-file.js";
 import { connectServer } from "./server.js";
 import { runSignIn, runUnconfigured, type SignInResult, type StartUnconfigured } from "./signin-run.js";
-import { type Ask, type CommandDeps, commandArgs, type Engine, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
+import { type Ask, type CommandDeps, commandArgs, type Engine, engineOf, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
 
 const UNCONFIGURED = "--unconfigured";
 const USAGE = `Usage: npm run signin -- <deployment-url> [${IMAGE_TAG} <tag>]\n       npm run signin -- ${UNCONFIGURED} <image tag | worker>`;
@@ -17,6 +18,8 @@ export type SignInReport = SignInResult & {
   engine: Engine;
   harnessCommit: string;
   startedAt: string;
+  /** Each signed-in call's request_text ended with this and a number, in square brackets. Absent for a Server the run started itself. */
+  runCode?: string;
 };
 
 export type SignInCommandDeps = Omit<CommandDeps, "connect"> & {
@@ -56,9 +59,15 @@ async function configured(args: string[], given: SignInCommandDeps): Promise<0 |
   const deps = { ...given, log: (line: string) => given.log(clean(line)) };
   const recorder = recordRun("sign-in", deps.now);
   let connection: Awaited<ReturnType<typeof connectServer>> | undefined;
+  /** Leaves the run file, and says what to do with it. Set once there is a Server to have called. */
+  let leaveRunFile: ((finished: boolean, report: string | null) => string) | undefined;
   try {
     connection = await unlessInterrupted(connectServer(deploymentUrl, session.accessToken, deps.fetch));
     const server = recorder.wrap(connection);
+    leaveRunFile = (finished, report) => {
+      const file = recorder.file(deploymentUrl, engineOf(server), issued, finished, { server, ...(imageTag === undefined ? {} : { imageTag }), report });
+      return exportSteps(file, writeRunFile(deps.runsDir, file));
+    };
     const engine = await unlessInterrupted(startUp(server, imageTag, deps));
     deps.log(`Signed in to ${server.name} ${server.version} (${engine}) at ${deploymentUrl}.`);
     const startedAt = new Date(deps.now()).toISOString();
@@ -71,13 +80,13 @@ async function configured(args: string[], given: SignInCommandDeps): Promise<0 |
       engine,
       harnessCommit: deps.harnessCommit(),
       startedAt,
+      runCode: recorder.code,
     }));
-    const file = recorder.file(deploymentUrl, engine, issued, result.incomplete === null);
-    deps.log(`${verdict(result)}\nReport: ${path}\n${exportSteps(file, writeRunFile(deps.runsDir, file))}`);
+    deps.log(`${verdict(result)}\nReport: ${path}\n${leaveRunFile(result.incomplete === null, basename(path, ".md"))}`);
     return result.passed ? 0 : 1;
   } catch (e) {
     if (e instanceof UsageError) throw e;
-    throw new Error(clean(messageOf(e)) + (recorder.called() ? `\n${RUN_AGAIN}` : ""));
+    throw new Error(clean(messageOf(e)) + (leaveRunFile && recorder.called() ? `\n${leaveRunFile(false, null)}` : ""));
   } finally {
     // Left open, the connection would keep the command from ending.
     await connection?.close().catch(() => {});
@@ -123,6 +132,7 @@ function signInMarkdown(r: SignInReport): string {
     ...(r.imageTag === undefined ? [] : [`- Image tag: ${r.imageTag}`]),
     `- Engine: ${r.engine}`,
     `- Harness commit: ${r.harnessCommit}`,
+    ...(r.runCode === undefined ? [] : [`- Run code: ${r.runCode}`]),
     `- Requests sent without a valid Sign-in: ${r.unsignedRequests}`,
     ...r.aiTools.map((t) => `- ${t.name}, code ${t.code}: ${{ true: "signed in and answered", false: "did not", null: "not tried" }[String(t.signedInAndAnswered) as "true" | "false" | "null"]}, by the person's word until the audit check finds the code`),
     "",

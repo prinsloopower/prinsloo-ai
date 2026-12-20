@@ -36,7 +36,8 @@ beforeAll(async () => {
   await mssqlAdmin(TABLES);
   await mssqlAdmin(
     `CREATE ROLE sheet_role; ALTER ROLE sheet_role ADD MEMBER ${READER};
-     GRANT SELECT ON grants.direct (id) TO ${READER}; GRANT SELECT ON grants.by_role (id) TO sheet_role; GRANT SELECT ON grants.by_public (id) TO public;`,
+     GRANT SELECT ON grants.direct (id) TO ${READER}; GRANT SELECT ON grants.by_role (id) TO sheet_role; GRANT SELECT ON grants.by_public (id) TO public;
+     CREATE TABLE grants.shipped (id int); GRANT SELECT ON grants.shipped TO ${READER}; EXEC sp_MS_marksystemobject 'grants.shipped';`,
   );
 });
 afterAll(async () => {
@@ -49,6 +50,8 @@ describe("the settings sheet's SQL", () => {
     for (const engine of ["PostgreSQL", "MS SQL Server"]) expect(sheetSql(engine), engine).toContain(READER);
     // The Server leaves out a partition and a table the account owns, so the sheet does too.
     expect(shown(await postgresRows<Row>(DATABASE, sheetSql("PostgreSQL")))).toEqual([...EXPECTED, "grants.parted.id"]);
+    // Nor does the Server show a table marked as Microsoft's own.
+    expect(await mssqlAdmin("SELECT name FROM sys.tables WHERE is_ms_shipped = 1 AND name = 'shipped'")).toHaveLength(1);
     expect(shown(await mssqlAdmin<Row>(sheetSql("MS SQL Server")))).toEqual(EXPECTED);
   });
 });

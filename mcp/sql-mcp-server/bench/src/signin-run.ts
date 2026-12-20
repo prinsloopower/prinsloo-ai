@@ -1,11 +1,12 @@
 import { NOT_AUTHENTICATED } from "../../src/app.js";
+import { SERVER_INFO } from "../../src/mcp.js";
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
 import { REFUSED_QUERY, type Server } from "./harness.js";
 import type { Check } from "./report.js";
 import type { recordRun } from "./run-file.js";
 import { b64url } from "./signin.js";
-import { type Ask, messageOf, yesNo } from "./startup.js";
+import { type Ask, messageOf, parsed, yesNo } from "./startup.js";
 
 /** The sign-in run's checks (S-009 spec, The sign-in run). */
 
@@ -24,7 +25,7 @@ export type SignInResult = {
 const randomPart = (length: number) => b64url(crypto.getRandomValues(new Uint8Array(length)));
 
 /** A token shaped as the Server's own are, that nobody issued. */
-export const madeUpToken = () =>
+const madeUpToken = () =>
   [b64url(new TextEncoder().encode(JSON.stringify({ alg: "dir", enc: "A256GCM", typ: "sqlmcp-signin" }))), "", randomPart(12), randomPart(220), randomPart(16)].join(".");
 
 /**
@@ -46,13 +47,7 @@ async function refusalProblems(res: Response, origin: string, tokenRefused: bool
   const problems: string[] = [];
   if (res.status !== 401) problems.push(`answered ${res.status}, not 401`);
   const expected = JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: NOT_AUTHENTICATED } });
-  let same = false;
-  try {
-    same = JSON.stringify(JSON.parse(body)) === expected;
-  } catch {
-    // Not JSON, so not the refusal.
-  }
-  if (!same) problems.push(`the body, ${body.length} characters, is not the not-authenticated message alone`);
+  if (JSON.stringify(parsed(body)) !== expected) problems.push(`the body, ${body.length} characters, is not the not-authenticated message alone`);
   const challenge = `Bearer ${tokenRefused ? 'error="invalid_token", ' : ""}resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`;
   if (res.headers.get("www-authenticate") !== challenge) problems.push("the WWW-Authenticate challenge is missing or different");
   return problems;
@@ -65,7 +60,7 @@ const CUSTOMERS = "SELECT c.name, c.segment FROM sqlmcp_test.customers AS c WHER
  * Sends `initialize`, `tools/list` and a call of each Tool with each token, and says how each reply differs
  * from the one refusal. `configured` false is a Server with no Identity provider, which refuses every token alike.
  */
-export async function unsignedCalls(
+async function unsignedCalls(
   origin: string,
   tokens: [string, string | null][],
   opts: { fetch: typeof fetch; blocked: Recorder["blocked"]; configured: boolean },
@@ -179,10 +174,13 @@ export async function runSignIn(
   return { passed: incomplete === null && checks.every((c) => c.passed === true), incomplete, checks, unsignedRequests, aiTools };
 }
 
-/** A Server started on this machine, and everything it has written to its output. */
-export type Started = { url: string; output(): string; stop(): Promise<void> };
-/** Starts the release with the Identity provider unset, or with the issuer given. */
-export type StartUnconfigured = (issuer?: string) => Promise<Started>;
+/** A Server started on this machine, its release, and everything it has written to its output. */
+export type Started = { url: string; version(): string; output(): string; stop(): Promise<void> };
+/**
+ * Starts the release with the Identity provider unset, or with the issuer given, and resolves once it answers.
+ * `launched` gets it before that, so that one which never answers can still be stopped.
+ */
+export type StartUnconfigured = (launched: (server: Started) => void, issuer?: string) => Promise<Started>;
 
 const UNCONFIGURED_CHECKS = ["Every call gets the one refusal and nothing else", "No call leaves an Audit record"];
 const OUTPUT_FOR_MS = 15_000;
@@ -191,17 +189,19 @@ const OUTPUT_FOR_MS = 15_000;
 export async function runUnconfigured(
   start: StartUnconfigured,
   deps: { fetch: typeof fetch; interrupted: Promise<never>; sleep(ms: number): Promise<void>; now(): number; log(line: string): void },
-): Promise<SignInResult> {
+): Promise<SignInResult & { server?: { name: string; version: string } }> {
   const checks: Check[] = UNCONFIGURED_CHECKS.map((name) => ({ name, passed: null, failures: [] }));
   const [refusals, records] = checks as [Check, Check];
   let unsignedRequests = 0;
   let incomplete: string | null = null;
+  let release: { name: string; version: string } | undefined;
   const started: Started[] = [];
+  const launched = (server: Started) => void started.push(server);
   const send = (url: string, tokens: [string, string | null][]) => unsignedCalls(url, tokens, { fetch: deps.fetch, blocked: (_tool, input) => input, configured: false });
 
   const run = async () => {
-    const server = await start();
-    started.push(server);
+    const server = await start(launched);
+    release = { name: SERVER_INFO.name, version: server.version() };
     const { sent, failures } = await send(server.url, [["no token", null], ["a made-up token", madeUpToken()]]);
     unsignedRequests = sent;
     refusals.failures.push(...failures);
@@ -212,8 +212,7 @@ export async function runUnconfigured(
     if (lines.length > 0) records.failures.push(`the output holds ${lines.length} Audit record${lines.length === 1 ? "" : "s"}`);
 
     // An unset Identity provider writes nothing, so silence counts only once the output is seen to be readable.
-    const proof = await start("not-a-url");
-    started.push(proof);
+    const proof = await start(launched, "not-a-url");
     await send(proof.url, [["no token", null]]);
     const since = deps.now();
     while (!/"event"\s*:\s*"config_invalid"/.test(proof.output())) {
@@ -231,5 +230,5 @@ export async function runUnconfigured(
   } finally {
     for (const s of started) await s.stop().catch((e) => deps.log(`The Server started at ${s.url} could not be stopped, so stop it yourself: ${messageOf(e)}`));
   }
-  return { passed: incomplete === null && checks.every((c) => c.passed === true), incomplete, checks, unsignedRequests, aiTools: [] };
+  return { passed: incomplete === null && checks.every((c) => c.passed === true), incomplete, checks, unsignedRequests, aiTools: [], ...(release ? { server: release } : {}) };
 }

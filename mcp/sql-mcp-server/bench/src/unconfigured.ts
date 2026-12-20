@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SERVER_INFO } from "../../src/mcp.js";
 import { b64url } from "./signin.js";
-import type { StartUnconfigured } from "./signin-run.js";
+import type { Started, StartUnconfigured } from "./signin-run.js";
 import { messageOf } from "./startup.js";
 
 /** Starts the release on this machine with no Identity provider (S-009 spec, `--unconfigured`). */
@@ -36,13 +37,16 @@ const settings = (url: string, issuer: string | undefined) => ({
 /** An image's tag, run in Docker, or the Worker, run by `wrangler dev`. */
 export const startUnconfigured =
   (target: string): StartUnconfigured =>
-  async (issuer) => {
+  async (launched, issuer) => {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
-    return target === "worker" ? startWorker(port, url, issuer) : startImage(target, port, url, issuer);
+    const server = target === "worker" ? startWorker(port, url, issuer) : startImage(target, port, url, issuer);
+    launched(server);
+    await answering(url);
+    return server;
   };
 
-async function startImage(tag: string, port: number, url: string, issuer: string | undefined) {
+function startImage(tag: string, port: number, url: string, issuer: string | undefined): Started {
   const env = { ...settings(url, issuer), ENGINE: "mssql", DATABASE_URL: "Server=tcp:127.0.0.1,1;Database=none;User ID=none;Password=none;Encrypt=true" };
   // Docker takes each value from its own environment, because a command that fails is quoted whole in the report.
   const named = Object.keys(env).flatMap((name) => ["--env", name]);
@@ -60,10 +64,17 @@ async function startImage(tag: string, port: number, url: string, issuer: string
       execFileSync("docker", ["rm", "--force", id], { stdio: "ignore" });
     }
   };
-  return answering(url, { url, output, stop });
+  /** No caller without a Sign-in is told the version, so it is read from the code in the image. */
+  const version = () => {
+    const bundle = execFileSync("docker", ["exec", id, "cat", "dist/server.js"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const found = new RegExp(`name: ?"${SERVER_INFO.name}", ?version: ?"([^"]+)"`).exec(bundle)?.[1];
+    if (!found) throw new Error("the image does not say which version it is");
+    return found;
+  };
+  return { url, version, output, stop };
 }
 
-async function startWorker(port: number, url: string, issuer: string | undefined) {
+function startWorker(port: number, url: string, issuer: string | undefined): Started {
   const dir = mkdtempSync(join(tmpdir(), "signin-unconfigured-"));
   const envFile = join(dir, ".env");
   writeFileSync(envFile, Object.entries(settings(url, issuer)).map(([k, v]) => `${k}="${v}"\n`).join(""), { mode: 0o600 });
@@ -86,23 +97,22 @@ async function startWorker(port: number, url: string, issuer: string | undefined
     }
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
-  return answering(url, { url, output: () => text, stop });
+  return { url, version: () => SERVER_INFO.version, output: () => text, stop };
 }
 
-/** Waits until the Server answers anything at all, or stops it and says it did not. */
-async function answering<S extends { output(): string; stop(): Promise<void> }>(url: string, server: S): Promise<S> {
+/** Waits until the Server answers anything at all, or says it did not. */
+async function answering(url: string): Promise<void> {
   const since = Date.now();
   for (;;) {
     try {
       // Not /mcp, and answered whether or not the Database is there.
       await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(20_000) });
-      return server;
+      return;
     } catch (e) {
       if (Date.now() - since < START_FOR_MS) {
         await new Promise((r) => setTimeout(r, 500));
         continue;
       }
-      await server.stop().catch(() => {});
       throw new Error(`the Server did not start within ${START_FOR_MS / 1000} seconds: ${messageOf(e)}`);
     }
   }

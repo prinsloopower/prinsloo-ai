@@ -1,7 +1,7 @@
 import { REFUSED_QUERY, type Server, type ServerResult } from "./harness.js";
 import type { Check } from "./report.js";
 import { withoutCallCodes } from "./run-file.js";
-import { type Engine, isDatabaseError } from "./startup.js";
+import { type Engine, isDatabaseError, messageOf, parsed, rpcErrorOf } from "./startup.js";
 import { type Call, catalogs, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, SINGLES } from "./visibility-probes.js";
 
 /** The Server as the visibility run reaches it: `heard` grows by the body of every answer the Deployment sends. */
@@ -69,8 +69,8 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
       keep(id, call, received);
       if (result) return { text: result.content.map((c) => unreferenced(c.text ?? "")), isError: result.isError ?? false, structured: result.structuredContent ?? null };
       const rpcError = received.map(rpcErrorOf).find((e) => e !== undefined);
-      if (rpcError !== undefined) return { rpcError };
-      if (attempt === 2) throw new Error(`the probe "${id}" got no answer twice: ${failure instanceof Error ? failure.message : String(failure)}`);
+      if (rpcError !== undefined) return { rpcError: JSON.parse(unreferenced(JSON.stringify(rpcError))) as unknown };
+      if (attempt === 2) throw new Error(`the probe "${id}" got no answer twice: ${messageOf(failure)}`);
     }
   };
   /** Sends a probe whose answer a check reads. A failure measures nothing, so it is sent once more, and then stops the run. */
@@ -144,7 +144,7 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
   try {
     await Promise.race([run(), deps.interrupted]);
   } catch (e) {
-    incomplete = e instanceof Error ? e.message : String(e);
+    incomplete = messageOf(e);
     // What was found stands, whatever the run did not reach.
     for (const c of checks) if (c.failures.length > 0) c.passed = false;
   }
@@ -165,22 +165,8 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
 /** Answers a run compares may differ only in the reference each carries, and in its call's code if it says that back. */
 const unreferenced = (text: string) => withoutCallCodes(text).replace(/ \(reference [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\)/g, "");
 
-const parsed = (body: string): unknown => {
-  try {
-    return JSON.parse(body) as unknown;
-  } catch {
-    return undefined;
-  }
-};
-
 /** A probe that failed for the Server's or the Database's own reasons, and so says nothing about what is hidden. */
 const isFailure = (answer: Answer) => !("text" in answer) || (answer.isError && isDatabaseError(answer.text[0] ?? ""));
-
-/** The JSON-RPC error that answers a request. One with no id answers none, such as the 401 an expired Sign-in gets. */
-function rpcErrorOf(body: string): unknown {
-  const { id, error } = (parsed(body) ?? {}) as { id?: unknown; error?: unknown };
-  return id !== undefined && id !== null && error && typeof error === "object" ? JSON.parse(unreferenced(JSON.stringify(error))) : undefined;
-}
 
 /** Names what an answer heard before the first probe answered. */
 function startupId(body: string): string {

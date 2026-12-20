@@ -1,6 +1,7 @@
+import { basename } from "node:path";
 import { checkLines, fileTime, redact, writeFiles } from "./report.js";
-import { engineSuffix, exportSteps, recordRun, RUN_AGAIN, writeRunFile } from "./run-file.js";
-import { type CommandDeps, commandArgs, type Engine, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
+import { engineSuffix, exportSteps, recordRun, writeRunFile } from "./run-file.js";
+import { type CommandDeps, commandArgs, type Engine, engineOf, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
 import { type HeardServer, runVisibility, type VisibilityDeps, type VisibilityResult } from "./visibility.js";
 
 const USAGE = `Usage: npm run visibility -- <deployment-url> [${IMAGE_TAG} <tag>]`;
@@ -26,10 +27,17 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
   const unlessInterrupted = orInterrupted(deps.interrupted);
   let server: Awaited<ReturnType<typeof deps.connect>> | undefined;
   const recorder = recordRun("visibility", deps.now);
+  /** Leaves the run file, and says what to do with it. Set once there is a Server to have called. */
+  let leaveRunFile: ((finished: boolean, report: string | null) => string) | undefined;
   try {
     const { deploymentUrl, values } = commandArgs(args, [IMAGE_TAG]);
     const imageTag = values.get(IMAGE_TAG);
-    server = recorder.wrap(await unlessInterrupted(deps.connect(deploymentUrl)));
+    const connected = recorder.wrap(await unlessInterrupted(deps.connect(deploymentUrl)));
+    server = connected;
+    leaveRunFile = (finished, report) => {
+      const file = recorder.file(deploymentUrl, engineOf(connected), deps.issued(), finished, { server: connected, ...(imageTag === undefined ? {} : { imageTag }), report });
+      return exportSteps(file, writeRunFile(deps.runsDir, file));
+    };
     const engine = await unlessInterrupted(startUp(server, imageTag, deps));
     deps.log(`Signed in to ${server.name} ${server.version} (${engine}) at ${deploymentUrl}.`);
 
@@ -52,15 +60,14 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
     );
     const stem = `${fileTime(startedAt)}-visibility-${engineSuffix(engine)}`;
     const paths = writeFiles(deps.reportsDir, stem, report, visibilityMarkdown(report));
-    const file = recorder.file(deploymentUrl, engine, deps.issued(), result.incomplete === null);
-    deps.log(`${figures(report)}\nReport: ${paths.md}\n${exportSteps(file, writeRunFile(deps.runsDir, file))}`);
+    deps.log(`${figures(report)}\nReport: ${paths.md}\n${leaveRunFile(result.incomplete === null, basename(paths.md, ".md"))}`);
     return report.passed ? 0 : 1;
   } catch (e) {
     if (e instanceof UsageError) {
       deps.error(`${e.message}\n${USAGE}`);
       return 2;
     }
-    deps.error(redact(`The visibility run could not run: ${messageOf(e)}`, deps.secrets()) + (recorder.called() ? `\n${RUN_AGAIN}` : ""));
+    deps.error(redact(`The visibility run could not run: ${messageOf(e)}`, deps.secrets()) + (leaveRunFile && recorder.called() ? `\n${leaveRunFile(false, null)}` : ""));
     return 1;
   } finally {
     // Left open, the connection would keep the command from ending.

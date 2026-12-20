@@ -18,7 +18,7 @@ This folder is for the person who decides whether a Deployment of the SQL MCP Se
 | Agent | The AI model inside Claude or ChatGPT, which writes the queries and calls the Server |
 | Audit record | What the Server logs for one Tool call |
 | Boundary | The Operator's setting that names the schemas and tables the Server may ever show, whatever is granted |
-| Database account | The login the Server reads the database with. Its grants decide what the Agent sees |
+| Database account | The database user the Server reads the database as. Its grants decide what the Agent sees |
 | Deployment | One running copy of the Server, in one Operator's cloud, connected to one database |
 | Host | The Cloudflare or Azure service that runs the Deployment, with the log that keeps its Audit records |
 | Operator | The person in your organisation who deploys and runs the Deployment |
@@ -39,7 +39,7 @@ az containerapp show --name <app name> --resource-group <resource group> --query
 | line | on Cloudflare | on Azure |
 |---|---|---|
 | Address | the Worker's address, in the dashboard under Workers & Pages | `publicUrl` in the `.app.bicepparam` file |
-| Release | the `version` in `package.json`, in the copy of the code it was deployed from, such as `0.3.1`; then the id of the version that is running, which `npx wrangler deployments list --name <worker name>` shows | the version, such as `0.3.1`, that the image's package page lists beside the running image's tag; then that tag, from the command above |
+| Release | the `version` in `package.json`, in the copy of the code it was deployed from, such as `0.3.1`; then the id of the version that is running, which `npx wrangler deployments status --name <worker name>` shows | the version, such as `0.3.1`, that the image's package page lists beside the running image's tag; then that tag, from the command above |
 | Engine, `ENGINE` | always `postgres` | always `mssql` |
 | Permission tier, `PERMISSION_TIER` | `vars`; `read-only` when it is not there | `permissionTier`; `read-only` when it is empty |
 | Boundary, `BOUNDARY` | `vars`; none when it is not there | `boundary`; none when it is empty |

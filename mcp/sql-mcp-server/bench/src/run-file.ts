@@ -1,12 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { Server, ServerResult } from "./harness.js";
 import { fileTime } from "./report.js";
-import type { Engine } from "./startup.js";
+import { type Engine, rpcErrorOf } from "./startup.js";
 
 /** What a run leaves for the audit check (S-009 spec, Run files): every call it sent, and what no Audit record may hold. */
 
-/** `maybe`: the call got no answer, so it may never have reached the Server. `none`: it was sent without a valid Sign-in. */
+/** `maybe`: the Server gave the call no answer, so it may never have reached it. `none`: it was sent without a valid Sign-in. */
 export type Recorded = "one" | "maybe" | "none";
 export type SentCall = { at: string; tool: string; input: Record<string, unknown>; code: string | null; recorded: Recorded };
 export type RunFile = {
@@ -16,8 +18,13 @@ export type RunFile = {
   engine: Engine;
   startedAt: string;
   endedAt: string;
-  /** False for a run that stopped early: it sent less than the audit check relies on. */
+  /** False for a run that stopped early: its file explains the records it left, and is evidence of nothing. */
   finished: boolean;
+  server: { name: string; version: string };
+  /** The running image, when whoever ran it named one. */
+  imageTag?: string;
+  /** The name of the run's report, without its ending; null when the run stopped before it had one. */
+  report: string | null;
   calls: SentCall[];
   /** The code each person-driven AI tool was given for its question. */
   aiTools: { name: string; code: string }[];
@@ -29,7 +36,7 @@ export type RunFile = {
   tokens: string[];
 };
 
-/** A run file holds tokens, so git ignores this folder and the audit check empties it. */
+/** A run file holds tokens, so git ignores this folder, and the audit check deletes the files it was given after a pass. */
 export const RUNS_DIR = "bench/.runs";
 /** A shorter value turns up in a record by chance. */
 export const RECEIVED_MIN = 6;
@@ -37,9 +44,18 @@ export const RECEIVED_MIN = 6;
 const hex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("hex");
 
 /** A run's code and a call's number, as they end a Request text. Every one is the same length. */
-const CALL_CODE = / ?\[([0-9a-f]{8}-\d{3})\]/g;
-export const callCodes = (text: string): string[] => [...text.matchAll(CALL_CODE)].map((m) => m[1]!);
+const CALL_CODE = / ?\[[0-9a-f]{8}-\d{3}\]/g;
 export const withoutCallCodes = (text: string) => text.replace(CALL_CODE, "");
+/** Everything shaped as a run's code and a number, however many digits it has and whatever is around it. */
+export const codesIn = (text: string): string[] => text.toLowerCase().match(/[0-9a-f]{8}-\d+/g) ?? [];
+
+/** How the MCP client itself says that no answer came. */
+const NO_ANSWER = /^MCP error -3200[01]: (Connection closed|Request was cancelled|Request timed out|Maximum total timeout exceeded)$/;
+/** Whether a failed call was answered by the Server. An HTTP error alone can be the Host's, sent before the call got there. */
+function isAnswer(e: unknown): boolean {
+  if (e instanceof StreamableHTTPError) return rpcErrorOf(e.message.slice(e.message.indexOf("{"))) !== undefined;
+  return e instanceof McpError && !NO_ANSWER.test(e.message);
+}
 
 /** Marks every Tool call of one run with its code, and keeps what the audit check needs to know about it. */
 export function recordRun(run: RunFile["run"], now: () => number) {
@@ -70,10 +86,15 @@ export function recordRun(run: RunFile["run"], now: () => number) {
       ...server,
       call: async (tool: string, input: unknown): Promise<ServerResult> => {
         const sent = send(tool, input as Record<string, unknown>, "maybe");
-        const result = await server.call(tool, sent.input);
-        sent.recorded = "one";
-        keepRows(result.structuredContent?.rows);
-        return result;
+        try {
+          const result = await server.call(tool, sent.input);
+          sent.recorded = "one";
+          keepRows(result.structuredContent?.rows);
+          return result;
+        } catch (e) {
+          if (isAnswer(e)) sent.recorded = "one";
+          throw e;
+        }
       },
     }),
     /** The input of a Tool call that is sent without a valid Sign-in, so that nothing may record it. */
@@ -90,7 +111,7 @@ export function recordRun(run: RunFile["run"], now: () => number) {
       literals.push(mark.text, String(mark.number));
       return mark;
     },
-    file: (deploymentUrl: string, engine: Engine, tokens: string[], finished: boolean): RunFile => ({
+    file: (deploymentUrl: string, engine: Engine, tokens: string[], finished: boolean, of: Pick<RunFile, "server" | "imageTag" | "report">): RunFile => ({
       run,
       code,
       deploymentUrl,
@@ -98,6 +119,9 @@ export function recordRun(run: RunFile["run"], now: () => number) {
       startedAt,
       endedAt: new Date(now()).toISOString(),
       finished,
+      server: { name: of.server.name, version: of.server.version },
+      ...(of.imageTag === undefined ? {} : { imageTag: of.imageTag }),
+      report: of.report,
       calls,
       aiTools,
       received: [...received],
@@ -120,17 +144,19 @@ export function writeRunFile(dir: string, file: RunFile): string {
 /** Records can be stamped a little either side of the run's own clock. */
 const MARGIN_MS = 2 * 60_000;
 
-/** For a run that cannot be checked: longer than the margins of its export and the next one's. */
-export const RUN_AGAIN = "Run again at least five minutes from now, so that this run's records stay out of the next export.";
-
 /** What the person does next: which records to export, how, and the command that checks them. */
 export function exportSteps(file: RunFile, path: string): string {
-  if (!file.finished) return `This run did not finish, so its records cannot be checked. Its run file holds tokens: delete ${path}. ${RUN_AGAIN}`;
-  // Beside the run file, where git ignores it: the records name the Staff member.
-  const records = join(dirname(path), "records.json");
   const from = Date.parse(file.startedAt) - MARGIN_MS;
   const to = Date.parse(file.endedAt) + MARGIN_MS;
   const span = `${new Date(from).toISOString()} to ${new Date(to).toISOString()}`;
+  if (!file.finished) {
+    return [
+      `This run did not finish, so it shows nothing. It left Audit records from ${span}, and its run file explains them: ${path}`,
+      "Run it again. Then give the audit check this run file with the others, and export the records of this time too. The file holds tokens, so do not share it, and delete it if you will not check these records.",
+    ].join("\n");
+  }
+  // Beside the run file, where git ignores it: the records name the Staff member.
+  const records = join(dirname(path), "records.json");
   const how =
     file.engine === "MS SQL Server"
       ? [
@@ -143,7 +169,7 @@ export function exportSteps(file: RunFile, path: string): string {
         ];
   return [
     `Run file: ${path}. It holds tokens, so do not share it.`,
-    `Next, export every Audit record from ${span}. For one check over several runs, export from the first run's start to the last one's end, and give every run file.`,
+    `Next, export every Audit record from ${span}. For one check over several runs, export from the first run's start to the last one's end, and give every run file, a stopped run's too.`,
     ...how,
     `Then: npm run audit -- "${records}" "${path}"`,
   ].join("\n");

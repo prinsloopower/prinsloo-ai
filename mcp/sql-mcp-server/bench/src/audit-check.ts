@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type KeptRecord, RECORD_FIELDS } from "./audit-records.js";
 import type { Check } from "./report.js";
-import { callCodes, RECEIVED_MIN, type RunFile, type SentCall } from "./run-file.js";
+import { codesIn, RECEIVED_MIN, type RunFile, type SentCall } from "./run-file.js";
 import { type Ask, yesNo } from "./startup.js";
 
 /** The audit check's table (S-009 spec, The audit check). It knows nothing of any one run but its run file. */
@@ -38,21 +38,25 @@ const holds = (value: unknown, sought: string) => stringsIn(value).some((s) => s
 const shown = (r: KeptRecord) => `record ${r.id} at ${r.ts}`;
 const callName = (c: SentCall) => `the ${c.tool} call ${c.code ?? "with no request_text"} at ${c.at}`;
 
-/** The fields a record has that the data model does not list, or that hold something of another kind. */
+/** The fields a record has that the data model does not list, or that hold something of another kind. An unlisted one's name can itself be a value, so it is not given. */
 function wrongFields(r: KeptRecord): string[] {
   const wrong = (value: Record<string, unknown>, known: Record<string, (v: unknown) => boolean>, at: string) =>
-    Object.keys(value).filter((k) => !Object.hasOwn(known, k) || !known[k]!(value[k])).map((k) => at + k);
-  return [
-    ...Object.keys(r).filter((k) => !RECORD_FIELDS.includes(k)),
+    Object.keys(value).flatMap((k) => (!Object.hasOwn(known, k) ? [`an unlisted field of ${at}`] : known[k]!(value[k]) ? [] : [`${at}.${k}`]));
+  const fields = [
+    ...(Object.keys(r).some((k) => !RECORD_FIELDS.includes(k)) ? ["an unlisted field"] : []),
     // Nothing in this release puts anything in it.
     ...((r.conversation_objs as unknown[]).length > 0 ? ["conversation_objs"] : []),
     ...(r.submitted_sql === undefined || isText(r.submitted_sql) ? [] : ["submitted_sql"]),
-    ...wrong(r.staff, FIELDS.staff, "staff."),
-    ...wrong(r.outcome, FIELDS.outcome, "outcome."),
-    ...wrong(r.inputs, FIELDS.inputs, "inputs."),
-    ...r.statements.flatMap((s) => wrong(s, FIELDS.statements, "statements.")),
+    ...wrong(r.staff, FIELDS.staff, "staff"),
+    ...wrong(r.outcome, FIELDS.outcome, "outcome"),
+    ...wrong(r.inputs, FIELDS.inputs, "inputs"),
+    ...r.statements.flatMap((s) => wrong(s, FIELDS.statements, "statements")),
   ];
+  return [...new Set(fields)];
 }
+
+/** The inputs a call sent that its record does not have. */
+const lostInputs = (c: SentCall, r: KeptRecord) => Object.keys(c.input).filter((k) => k !== "request_text" && k !== "sql" && !Object.hasOwn(r.inputs, k));
 
 /** Checks the records of every run together. `broken` is each line that was not a whole record. */
 export async function checkAudit(records: KeptRecord[], broken: string[], runs: RunFile[], ask: Ask): Promise<AuditResult> {
@@ -62,7 +66,9 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   const signedIn = calls.filter((c) => c.recorded !== "none");
 
   settle("Every line is a whole Audit record", [...broken, ...(records.length === 0 ? ["the file holds no Audit record"] : [])]);
-  settle("Every run finished", runs.filter((r) => !r.finished).map((r) => `the ${r.run} run of ${r.startedAt} stopped early, so its records prove nothing`));
+  // A stopped run's file only explains the records that run left.
+  const finished = runs.filter((r) => r.finished);
+  settle("Each kind of run finished", runs.filter((r) => !r.finished && !finished.some((f) => f.run === r.run)).map((r) => `the ${r.run} run of ${r.startedAt} stopped early, and there is no finished ${r.run} run with it`));
   const here = (url: string) => URL.canParse(url) && runs.every((r) => r.deploymentUrl === new URL(url).origin);
   settle("Each record is of this Deployment", records.filter((r) => !here(r.deployment)).map((r) => `${shown(r)} names another Deployment`));
 
@@ -70,19 +76,20 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   const byCode = new Map(calls.flatMap((c) => (c.code ? [[c.code, c] as const] : [])));
   const runCodes = new Set(runs.map((r) => r.code));
   const found = new Map<SentCall, KeptRecord[]>(calls.map((c) => [c, []]));
-  const aiTools = runs.flatMap((r) => r.aiTools).map((t) => ({ ...t, records: 0 }));
+  const aiTools = finished.flatMap((r) => r.aiTools).map((t) => ({ ...t, records: 0 }));
+  const toolCodes = runs.flatMap((r) => r.aiTools).map((t) => t.code);
   const unknownNumbers: string[] = [];
   let unmatched: KeptRecord[] = [];
   for (const r of records) {
-    const codes = stringsIn(r).flatMap(callCodes).filter((c) => runCodes.has(c.split("-")[0]!));
-    const tools = aiTools.filter((t) => holds(stringsIn(r).map((s) => s.toUpperCase()), t.code));
+    const codes = stringsIn(r).flatMap(codesIn).filter((c) => runCodes.has(c.split("-")[0]!));
+    const upper = stringsIn(r).map((s) => s.toUpperCase());
     for (const c of new Set(codes)) {
       const call = byCode.get(c);
       if (call) found.get(call)!.push(r);
       else unknownNumbers.push(`${shown(r)} holds ${c}, a number no call of that run used`);
     }
-    for (const t of tools) t.records++;
-    if (codes.length === 0 && tools.length === 0) unmatched.push(r);
+    for (const t of aiTools) if (holds(upper, t.code)) t.records++;
+    if (codes.length === 0 && !toolCodes.some((c) => holds(upper, c))) unmatched.push(r);
   }
   // A call with no request_text carries no code, so the nearest record alike is its own.
   for (const call of calls.filter((c) => c.code === null)) {
@@ -99,9 +106,11 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   settle(
     "Every call is recorded once",
     signedIn.flatMap((c) => {
-      const n = found.get(c)!.length;
-      if (n === 1 || (n === 0 && c.recorded === "maybe")) return [];
-      return [n === 0 ? `${callName(c)} has no record. If the export was made within ten minutes of the run, export again` : `${callName(c)} has ${n} records: ${found.get(c)!.map((r) => r.id).join(", ")}`];
+      const [record, ...more] = found.get(c)!;
+      if (!record) return c.recorded === "maybe" ? [] : [`${callName(c)} has no record. If the export was made within ten minutes of the run, or leaves out part of its time, export again`];
+      if (more.length > 0) return [`${callName(c)} has ${more.length + 1} records: ${found.get(c)!.map((r) => r.id).join(", ")}`];
+      const lost = lostInputs(c, record);
+      return lost.length > 0 ? [`${shown(record)} lacks inputs.${lost.join(", inputs.")}, which ${callName(c)} sent`] : [];
     }),
   );
   if (aiTools.length > 0) settle("Each AI tool is recorded", aiTools.filter((t) => t.records === 0).map((t) => `no record holds ${t.name}'s code ${t.code}`));

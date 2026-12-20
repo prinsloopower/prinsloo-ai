@@ -104,6 +104,13 @@ describe("S-009 the sign-in run", () => {
       const listed = file.calls.find((c) => c.input.request_text === r.input!.request_text)!;
       expect(listed.recorded, listed.code!).toBe(r.token === ACCESS_TOKEN ? "one" : "none");
     }
+    // It names the release and the run's own report, which gives its code back.
+    expect(file).toMatchObject({ server: w.report().server, report: w.reportName() });
+    expect(w.report().runCode).toBe(file.code);
+    expect(w.text(".md")).toContain(file.code);
+    const tagged = signInWorld();
+    await tagged.run(DEPLOYMENT, "--image-tag", TAG);
+    expect(tagged.runFile().imageTag).toBe(TAG);
     // Two runs never share a code.
     const other = signInWorld();
     await other.run(DEPLOYMENT);
@@ -149,10 +156,10 @@ describe("S-009 the sign-in run", () => {
         expect(untried.text(".md").split("\n")[0], name).toContain("INCOMPLETE");
         // Nor can its records be checked as if it had finished.
         expect(untried.log.join("\n"), name).not.toContain("npm run audit");
-        expect(untried.log.join("\n"), name).toContain(`delete ${untried.runPath()}`);
+        expect(untried.log.join("\n"), name).toContain(`its run file explains them: ${untried.runPath()}`);
         const audit = await auditRun(workersLogs(recordsOf(untried.runFile())), [untried.runPath()]);
         expect(audit.code, name).toBe(1);
-        expect(audit.report().checks.filter((c) => !c.passed).map((c) => c.name), name).toEqual(["Every run finished"]);
+        expect(audit.report().checks.filter((c) => !c.passed).map((c) => c.name), name).toEqual(["Each kind of run finished"]);
       }
       expect(no.runFile().finished, name).toBe(true);
     }
@@ -189,11 +196,12 @@ describe("S-009 the sign-in run", () => {
       const written = [w.text(".json"), w.text(".md"), ...w.log, ...w.errors].join("\n");
       for (const secret of [ACCESS_TOKEN, VALUES[0]!]) expect(written, code).not.toContain(secret);
     }
-    // Nor is a token printed when the run never starts.
+    // Nor is a token printed when the run never starts. The calls it made are still explained.
     const unstarted = signInWorld({ change: (reply, sent) => (sent.tool === "list_tables" ? { result: { content: [{ type: "text", text: `not for ${ACCESS_TOKEN}` }], isError: true } } : reply) });
     expect(await unstarted.run(DEPLOYMENT)).toBe(1);
     expect(unstarted.errors.join("\n")).toContain("not for [redacted]");
-    expect(unstarted.errors.join("\n")).toContain("at least five minutes");
+    expect(unstarted.errors.join("\n")).toContain(`its run file explains them: ${unstarted.runPath()}`);
+    expect(unstarted.runFile()).toMatchObject({ finished: false, report: null, calls: [{ tool: "list_tables", recorded: "one" }] });
 
     // The run file is where the audit check gets them.
     const file = worlds[0]!.runFile();
@@ -227,17 +235,28 @@ describe("S-009 the sign-in run", () => {
 });
 
 /** A Server started with no Identity provider; a bad issuer makes it say so at its first request. */
-function started(over: { audit?: boolean; silent?: boolean; reply?: () => Response } = {}) {
+function started(over: { audit?: boolean; silent?: boolean; reply?: () => Response; answers?: () => Promise<void>; stuck?: boolean; interrupted?: Promise<never> } = {}) {
   const w = { issuers: [] as (string | undefined)[], stopped: 0 };
   const url = "http://127.0.0.1:18080";
-  const start = async (issuer?: string): Promise<Started> => {
+  const start = async (launched: (s: Started) => void, issuer?: string): Promise<Started> => {
     w.issuers.push(issuer);
     const lines = ["Listening"];
     if (over.audit && issuer === undefined) lines.push('{"type":"audit","v":1,"id":"a"}');
     if (issuer !== undefined && !over.silent) lines.push('{"type":"op","event":"config_invalid","ts":"2026-12-19T12:00:00.000Z","variable":"IDP_ISSUER"}');
-    return { url, output: () => lines.join("\n"), stop: async () => void w.stopped++ };
+    const server: Started = {
+      url,
+      version: () => "0.3.1",
+      output: () => lines.join("\n"),
+      stop: async () => {
+        w.stopped++;
+        if (over.stuck) throw new Error("no such container");
+      },
+    };
+    launched(server);
+    await over.answers?.();
+    return server;
   };
-  const world = signInWorld({ start, unsigned: () => over.reply?.() ?? refusal(url, false) });
+  const world = signInWorld({ start, ...(over.interrupted ? { interrupted: over.interrupted } : {}), unsigned: () => over.reply?.() ?? refusal(url, false) });
   return Object.assign(world, { started: w });
 }
 
@@ -246,7 +265,7 @@ describe("S-009 the sign-in run with no Identity provider", () => {
     for (const [target, suffix, engine] of [[TAG, "mssql", "MS SQL Server"], ["worker", "postgres", "PostgreSQL"]] as const) {
       const clean = started();
       expect(await clean.run("--unconfigured", target), clean.errors.join("\n")).toBe(0);
-      expect(clean.report()).toMatchObject({ passed: true, unconfigured: target, engine, unsignedRequests: 8 });
+      expect(clean.report()).toMatchObject({ passed: true, unconfigured: target, engine, unsignedRequests: 8, server: { name: "sql-mcp-server", version: "0.3.1" } });
       expect(clean.report().checks.map((c) => c.passed)).toEqual([true, true]);
       expect(clean.text(`signin-${suffix}.md`).split("\n")[0]).toContain("Every check passed");
       // Started as it should be, then once more to see that its output can be read.
@@ -276,5 +295,16 @@ describe("S-009 the sign-in run with no Identity provider", () => {
     expect(silent.report().checks.map((c) => c.passed)).toEqual([true, null]);
     expect(silent.text(".md").split("\n")[0]).toContain("INCOMPLETE");
     expect(silent.started.stopped).toBeGreaterThanOrEqual(2);
+
+    // One that never answers, or is still starting at Ctrl+C, is stopped, and the person is told when it could not be.
+    const never = () => Promise.reject(new Error("the Server did not start"));
+    const pending = () => new Promise<void>(() => {});
+    for (const [why, over] of [["did not start", { answers: never }], ["interrupted", { answers: pending, interrupted: Promise.reject(new Error("interrupted")) }]] as const) {
+      const w = started({ ...over, stuck: true });
+      expect(await w.run("--unconfigured", TAG), why).toBe(1);
+      expect(w.report().incomplete, why).toContain(why);
+      expect(w.started.stopped, why).toBe(1);
+      expect(w.log.join("\n"), why).toContain("could not be stopped, so stop it yourself: no such container");
+    }
   });
 });

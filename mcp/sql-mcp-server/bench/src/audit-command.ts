@@ -10,7 +10,10 @@ const USAGE = "Usage: npm run audit -- <records file> <run file> [<run file> …
 export type AuditReport = AuditResult & {
   deploymentUrl: string;
   engine: Engine;
-  runs: { run: RunFile["run"]; startedAt: string; endedAt: string; calls: number }[];
+  /** The release every run was made on. */
+  server: RunFile["server"];
+  imageTag?: string;
+  runs: (Pick<RunFile, "run" | "code" | "report" | "finished" | "startedAt" | "endedAt"> & { calls: number })[];
   harnessCommit: string;
   startedAt: string;
 };
@@ -25,6 +28,7 @@ export async function auditCommand(args: string[], deps: AuditCommandDeps): Prom
     const runs = runPaths.map(readRun);
     const [first] = runs as [RunFile];
     if (runs.some((r) => r.deploymentUrl !== first.deploymentUrl || r.engine !== first.engine)) throw new UsageError("The run files are of different Deployments. Check each Deployment on its own.");
+    if (runs.some((r) => r.server.version !== first.server.version || r.imageTag !== first.imageTag)) throw new UsageError("The run files are of different releases. Check each release on its own.");
     const { records, broken } = readRecords(decode(readFileSync(recordsPath)));
 
     const startedAt = new Date(deps.now()).toISOString();
@@ -34,7 +38,9 @@ export async function auditCommand(args: string[], deps: AuditCommandDeps): Prom
         ...result,
         deploymentUrl: first.deploymentUrl,
         engine: first.engine,
-        runs: runs.map((r) => ({ run: r.run, startedAt: r.startedAt, endedAt: r.endedAt, calls: r.calls.length })),
+        server: first.server,
+        ...(first.imageTag === undefined ? {} : { imageTag: first.imageTag }),
+        runs: runs.map(({ run, code, report, finished, startedAt: began, endedAt, calls }) => ({ run, code, report, finished, startedAt: began, endedAt, calls: calls.length })),
         harnessCommit: deps.harnessCommit(),
         startedAt,
       },
@@ -64,7 +70,7 @@ function readRun(path: string): RunFile {
     // The parser's own message can quote the file, which holds tokens.
     throw new Error(`${path} could not be read as a run file${(e as { code?: string }).code ? ` (${(e as { code?: string }).code})` : ""}`);
   }
-  if (!file?.code || !file.deploymentUrl || !file.engine || typeof file.finished !== "boolean" || ![file.calls, file.aiTools, file.received, file.literals, file.tokens].every(Array.isArray)) throw new Error(`${path} is not a run file`);
+  if (!file?.code || !file.deploymentUrl || !file.engine || typeof file.finished !== "boolean" || !file.server?.version || ![file.calls, file.aiTools, file.received, file.literals, file.tokens].every(Array.isArray)) throw new Error(`${path} is not a run file`);
   return file as RunFile;
 }
 
@@ -78,8 +84,13 @@ function auditMarkdown(r: AuditReport): string {
     `# Audit check — ${r.startedAt}`,
     "",
     `- Deployment: ${r.deploymentUrl}`,
+    `- Server: ${r.server.name} ${r.server.version}`,
+    ...(r.imageTag === undefined ? [] : [`- Image tag: ${r.imageTag}`]),
     `- Engine: ${r.engine}`,
-    ...r.runs.map((run) => `- Checked: the ${run.run} run of ${run.startedAt} to ${run.endedAt}, ${run.calls} calls`),
+    ...r.runs.map((run) => {
+      const of = `the ${run.run} run of ${run.startedAt} to ${run.endedAt}, code ${run.code}, ${run.calls} calls, ${run.report ? `report \`${run.report}\`` : "no report"}`;
+      return run.finished ? `- Checked: ${of}` : `- Also given, to explain its records: ${of}. It stopped early, so it is evidence of nothing`;
+    }),
     ...r.aiTools.map((t) => `- Records holding ${t.name}'s code: ${t.records}`),
     ...(r.unexplained.ids.length === 0
       ? []

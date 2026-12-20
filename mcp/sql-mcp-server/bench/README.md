@@ -211,15 +211,17 @@ npm run signin -- --unconfigured worker
 
 This checks that the Host kept one Audit record for every Tool call of a visibility or sign-in run, and that no record holds a row, a token or a value Redaction should have replaced.
 
-1. **Make the runs.** A finished run writes a run file to `.runs/`, which git ignores, and prints how to export its records. A run that stopped early cannot be checked: delete its run file, and run it again at least five minutes later.
+1. **Make the runs.** A finished run writes a run file to `.runs/`, which git ignores, and prints how to export its records. A run that stopped early leaves one too, which only explains the records it made: make the run again, and keep both files.
 2. **Export the records** with the command the run printed, to `.runs/records.json`. For one check over several runs, export from the first one's start to the last one's end.
-3. **Check them,** giving every run file:
+3. **Check them,** giving every run file, a stopped run's too. All must be of one Deployment and one release, and each kind of run needs a finished one:
 
    ```
    npm run audit -- bench/.runs/records.json <run file> [<run file> ...]
    ```
 
 It asks whether the Identity provider the records name is the Deployment's, and whether any record that matches no call was someone else's use.
+
+The report names the release, and each run by its code and its own report. Commit it with those.
 
 **Afterwards,** a pass deletes the run files. Delete `records.json` yourself, because it names Staff members. After a failure, delete them all once you understand it: run files hold tokens.
 

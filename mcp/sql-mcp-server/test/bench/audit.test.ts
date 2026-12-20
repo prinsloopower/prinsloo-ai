@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { recordRun, type RunFile } from "../../bench/src/run-file.js";
 import { type AnyRecord, auditRun, logAnalytics, record, recordsOf, saved, STAFF, workersLogs } from "./fake-audit.js";
-import { DEPLOYMENT } from "./fake-deployment.js";
+import { DEPLOYMENT, TAG } from "./fake-deployment.js";
 
 const NOW = Date.parse("2026-12-19T12:00:00.000Z");
 const TOKEN = "eyJhbGciOiJkaXIifQ..aaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccc";
@@ -25,7 +25,7 @@ async function aRun(over: Partial<RunFile> = {}): Promise<RunFile> {
   await server.call("list_tables", {});
   await server.call("list_tables", { schema: "sqlmcp_test" });
   for (const name of ["Claude", "ChatGPT"]) recorder.aiTool(name);
-  return { ...recorder.file(DEPLOYMENT, "MS SQL Server", [TOKEN], true), ...over };
+  return { ...recorder.file(DEPLOYMENT, "MS SQL Server", [TOKEN], true, { server: { name: "sql-mcp-server", version: "0.3.1" }, imageTag: TAG, report: "2026-12-19T12-00-00Z-signin-mssql" }), ...over };
 }
 
 const failed = (r: Awaited<ReturnType<typeof auditRun>>) => r.report().checks.filter((c) => c.passed === false).map((c) => c.name);
@@ -105,6 +105,35 @@ describe("S-009 the audit check reads each Host's records", () => {
       expect(r.code).toBe(1);
       expect(r.report().checks[0]!.failures).toHaveLength(1);
     }
+
+    // A field lost from within another, whichever Host lost it.
+    const refused = { kind: "refusal", reason_class: "query_check", reason: "The query was not accepted" };
+    const lost: [string, (r: AnyRecord) => unknown][] = [
+      ["outcome.kind", (r) => (r.outcome = {})],
+      ["outcome.row_count", (r) => delete r.outcome.row_count],
+      ["outcome.cut_short", (r) => (r.outcome.cut_short = null)],
+      ["outcome.reason", (r) => (r.outcome = { ...refused, reason: "" })],
+      ["outcome.reason_class", (r) => (r.outcome = { kind: "database_error", reason: "The database could not complete this." })],
+      ["statements.sql", (r) => delete r.statements[0].sql],
+      ["statements.rows", (r) => delete r.statements[0].rows],
+      ["statements.ms", (r) => delete r.statements[0].ms],
+      ["statements", (r) => (r.statements = [])],
+      // A refused query keeps its SQL as it was submitted.
+      ["statements or submitted_sql", (r) => Object.assign(r, { statements: [], outcome: refused })],
+    ];
+    for (const [field, lose] of lost) {
+      for (const exported of [logAnalytics, workersLogs]) {
+        const records = recordsOf(run);
+        lose(queried(records));
+        const r = await auditRun(exported(records), [saved(run)]);
+        expect(r.code, field).toBe(1);
+        expect(r.report().checks[0]!.failures, field).toEqual([expect.stringMatching(new RegExp(`missing or malformed ${field}$`))]);
+      }
+    }
+    // A query sent without any SQL is refused, and its record has none to keep.
+    const none = record({ tool: "query", request_text: `Which tables? ${run.aiTools[0]!.code}`, outcome: { kind: "refusal", reason_class: "invalid_input", reason: "The request was not accepted" } });
+    const r = await auditRun(logAnalytics([...recordsOf(run), none]), [saved(run)]);
+    expect(r.code, r.log).toBe(0);
   });
 });
 
@@ -119,6 +148,14 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
     const run = await aRun();
     const late = recordsOf(run).map((r) => (uncoded(r) ? { ...r, ts: "2026-12-19T12:30:00.000Z" } : r));
     expect(failed(await auditRun(logAnalytics(late), [saved(run)]))).toContain(check);
+
+    // Nor does a record stand for a call with a code when it lost an input that the call sent.
+    const asked = await aRun();
+    asked.calls.find((c) => c.code && c.tool === "list_tables" && c.recorded === "one")!.input.schema = "sqlmcp_test";
+    const whole = recordsOf(asked);
+    expect((await auditRun(logAnalytics(whole), [saved(asked)])).code).toBe(0);
+    const lost = whole.map((r) => (r.request_text?.startsWith("Which tables can I query? [") ? { ...r, inputs: {} } : r));
+    expect(failed(await auditRun(logAnalytics(lost), [saved(asked)]))).toEqual([check]);
 
     const missing = await auditRun(logAnalytics(recordsOf(run).slice(1)), [saved(run)]);
     expect(missing.text(".md")).toContain("export again");
@@ -162,7 +199,9 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
 
   it("audit_check_fails_unknown_numbers_under_a_run_code", async () => {
     // The person is never asked to claim it.
-    await fails("Nothing is unexplained", (records, run) => [...records, record({ request_text: `Who buys? [${run.code}-999]` })]);
+    for (const said of ["[CODE-999]", "CODE-999", "(CODE-12)", "[CODE-0011]"]) {
+      await fails("Nothing is unexplained", (records, run) => [...records, record({ request_text: `Who buys? ${said.replace("CODE", run.code)}` })]);
+    }
   });
 
   it("audit_check_needs_a_named_staff_member", async () => {
@@ -256,25 +295,45 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
     const paths = [saved(first), saved(second)];
     const r = await auditRun(logAnalytics(records), paths);
     expect(r.code, r.log).toBe(0);
-    expect(r.report()).toMatchObject({ calls: 8, records: 12 });
-    expect(r.report().runs.map((x) => x.run)).toEqual(["sign-in", "visibility"]);
+    expect(r.report()).toMatchObject({ calls: 8, records: 12, server: { name: "sql-mcp-server", version: "0.3.1" }, imageTag: TAG });
+    // It names the release, and each run by its code and its own report.
+    expect(r.report().runs).toMatchObject([first, second].map(({ run, code, report }) => ({ run, code, report, finished: true })));
+    for (const said of ["0.3.1", TAG, first.code, second.code, first.report]) expect(r.text(".md"), said!).toContain(said);
     expect(paths.map((p) => existsSync(p))).toEqual([false, false]);
 
     // One of the runs alone leaves the other's records unexplained, and the calls of both must be there.
     expect(failed(await auditRun(logAnalytics(records), [saved(first)], (q) => (q.includes("match no call") ? "no" : "yes")))).toEqual(["Nothing is unexplained"]);
     expect(failed(await auditRun(logAnalytics(recordsOf(first)), [saved(first), saved(second)]))).toEqual(["Every call is recorded once"]);
-    // A run that stopped early sent less than the checks rely on, so its records never pass.
-    const stopped = await aRun({ finished: false });
-    const kept = [saved(await aRun()), saved(stopped)];
-    const both = kept.flatMap((p) => recordsOf(JSON.parse(readFileSync(p, "utf8")) as RunFile));
-    const unfinished = await auditRun(logAnalytics(both), kept);
-    expect(failed(unfinished)).toEqual(["Every run finished"]);
-    expect(kept.map((p) => existsSync(p))).toEqual([true, true]);
+    // A stopped run's file explains the records it left, once a run of its kind has finished.
+    const stopped = await aRun({ finished: false, report: null });
+    const withStopped = [...records, ...recordsOf(stopped)];
+    const again = [saved(first), saved(stopped), saved(second)];
+    const explained = await auditRun(logAnalytics(withStopped), again, (q) => (q.includes("match no call") ? "no" : "yes"));
+    expect(explained.code, explained.log).toBe(0);
+    expect(explained.report().runs.map((x) => x.finished)).toEqual([true, false, true]);
+    expect(explained.text(".md")).toContain("stopped early");
+    expect(again.map((p) => existsSync(p))).toEqual([false, false, false]);
+    // It shows nothing by itself: not its run, and not that an AI tool was recorded.
+    for (const others of [[], [second]]) {
+      const kept = [stopped, ...others].map(saved);
+      expect(failed(await auditRun(logAnalytics([stopped, ...others].flatMap(recordsOf)), kept))).toEqual(["Each kind of run finished"]);
+      expect(kept.every((p) => existsSync(p))).toBe(true);
+    }
+    const ofCode = (code: string) => (x: AnyRecord) => String(x.request_text).toUpperCase().includes(code);
+    const untried = withStopped.filter((x) => !stopped.aiTools.some((t) => ofCode(t.code)(x)));
+    expect((await auditRun(logAnalytics(untried), [first, stopped, second].map(saved))).code).toBe(0);
+    const onlyStopped = withStopped.filter((x) => !ofCode(first.aiTools[0]!.code)(x));
+    expect(failed(await auditRun(logAnalytics(onlyStopped), [first, stopped, second].map(saved)))).toEqual(["Each AI tool is recorded"]);
+    // Each call of its that was answered must still have left a record.
+    const lacking = withStopped.filter((x) => !String(x.request_text).includes(`${stopped.code}-003`));
+    expect(failed(await auditRun(logAnalytics(lacking), [first, stopped, second].map(saved)))).toEqual(["Every call is recorded once"]);
+
     const { finished: _finished, ...unsaid } = stopped;
-    expect((await auditRun(logAnalytics(both), [saved(unsaid as RunFile)])).log).toContain("is not a run file");
-    // Runs of two Deployments are never checked as one.
-    const elsewhere = await aRun({ deploymentUrl: "https://other.example.com" });
-    expect((await auditRun(logAnalytics(records), [saved(first), saved(elsewhere)])).code).toBe(2);
+    expect((await auditRun(logAnalytics(records), [saved(unsaid as RunFile)])).log).toContain("is not a run file");
+    // Runs of two Deployments, or of two releases, are never checked as one.
+    for (const other of [{ deploymentUrl: "https://other.example.com" }, { server: { name: "sql-mcp-server", version: "0.3.0" } }, { imageTag: TAG.replace("c", "d") }]) {
+      expect((await auditRun(logAnalytics(records), [saved(first), saved(await aRun(other))])).code, JSON.stringify(other)).toBe(2);
+    }
     expect((await auditRun(logAnalytics(records), [])).code).toBe(2);
   });
 
@@ -284,7 +343,8 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
     // Every check failing at once, each with something the report must not repeat.
     const dirty = structuredClone(clean).slice(1);
     const q = queried(dirty);
-    Object.assign(q.outcome, { reason: `Acacia Traders ${TOKEN}`, extra: "retail" });
+    Object.assign(q.outcome, { reason: `Acacia Traders ${TOKEN}`, extra: "retail", "Acacia Traders": 1 });
+    q.retail = 1;
     q.statements[0].sql = `SELECT '${run.literals[0]}'`;
     dirty.push(record({ request_text: "Where is Ada Analyst?", staff: { ...STAFF, iss: "" } }));
     for (const [records, say] of [[clean, "yes"], [dirty, "no"]] as const) {

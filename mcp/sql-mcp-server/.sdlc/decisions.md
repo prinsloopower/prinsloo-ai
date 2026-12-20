@@ -1599,10 +1599,13 @@ Rationale: the spec leaves these open:
 - **Each AI tool is asked a set question, which tables can be queried.** Its answer holds no row, so the search for received values is not misled by what the person typed.
 Alternatives rejected: giving the audit command the issuer as an argument, which the spec's command does not have.
 
-## D-192 — The audit check also needs every run finished and every record the Deployment's own
-Decided by: model | Date: 2026-12-19 | Confirmed: no | Phase: build (S-009)
-Rationale: review round 1 showed that an unfinished run passed the audit check. These go beyond the spec's table:
-- **"Every run finished" is a check.** The run file says whether its run finished, and one that stopped early never passes. Such a run prints no export steps: the person deletes its run file and runs it again at least five minutes later.
+## D-192 — The audit check also needs a finished run of each kind and every record the Deployment's own
+Decided by: model | Date: 2026-12-19 | Confirmed: proposed by model, confirmed by the product owner with the change to stopped runs, after review round 2 of S-009, on 2026-12-19 ("Yes, fix all four, confirm D-192") | Phase: build (S-009)
+Rationale: review round 1 showed that an unfinished run passed the audit check, and round 2 that a stopped run between two good ones failed an honest person. These go beyond the spec's table:
+- **"Each kind of run finished" is a check.** The run file says whether its run finished. A stopped run's file may be given beside a finished run of the same kind. It explains the records that run left, and is evidence of nothing: its AI tools' codes do not count. Its records meet every other check, and each of its calls that was answered must have one.
+- **A run that stops before it has a report leaves a run file too,** because its calls are recorded.
+- **A call counts as answered when the Server answered it,** with a result or a JSON-RPC error, and then it must have its record. An HTTP error alone may be the Host's, sent before the call reached the Server, so D-191's "one record or none" holds for it.
+- **The run files of one audit check are all of one release.** The report names it, and each run by its code and its report.
 - **"Each record is of this Deployment" is a check.** Each record's `deployment` is compared with the address the run used.
 - **"No result row is recorded" checks what a listed field holds,** not only its name, because a row could sit inside one.
 - **A failed signed-in call is reported by its code alone,** because the Server's words for it can quote a row.

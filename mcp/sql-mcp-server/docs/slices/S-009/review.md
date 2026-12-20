@@ -191,3 +191,15 @@ Where: bench/src/audit-records.ts:45
 Axis: standards and naming
 
 Verdict: hold (0 blockers, 4 gaps, 10 nits)
+
+## Resolution of round 2
+
+The product owner directed on 2026-12-19 that all four gaps be fixed, and confirmed D-192 with the change to stopped runs. Each changed test was recorded failing against the code as reviewed, before the fix.
+
+- **Lost nested fields:** a record must hold what its kind of outcome calls for, every field of each Statement, and a query's SQL. A record that lost an input its call sent fails too. `audit_check_fails_split_or_cut_records`, `audit_check_needs_one_record_per_run_call`.
+- **Calls answered with an error:** a JSON-RPC error that answers the call now needs its record. An HTTP error alone does not, because the Host can send one before the call reaches the Server (D-192). `visibility_run_codes_leave_twins_comparable`.
+- **Stopped run between two good ones:** its file explains the records it left, once a run of its kind has finished, and is evidence of nothing. A run that stops during start-up leaves a file too. `audit_check_takes_several_run_files`, `signin_run_needs_both_ai_tools`, `signin_run_report_holds_no_token_or_value`, `visibility_run_codes_leave_twins_comparable`.
+- **Audit report tied to a release and its runs:** it gives the Server's version, the image tag, and each run's code and report. Runs of two releases are refused. The unconfigured report gives the version, read from the image's own code. The evidence test needs the release on every line, and for an audit a finished run of each kind whose report is here. `audit_check_takes_several_run_files`, `signin_run_marks_every_call_with_its_code`, `signin_unconfigured_fails_any_audit_record`, `security_evidence_matches_the_committed_reports`.
+- **Nits:** all ten are addressed. A Server is now known to the run as soon as it is launched, so one that never answers, or is starting at Ctrl+C, is stopped, and the person is told if it could not be. `signin_unconfigured_is_incomplete_without_readable_output`.
+- **The test that failed once,** `oversized_chunked_body_gets_413_while_streaming`: not reproduced. 1,050 such requests to the same app over HTTP on this machine, up to 20 at a time, all got 413. The cause is still not known.
+- **Tried for real, from uncommitted code, so not kept as evidence:** `--unconfigured` passes on the 0.3.1 image and on the Worker, and an image that does not exist leaves the run incomplete with no container behind.

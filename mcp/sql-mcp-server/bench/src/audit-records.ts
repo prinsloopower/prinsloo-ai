@@ -1,3 +1,6 @@
+import { QUERY } from "../../src/tools/query.js";
+import { parsed } from "./startup.js";
+
 /** Reads Audit records out of what each Host exports (S-009 spec, The audit check). */
 
 /** One Audit record as the Host kept it, known to have every field but not yet to be right. */
@@ -36,19 +39,28 @@ const WHOLE: Record<string, (v: unknown) => boolean> = {
 };
 export const RECORD_FIELDS = [...Object.keys(WHOLE), "submitted_sql"];
 
+const FAILED_WITH = ["reason_class", "reason"];
+/** What each kind of outcome holds besides its kind. */
+const OUTCOME = new Map<unknown, string[]>([["ok", ["row_count", "cut_short"]], ["refusal", FAILED_WITH], ["database_error", FAILED_WITH]]);
+
+/** The fields a record of this kind has that this one lost. Those of `staff` have a check of their own. */
+function lostFields(r: KeptRecord): string[] {
+  const lost = (value: Record<string, unknown>, fields: string[], at: string) => fields.filter((f) => value[f] === undefined || value[f] === null || value[f] === "").map((f) => at + f);
+  const { kind, reason_class } = r.outcome;
+  const fields = [...lost(r.outcome, ["kind", ...(OUTCOME.get(kind) ?? [])], "outcome."), ...r.statements.flatMap((s) => lost(s, ["sql", "rows", "ms"], "statements."))];
+  // A query's SQL is its Statement or, when it was never sent, the SQL as submitted. Only one sent without any has none.
+  if (r.tool === QUERY && r.statements.length === 0) {
+    if (kind === "ok") fields.push("statements");
+    else if (!r.submitted_sql && reason_class !== "invalid_input") fields.push("statements or submitted_sql");
+  }
+  return [...new Set(fields)];
+}
+
 /** An exported file's text, whichever encoding the shell that saved it used. */
 export function decode(bytes: Uint8Array): string {
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : "utf-8";
   return new TextDecoder(encoding).decode(bytes);
 }
-
-const parsed = (text: string): unknown => {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-};
 
 /** The rows or events of an export: Log Analytics gives a list, and Cloudflare's API wraps one. */
 function itemsOf(file: unknown): unknown[] {
@@ -84,7 +96,8 @@ export function readRecords(text: string): { records: KeptRecord[]; broken: stri
     if (isObject(line) && line.type === "op") return;
     if (!isObject(line)) broken.push(`entry ${i + 1} is not a whole record: it may be part of one the Host split`);
     else {
-      const wrong = Object.keys(WHOLE).filter((field) => !WHOLE[field]!(line[field]));
+      const malformed = Object.keys(WHOLE).filter((field) => !WHOLE[field]!(line[field]));
+      const wrong = malformed.length > 0 ? malformed : lostFields(line as KeptRecord);
       if (cut || wrong.length > 0) broken.push(`entry ${i + 1} is not a whole record: ${cut ? "the Host cut it" : `missing or malformed ${wrong.join(", ")}`}`);
       else records.push(line as KeptRecord);
     }

@@ -24,6 +24,12 @@ describe("the Security material", () => {
     const words = table(index, "## The words used here").map((r) => r[0]);
     for (const word of ["Agent", "Audit record", "Boundary", "Database account", "Deployment", "Host", "Operator", "Redaction", "Request text", "Row limit", "Staff member", "Tool call"]) expect(words, word).toContain(word);
     expect(index).not.toContain("question's own text");
+    // On Azure the Database account must have no login.
+    expect(table(index, "## The words used here").find((r) => r[0] === "Database account")![1]).not.toContain("login");
+    // Only this command says which version is running.
+    expect(index).toContain("npx wrangler deployments status --name <worker name>");
+    // A reviewer who wants a whole report is told whom to ask.
+    expect(read("evidence.md")).toMatch(/not in this copy.*ask the Operator/s);
     // The promise of a record for every Tool call has one limit.
     for (const page of [index, readFileSync("README.md", "utf8"), readFileSync("deploy/cloudflare/guide.md", "utf8")]) expect(page).toMatch(/Free plan[^.]*(can lose|loses) Audit records/);
     // The README's section for reviewers starts them here.

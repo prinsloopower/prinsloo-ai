@@ -21,6 +21,21 @@ export const orInterrupted =
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** What a JSON text holds; undefined when it is not JSON. */
+export const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The JSON-RPC error in a body that answers a request. One with no id answers none, such as the 401 an expired Sign-in gets. */
+export function rpcErrorOf(body: string): object | undefined {
+  const { id, error } = (parsed(body) ?? {}) as { id?: unknown; error?: unknown };
+  return id !== undefined && id !== null && error && typeof error === "object" ? error : undefined;
+}
+
 /** What a measuring command needs from the machine it runs on, so a test can stand in for it. */
 export type CommandDeps<S extends Server = Server> = {
   /** Signs in to the Deployment, in the browser if need be, and connects. */
@@ -75,9 +90,14 @@ export async function startUp(server: Server, imageTag: string | undefined, deps
   if (!server.version.includes("+") && imageTag === undefined) {
     throw new UsageError(`The Server reports only version ${server.version}, so name the running image with ${IMAGE_TAG} <its 40-character commit SHA>.`);
   }
+  const engine = engineOf(server);
+  await wakeDatabase(server, deps);
+  return engine;
+}
+
+export function engineOf(server: Server): Engine {
   const query = server.tools.find((t) => t.name === QUERY);
   if (!query) throw new Error(`the Server (${server.name} ${server.version}) offers no query tool, so there is nothing to measure`);
-  await wakeDatabase(server, deps);
   return query.description?.endsWith(MSSQL_VALUE_LIMITS) ? "MS SQL Server" : "PostgreSQL";
 }
 

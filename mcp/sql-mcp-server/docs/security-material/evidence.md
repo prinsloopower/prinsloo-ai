@@ -1,6 +1,6 @@
 # Evidence: what was tested on running Deployments
 
-Each line is a test run against a real Deployment unless it says otherwise, one on each Engine: PostgreSQL on Cloudflare and MS SQL Server on Azure. The full reports, under the file names given, are in the project's source repository, in its `reports` folder. A run that has not been made for this release says so.
+Each line is a test run against a real Deployment unless it says otherwise, one on each Engine: PostgreSQL on Cloudflare and MS SQL Server on Azure. The full reports, under the file names given, are not in this copy, because they name the test Deployments' addresses. To read one, ask the Operator to get it from whoever makes this release. A run that has not been made for this release says so.
 
 | what was checked | Engine | release | date | result | report |
 |---|---|---|---|---|---|

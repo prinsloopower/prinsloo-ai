@@ -43,6 +43,7 @@ export function signInWorld(
     /** Replaces a signed-in query's answer. */
     change?: NonNullable<Parameters<typeof world>[0]>["change"];
     start?: StartUnconfigured;
+    interrupted?: Promise<never>;
   } = {},
 ) {
   const server = world({
@@ -81,7 +82,7 @@ export function signInWorld(
         w.asked.push(question);
         return over.say ? over.say(question) : "yes";
       },
-      interrupted: new Promise<never>(() => {}),
+      interrupted: over.interrupted ?? new Promise<never>(() => {}),
       reportsDir: w.reportsDir,
       runsDir: w.runsDir,
       harnessCommit: () => "3ae637c",
@@ -99,6 +100,7 @@ export function signInWorld(
     run,
     text: (ending: string) => text(w.reportsDir, ending),
     report: () => JSON.parse(text(w.reportsDir, ".json")) as SignInReport,
+    reportName: () => readdirSync(w.reportsDir).find((f) => f.endsWith(".json"))!.replace(/\.json$/, ""),
     runPath: () => join(w.runsDir, readdirSync(w.runsDir)[0]!),
     runFile: () => JSON.parse(text(w.runsDir, ".json")) as RunFile,
   });
