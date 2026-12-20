@@ -67,6 +67,8 @@ describe("S-009 the audit check reads each Host's records", () => {
     const whole = await auditRun(JSON.stringify(reply), [saved(run)]);
     expect(whole.code, whole.log).toBe(0);
     expect(whole.report()).toMatchObject({ passed: true, records: 8, engine: "PostgreSQL" });
+    // Workers Logs leaves out an empty field, so a missing one is read as empty.
+    expect(reply.result.events.events.filter((e: AnyRecord) => e.source.type === "audit" && !("conversation_objs" in e.source))).toHaveLength(8);
     // The events alone, and a record kept as one line of text, read the same.
     const events = reply.result.events.events as AnyRecord[];
     events[0]!.source = JSON.stringify(events[0]!.source);
@@ -96,7 +98,7 @@ describe("S-009 the audit check reads each Host's records", () => {
     // Workers Logs: one the Host says it cut, one that lost a field, and one with a field of the wrong kind.
     for (const change of [
       (e: AnyRecord) => (e.$workers.truncated = true),
-      (e: AnyRecord) => delete e.source.statements,
+      (e: AnyRecord) => delete e.source.tool,
       (e: AnyRecord) => (e.source.shortened = "false"),
     ]) {
       const reply = JSON.parse(workersLogs(recordsOf(run)));
@@ -109,7 +111,7 @@ describe("S-009 the audit check reads each Host's records", () => {
     // A field lost from within another, whichever Host lost it.
     const refused = { kind: "refusal", reason_class: "query_check", reason: "The query was not accepted" };
     const lost: [string, (r: AnyRecord) => unknown][] = [
-      ["outcome.kind", (r) => (r.outcome = {})],
+      ["outcome.kind", (r) => delete r.outcome.kind],
       ["outcome.row_count", (r) => delete r.outcome.row_count],
       ["outcome.cut_short", (r) => (r.outcome.cut_short = null)],
       ["outcome.reason", (r) => (r.outcome = { ...refused, reason: "" })],

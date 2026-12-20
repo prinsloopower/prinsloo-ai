@@ -1610,3 +1610,8 @@ Rationale: review round 1 showed that an unfinished run passed the audit check, 
 - **"No result row is recorded" checks what a listed field holds,** not only its name, because a row could sit inside one.
 - **A failed signed-in call is reported by its code alone,** because the Server's words for it can quote a row.
 Alternatives rejected: writing no run file for an unfinished run, which would leave the audit check trusting whatever file it is given.
+
+## D-193 — On Workers Logs, a field the audit check finds missing is read as empty
+Decided by: model | Date: 2026-12-20 | Phase: deploy (S-009)
+Rationale: the first real export from the Cloudflare test Deployment, on 2026-12-20, held all 50 Audit records, but Workers Logs had left out every top-level field whose value was `null`, `{}` or `[]`. So `conversation_objs` was missing from all 50, `inputs` from 44, `statements` from 43 and `request_text` from 1, and the check counted every record as broken. The Server always writes these four fields, so on Workers Logs a missing one can only be empty. The check now reads it so, for those four fields alone and on Workers Logs alone. A field that is never empty, such as `tool`, `staff` or `outcome`, is still a broken record when missing, and so is any field missing on Log Analytics. The test files now drop empty fields as Cloudflare does.
+Alternatives rejected: having the Server write a value that is never empty, such as `"none"`, which would change the Audit record's format on every Host for one Host's habit; and asking Cloudflare to keep empty fields, which its query offers no way to do.

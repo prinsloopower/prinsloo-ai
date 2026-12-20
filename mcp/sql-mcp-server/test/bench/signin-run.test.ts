@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { RUNS_DIR } from "../../bench/src/run-file.js";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { RUNS_DIR, workerName } from "../../bench/src/run-file.js";
 import { alterToken, type Started, type StartUnconfigured } from "../../bench/src/signin-run.js";
 import { Tokens } from "../../src/signin/tokens.js";
 import { SECRET } from "../signin/helpers.js";
@@ -91,6 +91,10 @@ describe("S-009 the sign-in run", () => {
 
   it("signin_run_marks_every_call_with_its_code", async () => {
     const w = signInWorld();
+    // Its folder named as the command names it, from where it runs: the commands it prints must work from anywhere.
+    mkdirSync(RUNS_DIR, { recursive: true });
+    w.runsDir = mkdtempSync(join(RUNS_DIR, "test-"));
+    onTestFinished(() => rmSync(w.runsDir, { recursive: true, force: true }));
     expect(await w.run(DEPLOYMENT)).toBe(0);
     const file = w.runFile();
     const calls = w.requests.filter((r) => r.tool);
@@ -118,8 +122,8 @@ describe("S-009 the sign-in run", () => {
     // The person is told the span to export, and the command that checks it.
     expect(w.log.join("\n")).toContain("from 2026-12-19T11:58:00.000Z to 2026-12-19T12:02:00.000Z");
     // The records name the Staff member, so they go beside the run file, where git ignores them.
-    const records = join(w.runsDir, "records.json");
-    expect(w.log.join("\n")).toContain(`npm run audit -- "${records}" "${w.runPath()}"`);
+    const records = resolve(w.runsDir, "records.json");
+    expect(w.log.join("\n")).toContain(`npm run audit -- "${records}" "${resolve(w.runPath())}"`);
     // The Cloudflare export is a whole command: the request, the span and where to save the reply.
     const command = w.log.join("\n").split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
     expect(command).toContain("https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query");
@@ -130,6 +134,11 @@ describe("S-009 the sign-in run", () => {
       timeframe: { from: Date.parse("2026-12-19T11:58:00.000Z"), to: Date.parse("2026-12-19T12:02:00.000Z") },
       parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "<Worker name>" }] },
     });
+    // A name the address cannot give is pointed out, because it sits inside the request's body.
+    expect(w.log.join("\n")).toMatch(/<Worker name>[^\n]*inside -Body/);
+    // On workers.dev the address gives the Worker's name, and the command needs no change there.
+    expect(workerName("https://sql-mcp-server.example.workers.dev")).toBe("sql-mcp-server");
+    for (const other of [DEPLOYMENT, "https://example.workers.dev", "https://a.b.example.workers.dev"]) expect(workerName(other), other).toBeUndefined();
   });
 
   it("signin_run_needs_both_ai_tools", async () => {

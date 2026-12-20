@@ -81,6 +81,11 @@ function itemsOf(file: unknown): unknown[] {
   throw new Error("the records file is neither Log Analytics rows nor Workers Logs events");
 }
 
+/** What an empty field is. Workers Logs leaves such a field out, and the Server always writes it, so one missing there is empty. */
+const EMPTY: Record<string, () => unknown> = { request_text: () => null, inputs: () => ({}), conversation_objs: () => [], statements: () => [] };
+const withEmptyFields = (line: unknown) =>
+  isObject(line) && line.type === "audit" ? { ...Object.fromEntries(Object.entries(EMPTY).map(([field, empty]) => [field, empty()])), ...line } : line;
+
 /** What the Server logged in one row or event; undefined when the Host wrote the event itself. */
 function loggedIn(item: unknown): { line: unknown; cut: boolean } | undefined {
   if (isObject(item) && isString(item.Log_s)) return { line: parsed(item.Log_s as string), cut: false };
@@ -88,7 +93,7 @@ function loggedIn(item: unknown): { line: unknown; cut: boolean } | undefined {
     // Cloudflare adds an event of its own for each request.
     if (item.$metadata.type !== "cf-worker") return undefined;
     const cut = isObject(item.$workers) && item.$workers.truncated === true;
-    return { line: isString(item.source) ? parsed(item.source as string) : item.source, cut };
+    return { line: withEmptyFields(isString(item.source) ? parsed(item.source as string) : item.source), cut };
   }
   throw new Error("the records file holds an entry that is neither a Log Analytics row nor a Workers Logs event");
 }

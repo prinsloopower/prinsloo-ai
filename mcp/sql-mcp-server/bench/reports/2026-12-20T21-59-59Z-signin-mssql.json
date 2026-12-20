@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "incomplete": null,
+  "checks": [
+    {
+      "name": "Every call gets the one refusal and nothing else",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "No call leaves an Audit record",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "unsignedRequests": 8,
+  "aiTools": [],
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.1"
+  },
+  "unconfigured": "d14bc5266369e30535ba8a4126928a75c0caa1e5",
+  "engine": "MS SQL Server",
+  "harnessCommit": "37dc29e",
+  "startedAt": "2026-12-20T21:59:59.448Z"
+}

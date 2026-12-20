@@ -568,7 +568,7 @@
     {
       "id": "S-009",
       "title": "A Security reviewer approves a read-only Deployment",
-      "status": "reviewed",
+      "status": "built",
       "traces": [
         "J-007",
         "R-014"
@@ -587,7 +587,7 @@
         "build": {
           "result": "pass",
           "by": "script",
-          "at": "2026-12-20T17:32:07+00:00"
+          "at": "2026-12-20T23:31:22+00:00"
         },
         "review": {
           "result": "pass",
@@ -638,6 +638,5 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null,
-  "waiting_since": "2026-12-20T17:42:13+00:00"
+  "phase": null
 }

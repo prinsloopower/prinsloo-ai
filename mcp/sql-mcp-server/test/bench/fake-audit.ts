@@ -55,6 +55,10 @@ export function recordsOf(run: RunFile): AnyRecord[] {
 export const logAnalytics = (records: AnyRecord[]) =>
   JSON.stringify(records.map((r) => ({ Log_s: JSON.stringify(r), TableName: "PrimaryResult", TimeGenerated: r.ts })));
 
+/** A record as Workers Logs keeps it: without each field whose value is null, {} or [], as its first real export showed. */
+const asWorkersLogsKeeps = (r: AnyRecord) =>
+  Object.fromEntries(Object.entries(r).filter(([, v]) => !(v === null || (Array.isArray(v) ? v.length === 0 : typeof v === "object" && Object.keys(v).length === 0))));
+
 /** As Cloudflare's telemetry query gives events, each record split into fields. */
 export const workersLogs = (records: AnyRecord[]) =>
   JSON.stringify({
@@ -68,7 +72,7 @@ export const workersLogs = (records: AnyRecord[]) =>
           $workers: { scriptName: "sql-mcp-server", eventType: "fetch", truncated: false },
           dataset: "cloudflare-workers",
           timestamp: Date.parse(r.ts),
-          source: r,
+          source: asWorkersLogsKeeps(r),
         })),
       },
     },

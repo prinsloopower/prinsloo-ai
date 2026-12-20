@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { Server, ServerResult } from "./harness.js";
@@ -141,7 +141,8 @@ function writeRunFile(dir: string, file: RunFile): string {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${fileTime(file.startedAt)}-${file.run}-${engineSuffix(file.engine)}-${file.code}.json`);
   writeFileSync(path, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
-  return path;
+  // Whole, so the commands that name it work from any folder.
+  return resolve(path);
 }
 
 /**
@@ -180,8 +181,8 @@ function exportSteps(file: RunFile, path: string): string {
           `  az monitor log-analytics query --workspace <workspace ID> -o json --analytics-query "ContainerAppConsoleLogs_CL | where ContainerAppName_s == '<app name>' | where TimeGenerated between (datetime(${new Date(from).toISOString()}) .. datetime(${new Date(to).toISOString()})) | project TimeGenerated, Log_s" > "${records}"`,
         ]
       : [
-          "Wait two minutes, because Workers Logs is late by up to one. In a PowerShell window, set $env:CLOUDFLARE_API_TOKEN to an API token with the Workers Observability Read permission. Then run this there, with the Deployment's own account ID and Worker name:",
-          `  Invoke-WebRequest -UseBasicParsing -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query" -Headers @{ Authorization = "Bearer $env:CLOUDFLARE_API_TOKEN" } -ContentType "application/json" -Body '${telemetryQuery(from, to)}' -OutFile "${records}"`,
+          `Wait two minutes, because Workers Logs is late by up to one. In a PowerShell window, set $env:CLOUDFLARE_API_TOKEN to an API token with the Workers Observability Read permission. Then run this there, with the Deployment's own account ID${workerName(file.deploymentUrl) ? "" : ", and its Worker name in place of <Worker name> inside -Body"}:`,
+          `  Invoke-WebRequest -UseBasicParsing -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query" -Headers @{ Authorization = "Bearer $env:CLOUDFLARE_API_TOKEN" } -ContentType "application/json" -Body '${telemetryQuery(from, to, workerName(file.deploymentUrl) ?? "<Worker name>")}' -OutFile "${records}"`,
         ];
   return [
     `Run file: ${path}. It holds tokens, so do not share it.`,
@@ -191,12 +192,18 @@ function exportSteps(file: RunFile, path: string): string {
   ].join("\n");
 }
 
+/** A Worker's name, which its workers.dev address begins with; a custom domain does not give it. */
+export function workerName(deploymentUrl: string): string | undefined {
+  const labels = new URL(deploymentUrl).hostname.split(".");
+  return labels.length === 4 && labels.slice(2).join(".") === "workers.dev" ? labels[0] : undefined;
+}
+
 /** Cloudflare's telemetry query for every event of one Worker. 2,000 is the most it gives. */
-const telemetryQuery = (from: number, to: number) =>
+const telemetryQuery = (from: number, to: number, worker: string) =>
   JSON.stringify({
     queryId: "audit-records",
     view: "events",
     limit: 2000,
     timeframe: { from, to },
-    parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "<Worker name>" }] },
+    parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: worker }] },
   });

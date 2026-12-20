@@ -1,0 +1,44 @@
+{
+  "passed": true,
+  "incomplete": null,
+  "checks": [
+    {
+      "name": "A call without a valid Sign-in gets the one refusal and nothing else",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "A signed-in Staff member's calls are answered",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Claude and ChatGPT each complete Sign-in and answer",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "unsignedRequests": 12,
+  "aiTools": [
+    {
+      "name": "Claude",
+      "code": "CHECK-6AF2DF42",
+      "signedInAndAnswered": true
+    },
+    {
+      "name": "ChatGPT",
+      "code": "CHECK-3E16C923",
+      "signedInAndAnswered": true
+    }
+  ],
+  "deploymentUrl": "https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io",
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.1"
+  },
+  "imageTag": "d14bc5266369e30535ba8a4126928a75c0caa1e5",
+  "engine": "MS SQL Server",
+  "harnessCommit": "37dc29e",
+  "startedAt": "2026-12-20T22:13:05.625Z",
+  "runCode": "7241160d"
+}

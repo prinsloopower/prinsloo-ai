@@ -1,0 +1,46 @@
+# Deployment — S-009
+
+S-009 ships the Security material, the sign-in run and the audit check. The Server is unchanged since 0.3.1. Its targets are the two test Deployments, which had been on 0.3.0 and now run 0.3.1, with the product owner's approval of 2026-12-20.
+
+Review round 5 passed commit 609ce1b. Commit 37dc29e added the round 5 record and three wording fixes, to `deploy/cloudflare/guide.md`, `docs/security-material/README.md` and `.sdlc/questions.md`. No file under `src/`, and neither `package.json` nor `wrangler.jsonc`, changed between the two. `npm test` at 37dc29e: 685 passed, 0 failed.
+
+## The redeploys, 2026-12-20
+
+| Deployment | before | after | checks |
+|---|---|---|---|
+| `sql-mcp-test`, Azure, MS SQL Server | image `0c2f321fe4848dacc2348aa4d1fbd9e4dcf8a49b`, revision `sql-mcp-test--r20261213174842` | image `d14bc5266369e30535ba8a4126928a75c0caa1e5` (0.3.1), revision `sql-mcp-test--r20261220214326`, with all traffic | `smoke.mjs` 6 of 6, `smoke-signin.mjs` 7 of 7 |
+| `sql-mcp-server`, Cloudflare Worker, PostgreSQL | version `7c008cb2-4f92-4b27-b7a2-8c677b27994f` | version `87a6b7f2-93ae-4499-bf02-b51104b67f8a` (0.3.1), deployed from 37dc29e | `smoke.mjs` 6 of 6, `smoke-signin.mjs` 7 of 7 |
+
+On Azure, stage 2 ran with `imageTag` changed in the gitignored `sql-mcp-test.app.bicepparam`. `mcp-test` was paused, and `/healthz` reported `database: ok` about two minutes after the new revision started.
+
+On Cloudflare, the first smoke check failed: `/healthz` could not reach the Database. The Worker was rolled back to `7c008cb2…` at once, and that version could not reach it either. The Supabase project behind Hyperdrive had been paused by Supabase. The product owner restored it, the old version then answered `database: ok`, and `87a6b7f2…` was put back with `wrangler rollback`, and passed both checks. The release was never the cause.
+
+## Runs with no Identity provider, 2026-12-20
+
+Both passed, on this machine, from 37dc29e:
+- the 0.3.1 image: [report](../../../bench/reports/2026-12-20T21-59-59Z-signin-mssql.md);
+- the Worker: [report](../../../bench/reports/2026-12-20T22-00-32Z-signin-postgres.md).
+
+## Live runs on `sql-mcp-test`, 2026-12-20
+
+The product owner applied `bench/visibility-mssql.sql` to `mcp-test` and ran both runs from 37dc29e, giving the GRANT and REVOKE in the Azure query editor:
+- the visibility run passed: 0 Hidden object names received, 0 grant changes missed ([report](../../../bench/reports/2026-12-20T22-10-58Z-visibility-mssql.md));
+- the sign-in run passed: Claude and ChatGPT each signed in and answered ([report](../../../bench/reports/2026-12-20T22-13-05Z-signin-mssql.md)).
+
+The records of 22:08:55 to 22:24:48 UTC were exported from the workspace with the run's own query, sent through `az rest` to the Log Analytics API because `az monitor log-analytics query` needs an extension this machine did not have. The audit check over both runs passed: 50 Audit records for 48 signed-in Tool calls, all 11 checks ([report](../../../bench/reports/2026-12-20T22-40-48Z-audit-mssql.md)). The product owner confirmed the Identity provider the records name is the Deployment's, and answered no when asked whether the records that matched no call were someone else's use.
+
+## Live runs on the Cloudflare Worker, 2026-12-20
+
+The product owner applied `bench/visibility-postgres.sql` and ran both runs from 37dc29e:
+- the visibility run passed: 0 Hidden object names received, 0 grant changes missed ([report](../../../bench/reports/2026-12-20T22-44-59Z-visibility-postgres.md));
+- the sign-in run passed: Claude and ChatGPT each signed in and answered ([report](../../../bench/reports/2026-12-20T22-47-02Z-signin-postgres.md)).
+
+The audit check failed twice, and neither failure is the Deployment's:
+1. **An empty export.** The printed export command leaves the Worker's name as a placeholder inside its JSON body. It was missed, so Cloudflare was asked for a Worker named `<Worker name>` and returned no event. The command also saves to a relative path, which failed in a window opened elsewhere. That report was set aside.
+2. **Every record "not whole".** The second export, with the name and both runs' span, held all 50 Audit records. Workers Logs leaves out every field whose value is `null`, `{}` or `[]`. So `conversation_objs` was missing from all 50, `inputs` from 44, `statements` from 43 and `request_text` from 1, and the check counted each record as broken. This is the case the spec left to T-004's first real export. The test files had assumed Cloudflare keeps empty fields.
+
+## Still to do
+
+The live sign-in and visibility runs on the Cloudflare Worker, its record export and the audit check over them (T-009), the two settings sheets and the answer key (T-010), and the walkthrough (T-011, T-012).
+
+Rollback: on Azure, set `imageTag` back to `0c2f321fe4848dacc2348aa4d1fbd9e4dcf8a49b` in `sql-mcp-test.app.bicepparam` and run stage 2. On Cloudflare, `npx wrangler rollback 7c008cb2-4f92-4b27-b7a2-8c677b27994f`. The Server keeps no data, so neither touches a database. Audit records already written stay on their Host.
