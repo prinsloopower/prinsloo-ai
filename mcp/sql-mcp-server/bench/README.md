@@ -1,10 +1,12 @@
 # Measuring a Deployment
 
-Two commands measure a deployed SQL MCP Server, on PostgreSQL or on MS SQL Server:
+These commands measure a deployed SQL MCP Server, on PostgreSQL or on MS SQL Server:
 - **`npm run benchmark`** measures how often an AI tool answers correctly. It takes up most of this file.
 - **`npm run visibility`** checks that nothing hidden gets through. See [The visibility run](#the-visibility-run).
+- **`npm run signin`** checks that nobody gets in without signing in, and that Claude and ChatGPT do. See [The sign-in run](#the-sign-in-run).
+- **`npm run audit`** checks the Audit records the visibility and sign-in runs left. See [The audit check](#the-audit-check).
 
-Both sign in as a Staff member and write their reports to `reports/`.
+Each writes its report to `reports/`. The first three sign in as a Staff member. The last calls no Deployment.
 
 # The answer-correctness benchmark
 
@@ -34,7 +36,7 @@ npm run benchmark -- https://sql-mcp-server.prinsloopower.workers.dev
 npm run benchmark -- <Azure Deployment's URL> --image-tag <40-character commit SHA>
 ```
 
-**In PowerShell, quote the two dashes:** `npm run benchmark '--' <url> --image-tag <SHA>`. Without the quotes, PowerShell drops them, and npm stops at the first option with "Unknown cli flag". The same goes for `npm run visibility`.
+**In PowerShell, quote the two dashes:** `npm run benchmark '--' <url> --image-tag <SHA>`. Without the quotes, PowerShell drops them, and npm stops at the first option with "Unknown cli flag". The same goes for `npm run visibility` and `npm run signin`.
 
 The first is the project test Deployment on Cloudflare, over PostgreSQL. The second is one on Azure, over MS SQL Server. The Questions and their expected answers are the same for both, so their figures compare.
 
@@ -186,3 +188,39 @@ Each run writes `reports/<UTC date and time>-visibility-<postgres or mssql>.json
 Below them, the report gives every probe, with what was sent and what came back. A check marked "not finished" belongs to a run that stopped early, which the first line calls INCOMPLETE. That is never a pass: fix the cause and run it again.
 
 A failed check is a defect in the Server or a Deployment set up wrongly, never a score to accept. Commit the report a release is judged by. It holds no sign-in or token.
+
+# The sign-in run
+
+This checks that a Deployment refuses every call without a valid Sign-in, all in the same words, and that Claude and ChatGPT each complete Sign-in and answer. You need the sample Database applied, and an account on each AI tool that can add a connector.
+
+```
+npm run signin -- https://sql-mcp-server.prinsloopower.workers.dev
+npm run signin -- <Azure Deployment's URL> --image-tag <40-character commit SHA>
+```
+
+Near the end, it asks you to add the Deployment's connector in each AI tool, sign in and ask a question that holds a code. Answer yes only if you saw the answer. An AI tool you did not try leaves the run incomplete, which is never a pass.
+
+**With no Identity provider.** This starts the release on your own machine with none set, and checks that it refuses every call and records none. It needs Docker for an image, and nothing for the Worker:
+
+```
+npm run signin -- --unconfigured <40-character commit SHA>
+npm run signin -- --unconfigured worker
+```
+
+# The audit check
+
+This checks that the Host kept one Audit record for every Tool call of a visibility or sign-in run, and that no record holds a row, a token or a value Redaction should have replaced.
+
+1. **Make the runs.** A finished run writes a run file to `.runs/`, which git ignores, and prints how to export its records. A run that stopped early cannot be checked: delete its run file, and run it again at least five minutes later.
+2. **Export the records** with the command the run printed, to `.runs/records.json`. For one check over several runs, export from the first one's start to the last one's end.
+3. **Check them,** giving every run file:
+
+   ```
+   npm run audit -- bench/.runs/records.json <run file> [<run file> ...]
+   ```
+
+It asks whether the Identity provider the records name is the Deployment's, and whether any record that matches no call was someone else's use.
+
+**Afterwards,** a pass deletes the run files. Delete `records.json` yourself, because it names Staff members. After a failure, delete them all once you understand it: run files hold tokens.
+
+Both commands exit 0 when every check passed, 1 when one failed or the run could not finish, and 2 when the arguments are wrong.

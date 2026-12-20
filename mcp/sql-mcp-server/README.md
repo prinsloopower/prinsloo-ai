@@ -14,7 +14,7 @@ An open-source MCP server that lets business staff ask questions of their organi
 
 ## Before you start
 
-On Cloudflare, Audit records live in Workers Logs, which keeps them 3 days on the Workers Free plan and 7 on Paid. That cannot be extended while the records stay on your Host. If your policy needs them kept longer, this release cannot meet it on Cloudflare.
+On Cloudflare, Audit records live in Workers Logs, which keeps them 7 days. That cannot be extended while the records stay on your Host. If your policy needs them kept longer, this release cannot meet it on Cloudflare. The Free plan can lose Audit records on a busy day, because Cloudflare stops taking in logs once the day's allowance is used.
 
 A Deployment on Cloudflare needs:
 - a Cloudflare account;
@@ -40,7 +40,7 @@ Without Claude Code, the same guide gives the one command that asks you the same
 
 ## For security reviewers
 
-A Security reviewer asks four questions: what the Agent can see, what it can run, who can call the Server, and what is logged. [docs/security-material/](docs/security-material/) answers them.
+A Security reviewer asks four questions: what the Agent can see, what it can run, who can call the Server, and what is logged. [docs/security-material/README.md](docs/security-material/README.md) answers them, and says what to ask the Operator for.
 
 ## For developers
 

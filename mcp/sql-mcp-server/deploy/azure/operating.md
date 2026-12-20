@@ -356,7 +356,7 @@ If it still fails 30 minutes after the vault change, the reference is wrong, not
 
 ## 11. Monitoring
 
-Nothing in the Server pages anyone, and the templates create no alert. For each signal below, this is where to watch it and when to call a human. The Server's lines, Audit records among them, reach the workspace in the `ContainerAppConsoleLogs_CL` table, one JSON line per row in `Log_s`. A line reaches the workspace a few minutes after the Server writes it. The table itself only exists once the Server has written its first line, the first Tool call's Audit record: until then every query below fails with "Failed to resolve table". To make a query an alert, open the workspace's **Logs**, run it, choose **New alert rule**, and set the threshold, so it is saved as an Azure Monitor log alert. Alerts carry counts only, never the records.
+Nothing in the Server pages anyone, and the templates create no alert. For each signal below, this is where to watch it and when to call a human. The Server's lines, Audit records among them, reach the workspace in the `ContainerAppConsoleLogs_CL` table, one JSON line per row in `Log_s`. An Audit record over about 16 KB, which only a very long query makes, arrives as several rows, and the searches and counts below miss it, apart from the last one. A line reaches the workspace a few minutes after the Server writes it. The table itself only exists once the Server has written its first line, the first Tool call's Audit record: until then every query below fails with "Failed to resolve table". To make a query an alert, open the workspace's **Logs**, run it, choose **New alert rule**, and set the threshold, so it is saved as an Azure Monitor log alert. Alerts carry counts only, never the records.
 
 - **`/healthz`:** an external HTTPS uptime monitor of your choice on `<publicUrl>/healthz`. The Container App's own probe is TCP, so it does not restart a healthy container when the Database is unreachable. Call a human at 3 failures in a row (90 s).
 - **Database errors:** Audit records whose questions failed to connect or ran out of time.
@@ -419,6 +419,18 @@ Nothing in the Server pages anyone, and the templates create no alert. For each 
   | where tostring(line.staff.sub) == "<sub>" or tostring(line.staff.name) has "<name>"
   | project TimeGenerated, Log_s
   ```
+
+  If a record you expect is missing, it may have arrived as several rows. This finds every row that is not a whole line:
+
+  ```
+  ContainerAppConsoleLogs_CL
+  | where ContainerAppName_s == "<app name>"
+  | where isempty(tostring(parse_json(Log_s).type))
+  | project TimeGenerated, Log_s
+  | order by TimeGenerated asc
+  ```
+
+  The rows of one record have the same `TimeGenerated`. The one that begins `{"type":"audit"` names the Staff member, and the others carry on from it.
 
 Wherever Azure keeps its own record of requests to the Container App, it holds each request's URL, the connector address `<publicUrl>/mcp` among them, but no question and no answer.
 

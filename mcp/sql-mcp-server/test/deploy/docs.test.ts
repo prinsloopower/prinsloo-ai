@@ -88,7 +88,7 @@ describe("the Deployment kit's docs", () => {
     expect(readme).toMatch(/AWS[^\n]*planned/);
     expect(readme).toMatch(/Claude and ChatGPT/);
     expect(readme).toMatch(/Copilot[^\n]*planned/);
-    expect(readme).toMatch(/3 days[^\n]*Free[^\n]*7[^\n]*Paid/);
+    expect(readme).toMatch(/Workers Logs, which keeps them 7 days/);
     expect(readme).toContain("deploy/cloudflare/guide.md");
   });
 

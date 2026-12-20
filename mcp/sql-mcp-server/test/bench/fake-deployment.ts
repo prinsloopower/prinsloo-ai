@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RunFile } from "../../bench/src/run-file.js";
 import { connectHeard } from "../../bench/src/server.js";
 import { visibilityCommand, type VisibilityReport } from "../../bench/src/visibility-command.js";
 import { GRANT, GRANTED, LEDGER, REVOKE } from "../../bench/src/visibility-probes.js";
@@ -13,7 +14,7 @@ export const TAG = "c8ce96e0123456789abcdef0123456789abcdef0";
 
 /** A JSON-RPC answer as the Deployment sends it, for a test to change before it goes. */
 export type Reply = { result?: Record<string, any>; error?: { code: number; message: string; data?: unknown }; id?: null; status?: number };
-export type Sent = { method: string; tool?: string; sql: string; schema?: string };
+export type Sent = { method: string; tool?: string; sql: string; schema?: string; requestText?: string };
 
 export const isListing = (s: Sent) => s.tool === LIST_TABLES && s.schema === undefined;
 
@@ -43,6 +44,7 @@ export function world(
     log: [] as string[],
     errors: [] as string[],
     reportsDir: mkdtempSync(join(tmpdir(), "visibility-")),
+    runsDir: mkdtempSync(join(tmpdir(), "visibility-runs-")),
   };
   const started = w.t;
   /** The grant as the Server sees it, and how many more calls see the old one. */
@@ -82,13 +84,14 @@ export function world(
 
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if ((init?.method ?? "GET") !== "POST") return new Response(null, { status: 405 });
-    const message = JSON.parse(String(init!.body)) as { id?: number; method: string; params?: { name?: string; arguments?: { sql?: string; schema?: string } } };
+    const message = JSON.parse(String(init!.body)) as { id?: number; method: string; params?: { name?: string; arguments?: { sql?: string; schema?: string; request_text?: string } } };
     if (message.id === undefined) return new Response(null, { status: 202 });
     const sent: Sent = {
       method: message.method,
       sql: message.params?.arguments?.sql ?? "",
       ...(message.params?.name ? { tool: message.params.name } : {}),
       ...(message.params?.arguments?.schema === undefined ? {} : { schema: message.params.arguments.schema }),
+      ...(message.params?.arguments?.request_text === undefined ? {} : { requestText: message.params.arguments.request_text }),
     };
     if (sent.tool) w.calls.push({ ...sent, at: w.t - started });
     const seesGrant = sent.tool && stale > 0 ? (stale--, !granted) : granted;
@@ -108,6 +111,8 @@ export function world(
         return connectHeard(url, "an-access-token", fetch as typeof globalThis.fetch);
       },
       reportsDir: w.reportsDir,
+      runsDir: w.runsDir,
+      issued: () => ["an-access-token"],
       harnessCommit: () => "3ae637c",
       secrets: () => over.secrets ?? [],
       now: () => w.t,
@@ -127,5 +132,6 @@ export function world(
     });
   const files = () => readdirSync(w.reportsDir);
   const text = (ending: string) => readFileSync(join(w.reportsDir, files().find((f) => f.endsWith(ending))!), "utf8");
-  return Object.assign(w, { run, files, text, report: () => JSON.parse(text(".json")) as VisibilityReport });
+  const runFile = () => JSON.parse(readFileSync(join(w.runsDir, readdirSync(w.runsDir)[0]!), "utf8")) as RunFile;
+  return Object.assign(w, { fetch, run, files, text, runFile, report: () => JSON.parse(text(".json")) as VisibilityReport });
 }

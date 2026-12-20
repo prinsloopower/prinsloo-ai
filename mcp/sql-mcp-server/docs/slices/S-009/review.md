@@ -1,0 +1,193 @@
+# Review — S-009, round 1
+
+Reviewed: the uncommitted build of T-001 to T-009 against commit 6d864fa and the slice spec, by two reviewers in fresh context.
+
+Tests:
+- `npm test` → 685 passed in 88 files, 0 failed (spec reviewer).
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+## blocker — A value received in a row can reach the sign-in report and the console
+Where: bench/src/signin-run.ts:172
+Axis: spec and scope
+When a signed-in call throws, the error's message goes into the report and the printed verdict. The MCP SDK puts the Server's own text there. Reproduced: a JSON-RPC error reading "failed at row Acacia Traders" put that name in the report, which is meant to be committed. The spec says the report holds no received value.
+
+## blocker — The audit check passes over an unfinished sign-in run
+Where: bench/src/audit-check.ts:96
+Axis: spec and scope
+The run file does not say that its run stopped early, and the AI tools check is skipped when none was reached. Reproduced: a run stopped at its first query passes every check, with no marked value sent and neither AI tool tried. The run files are then deleted and the report could stand as evidence.
+
+## gap — The printed steps save the Audit records where git does not ignore them
+Where: bench/src/run-file.ts:139
+Axis: spec and scope
+`records.json` lands in the repository root. It names Staff members, and the next step commits the reports. After a failure the command does not mention this file.
+
+## gap — A row inside a listed field passes "No result row is recorded"
+Where: bench/src/audit-records.ts:30
+Axis: spec and scope
+The check reads field names, not what they hold. Reproduced: rows put in `statements[].rows`, `outcome.row_count` or `conversation_objs` pass. Nor is `deployment` compared with the run's.
+
+## gap — The Cloudflare export steps cannot be followed as printed
+Where: bench/src/run-file.ts:131
+Axis: spec and scope
+They give an address and a phrase, with no token, request body or filter, so the person reaches T-009's audit with no command to run.
+
+## gap — The settings sheet's Release cannot be matched to the evidence page
+Where: docs/security-material/README.md:25
+Axis: standards and naming
+On Azure it is a commit SHA, where the evidence page gives a version. On Cloudflare the Operator is not told where to read it. The reviewer cannot tell whether the evidence covers their Deployment.
+
+## gap — The PostgreSQL grants SQL lists tables the Agent never sees
+Where: docs/security-material/settings-sheet.md:26
+Axis: standards and naming
+The Server leaves out partitions and tables the account owns. The sheet's SQL lists both, and contradicts visibility.md. Both reviewers found this.
+
+## gap — The Azure reference page still says one record is one row
+Where: deploy/azure/operating.md:359
+Axis: standards and naming
+An Operator tracing a very long query from that page would report that it has no record.
+
+## gap — The Free plan's log allowance appears on one page only
+Where: deploy/cloudflare/guide.md:19
+Axis: standards and naming
+An Operator can choose the Free plan without being told that a busy day can lose Audit records, and the Security material's first page promises one for every Tool call.
+
+## gap — The first page says "the question's own text" for the Request text
+Where: docs/security-material/README.md:12
+Axis: standards and naming
+It reads as if the Staff member's own words are logged, which the same page denies further down.
+
+## gap — The first page uses the product's terms without defining them
+Where: docs/security-material/README.md:9
+Axis: standards and naming
+A reviewer has to guess whether Agent means Claude or the Server, and what the Host is. The domain model does not ship.
+
+## nit — A failed `docker run` puts the generated secret in the report
+Where: bench/src/unconfigured.ts:45
+Axis: spec and scope
+It belongs to a Server that never started, but a committed report would hold a secret-shaped value, and the real cause is hidden.
+
+## nit — A run that fails during start-up leaves records the next audit cannot explain
+Where: bench/src/signin-command.ts:58
+Axis: spec and scope
+
+## nit — The harness's own README does not cover the two commands
+Where: bench/README.md:1
+Axis: spec and scope
+
+## nit — The audit check loads the sign-in run's module, and the Server's app with it
+Where: bench/src/audit-check.ts:4
+Axis: standards and naming
+
+## nit — Unused members and exports
+Where: bench/src/run-file.ts:64
+Axis: standards and naming
+
+## nit — A Server that could not be stopped is passed over in silence
+Where: bench/src/signin-run.ts:229
+Axis: standards and naming
+
+## nit — A header comment names two commands where four now share the module
+Where: bench/src/startup.ts:8
+Axis: standards and naming
+
+## nit — Small repeated pieces, the interrupt handling among them
+Where: bench/src/signin-command.ts:49
+Axis: standards and naming
+
+## nit — Cross-references that go the long way round
+Where: docs/security-material/visibility.md:3
+Axis: standards and naming
+
+To check at T-004's real export: whether Workers Logs drops a record's null or empty fields. The audit check would then fail a right Deployment.
+
+Verdict: fail (2 blockers, 9 gaps, 9 nits)
+
+## Resolution of round 1
+
+Each changed test was recorded failing against the code as reviewed, before the fix.
+
+- **Received value in the report:** a failed signed-in call gives its numeric code alone, and the run's tokens are taken out of everything the command prints. `signin_run_report_holds_no_token_or_value`.
+- **Unfinished run passes:** the run file says whether the run finished, the audit check fails one that did not, and such a run prints no export steps (D-192). `signin_run_needs_both_ai_tools`, `audit_check_takes_several_run_files`, `visibility_run_codes_leave_twins_comparable`.
+- **Records file not ignored:** it is saved beside the run file, and named in the advice after a pass and a failure. `signin_run_marks_every_call_with_its_code`, `run_file_is_ignored_by_git_and_deleted_after_a_pass`.
+- **Row inside a listed field, and `deployment`:** values are checked as well as names, and each record's Deployment is compared. `audit_check_fails_unknown_fields`, `audit_check_needs_a_named_staff_member`.
+- **Cloudflare export steps:** a whole PowerShell command, from Cloudflare's documentation. Not yet tried on the real service; T-004's manual check does that. `signin_run_marks_every_call_with_its_code`.
+- **Release line:** the version, then the image tag or the Worker's version id, with where to read each.
+- **PostgreSQL grants SQL:** leaves out partitions and tables the account owns. `security_sheet_grants_sql_counts_roles_and_public`.
+- **Azure reference page:** says a long record is several rows, and gives a search that finds them. Run read-only on `sql-mcp-test`'s workspace on 2026-12-19, the search found the four rows of the two records known to be split, each pair with one time. `security_material_discloses_split_records_on_azure`.
+- **Free plan's allowance, Request text, and the words used:** on the first page, and the allowance in the README and the Cloudflare guide too. `security_index_answers_four_questions_with_links`.
+- **Nits:** six are fixed. Three are partly fixed, as round 2 found: unused exports, repeated pieces, and a Server that could not be stopped. `startup.ts` still loads the Engine's module, so the audit check does too, but no longer the app or the sign-in run.
+
+# Round 2
+
+Reviewed: the uncommitted build after rework, against commit 6d864fa and the slice spec, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 684 passed, 1 failed, of 685 (spec reviewer). The failure, `oversized_chunked_body_gets_413_while_streaming`, "socket hang up", is in code this slice does not change. Its file passed 4 of 4 when run again alone. The cause is not known. The build gate's own full run, just before, passed.
+- `npx tsc --noEmit` → passes (standards reviewer).
+- `npm run signin -- --unconfigured worker` → passes on this machine (spec reviewer).
+
+Both round 1 blockers are resolved, and so are its gaps, apart from what the first gap below adds.
+
+## gap — A record that lost a field inside a field passes as whole
+Where: bench/src/audit-records.ts:32
+Axis: spec and scope
+Reproduced: `outcome: {}`, a statement with no `sql`, and a successful query's record with no SQL at all each pass every check. A Host or Server that drops the SQL or the outcome gets a clean audit, and "Redaction holds" passes because there is nothing to search.
+
+## gap — A call answered with an error can lack its record
+Where: bench/src/run-file.ts:72
+Axis: spec and scope
+Only a call that returns is marked as needing a record. One answered with a JSON-RPC error stays "maybe", which D-191 allows only for a call that got no answer. Reproduced in a visibility run: it finished and passed, and so did the audit, with no record for that call.
+
+## gap — A stopped run between two good ones makes their audit fail
+Where: bench/src/run-file.ts:124
+Axis: spec and scope
+The person is told to delete the stopped run's file, and to export from the first run's start to the last one's end. The stopped run's records are then unexplained. An honest "no" fails the audit, and including the file fails "Every run finished". The way out is to repeat the sign-in run with both AI tools. The visibility run waits on two manual grants, so this can easily happen in T-009.
+
+## gap — The audit report cannot be tied to a release, or to the runs it covered
+Where: bench/src/audit-command.ts:11
+Axis: spec and scope
+It gives no Server version or image tag, and names each run by a time that is not the one in that run's report. The unconfigured report gives no version either. The evidence test therefore accepts any release on four of the eight lines, and an audit of one run where T-009 needs two.
+
+## nit — A number no call used is caught only as three digits in brackets
+Where: bench/src/run-file.ts:40
+Axis: spec and scope
+
+## nit — The audit report repeats an unknown field's name as it came
+Where: bench/src/audit-check.ts:44
+Axis: spec and scope
+
+## nit — D-192 is not yet confirmed
+Where: .sdlc/decisions.md:1603
+Axis: spec and scope
+
+## nit — The MS SQL Server grants SQL does not leave out Microsoft's own tables
+Where: docs/security-material/settings-sheet.md:50
+Axis: spec and scope
+
+## nit — A comment says the audit check empties the run folder
+Where: bench/src/run-file.ts:32
+Axis: standards and naming
+
+## nit — A Server that could not be stopped is still passed over on two paths
+Where: bench/src/unconfigured.ts:105
+Axis: standards and naming
+One is a Server that never answers. The other is Ctrl+C while a Server is starting. Found by reading.
+
+## nit — The Worker version command lists several, and does not say which is running
+Where: docs/security-material/README.md:42
+Axis: standards and naming
+`npx wrangler deployments status` gives only the running one.
+
+## nit — "Database account" is defined as a login, which Azure's account must not have
+Where: docs/security-material/README.md:21
+Axis: standards and naming
+
+## nit — The evidence page does not say where the full reports are
+Where: docs/security-material/evidence.md:3
+Axis: standards and naming
+
+## nit — Small repeated pieces and unneeded exports remain
+Where: bench/src/audit-records.ts:45
+Axis: standards and naming
+
+Verdict: hold (0 blockers, 4 gaps, 10 nits)

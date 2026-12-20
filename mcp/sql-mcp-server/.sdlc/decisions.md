@@ -1588,3 +1588,22 @@ Rationale: D-174 and D-188 leave these open. Those marked (critique) follow the 
 - **An Audit record nobody can account for fails the audit check.** It passes only if the person says it was someone else's use, and the report gives that answer (critique).
 - **The Operator's copy gets a summary of the results,** not the reports, which name the test Deployments' addresses (critique).
 Alternatives rejected: giving the harness Host credentials; marking against the Security material itself; adding an AI tool's name to the Audit record, which changes the Server.
+
+## D-191 — Choices made building S-009's runs and audit check
+Decided by: model | Date: 2026-12-19 | Confirmed: proposed by model, confirmed by the product owner during the build of S-009 on 2026-12-19 ("Confirm D-191") | Phase: build (S-009)
+Rationale: the spec leaves these open:
+- **A person confirms the Identity provider's issuer.** The spec wants each record's `iss` to be the Deployment's, but nothing the Server answers gives its issuer. The audit check fails if the records name more than one, then shows the one they name and asks whether it is the Deployment's `IDP_ISSUER`. Anything but yes fails.
+- **A call that got no answer may have one record or none.** It may never have reached the Server. The run file marks it, and two records for it still fail.
+- **A record with no code is matched within five minutes of its call,** nearest first. Only the visibility run's probe with no `request_text` needs this.
+- **The audit check passes over operational log lines.** They share the Host's log with Audit records. Any other line fails it as part of a split record.
+- **Each AI tool is asked a set question, which tables can be queried.** Its answer holds no row, so the search for received values is not misled by what the person typed.
+Alternatives rejected: giving the audit command the issuer as an argument, which the spec's command does not have.
+
+## D-192 — The audit check also needs every run finished and every record the Deployment's own
+Decided by: model | Date: 2026-12-19 | Confirmed: no | Phase: build (S-009)
+Rationale: review round 1 showed that an unfinished run passed the audit check. These go beyond the spec's table:
+- **"Every run finished" is a check.** The run file says whether its run finished, and one that stopped early never passes. Such a run prints no export steps: the person deletes its run file and runs it again at least five minutes later.
+- **"Each record is of this Deployment" is a check.** Each record's `deployment` is compared with the address the run used.
+- **"No result row is recorded" checks what a listed field holds,** not only its name, because a row could sit inside one.
+- **A failed signed-in call is reported by its code alone,** because the Server's words for it can quote a row.
+Alternatives rejected: writing no run file for an unfinished run, which would leave the audit check trusting whatever file it is given.

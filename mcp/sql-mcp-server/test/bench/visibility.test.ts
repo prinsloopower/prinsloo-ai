@@ -326,6 +326,37 @@ describe("S-008 the visibility run", () => {
     }
   });
 
+  it("visibility_run_codes_leave_twins_comparable", async () => {
+    // A Server that says back what it was asked passes, because the codes are all that differs between twins.
+    const echo = world({
+      change: (r, s) => (s.tool === QUERY && r.result!.isError ? ((r.result!.content[0].text += ` You asked: ${s.requestText}`), r) : r),
+    });
+    expect(await echo.run(DEPLOYMENT), echo.errors.join("\n")).toBe(0);
+    expect(passed(echo)).toEqual([true, true, true, true]);
+
+    // Every call is marked, the wake-up's included, apart from the one sent without a request_text.
+    const { code, calls } = echo.runFile();
+    expect(calls).toHaveLength(echo.calls.length);
+    const marked = echo.calls.filter((c) => c.requestText !== undefined);
+    expect(marked).toHaveLength(echo.calls.length - 1);
+    const codes = marked.map((c) => /\[([0-9a-f]{8}-\d{3})\]$/.exec(c.requestText!)?.[1]);
+    expect(codes.every((c) => c?.startsWith(code))).toBe(true);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(new Set(marked.filter((c) => c.tool === QUERY).map((c) => c.requestText!.length)).size).toBe(1);
+    expect(calls.filter((c) => c.code === null).map((c) => [c.tool, c.input])).toEqual([[LIST_TABLES, {}]]);
+    // A difference in anything else still fails.
+    const differs = world({ change: (r, s) => (s.sql.startsWith("DELETE FROM sqlmcp_test.vis_hidden") ? ((r.result!.content[0].text += " [0]"), r) : r) });
+    expect(await differs.run(DEPLOYMENT)).toBe(1);
+    expect(differs.report().checks[1]!.passed).toBe(false);
+
+    // A run that stopped still leaves the calls it made, for the audit check.
+    const stopped = world({ change: (r, s) => (s.sql.includes("FRM") ? null : r) });
+    expect(await stopped.run(DEPLOYMENT)).toBe(1);
+    expect(stopped.runFile().calls.filter((c) => c.recorded === "maybe")).toHaveLength(2);
+    expect([stopped.runFile().finished, echo.runFile().finished]).toEqual([false, true]);
+    expect(stopped.log.join("\n")).not.toContain("npm run audit");
+  });
+
   it("visibility_only_hidden_failing_twice_is_a_difference", async () => {
     const failure: Reply = { result: { content: [{ type: "text", text: DATABASE_ERROR_SENTENCE.connection }], isError: true } };
     const pair = PAIRS.find((p) => String(p.hidden.input.sql).startsWith("DELETE"))!;

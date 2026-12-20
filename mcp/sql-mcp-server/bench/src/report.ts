@@ -167,6 +167,15 @@ export function writeReport(dir: string, report: Report): { json: string; md: st
   return writeFiles(dir, `${fileTime(report.startedAt)}-${report.model}`, report, reportMarkdown(report));
 }
 
+/** One of a run's checks. `passed` is null for a check the run did not finish. */
+export type Check = { name: string; passed: boolean | null; failures: string[] };
+
+const OUTCOME = { true: "passed", false: "FAILED", null: "not finished" };
+
+/** A run's checks as a numbered list, each with what failed it. */
+export const checkLines = (checks: Check[]): string[] =>
+  checks.flatMap((c, i) => [`${i + 1}. ${c.name}: **${OUTCOME[String(c.passed) as keyof typeof OUTCOME]}**`, ...c.failures.map((f) => `   - ${f}`)]);
+
 /** A time as a report's file name holds it. */
 export const fileTime = (iso: string) => iso.replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
 

@@ -1,0 +1,93 @@
+import { readFileSync, rmSync } from "node:fs";
+import { type AuditResult, checkAudit } from "./audit-check.js";
+import { decode, readRecords } from "./audit-records.js";
+import { checkLines, fileTime, redact, writeFiles } from "./report.js";
+import { engineSuffix, type RunFile } from "./run-file.js";
+import { type Ask, type CommandDeps, type Engine, messageOf, UsageError } from "./startup.js";
+
+const USAGE = "Usage: npm run audit -- <records file> <run file> [<run file> …]";
+
+export type AuditReport = AuditResult & {
+  deploymentUrl: string;
+  engine: Engine;
+  runs: { run: RunFile["run"]; startedAt: string; endedAt: string; calls: number }[];
+  harnessCommit: string;
+  startedAt: string;
+};
+
+export type AuditCommandDeps = Pick<CommandDeps, "reportsDir" | "harnessCommit" | "now" | "log" | "error"> & { ask: Ask };
+
+/** `npm run audit`: gives the exit code, 0 only when every check passed. A pass deletes the run files. */
+export async function auditCommand(args: string[], deps: AuditCommandDeps): Promise<0 | 1 | 2> {
+  try {
+    const [recordsPath, ...runPaths] = args;
+    if (!recordsPath || runPaths.length === 0) throw new UsageError("Give the exported records file, then each run file.");
+    const runs = runPaths.map(readRun);
+    const [first] = runs as [RunFile];
+    if (runs.some((r) => r.deploymentUrl !== first.deploymentUrl || r.engine !== first.engine)) throw new UsageError("The run files are of different Deployments. Check each Deployment on its own.");
+    const { records, broken } = readRecords(decode(readFileSync(recordsPath)));
+
+    const startedAt = new Date(deps.now()).toISOString();
+    const result = await checkAudit(records, broken, runs, deps.ask);
+    const report: AuditReport = redact(
+      {
+        ...result,
+        deploymentUrl: first.deploymentUrl,
+        engine: first.engine,
+        runs: runs.map((r) => ({ run: r.run, startedAt: r.startedAt, endedAt: r.endedAt, calls: r.calls.length })),
+        harnessCommit: deps.harnessCommit(),
+        startedAt,
+      },
+      runs.flatMap((r) => r.tokens),
+    );
+    const { md } = writeFiles(deps.reportsDir, `${fileTime(startedAt)}-audit-${engineSuffix(first.engine)}`, report, auditMarkdown(report));
+    if (report.passed) for (const path of runPaths) rmSync(path);
+    deps.log(
+      `${verdict(report)}\nReport: ${md}\n${report.passed ? `The run files are deleted. Delete the records file too, because it names the Staff member: ${recordsPath}` : `The run files hold tokens, and the records file names the Staff member. Once the failure is understood, delete them: ${[...runPaths, recordsPath].join(", ")}`}`,
+    );
+    return report.passed ? 0 : 1;
+  } catch (e) {
+    if (e instanceof UsageError) {
+      deps.error(`${e.message}\n${USAGE}`);
+      return 2;
+    }
+    deps.error(`The audit check could not run: ${messageOf(e)}`);
+    return 1;
+  }
+}
+
+function readRun(path: string): RunFile {
+  let file: Partial<RunFile>;
+  try {
+    file = JSON.parse(readFileSync(path, "utf8")) as Partial<RunFile>;
+  } catch (e) {
+    // The parser's own message can quote the file, which holds tokens.
+    throw new Error(`${path} could not be read as a run file${(e as { code?: string }).code ? ` (${(e as { code?: string }).code})` : ""}`);
+  }
+  if (!file?.code || !file.deploymentUrl || !file.engine || typeof file.finished !== "boolean" || ![file.calls, file.aiTools, file.received, file.literals, file.tokens].every(Array.isArray)) throw new Error(`${path} is not a run file`);
+  return file as RunFile;
+}
+
+const verdict = (r: AuditResult) => `${r.records} Audit records for ${r.calls} signed-in Tool calls. ${r.passed ? "Every check passed." : "FAILED."}`;
+
+/** The same report for reading on GitHub; its first line gives the counts and the verdict. */
+function auditMarkdown(r: AuditReport): string {
+  return [
+    verdict(r),
+    "",
+    `# Audit check — ${r.startedAt}`,
+    "",
+    `- Deployment: ${r.deploymentUrl}`,
+    `- Engine: ${r.engine}`,
+    ...r.runs.map((run) => `- Checked: the ${run.run} run of ${run.startedAt} to ${run.endedAt}, ${run.calls} calls`),
+    ...r.aiTools.map((t) => `- Records holding ${t.name}'s code: ${t.records}`),
+    ...(r.unexplained.ids.length === 0
+      ? []
+      : [`- Records that match nothing: ${r.unexplained.ids.join(", ")}. Someone else's use, by the person's word: ${{ true: "yes", false: "no", null: "not said" }[String(r.unexplained.someoneElses) as "true" | "false" | "null"]}`]),
+    `- Harness commit: ${r.harnessCommit}`,
+    "",
+    "## Checks",
+    "",
+    ...checkLines(r.checks),
+  ].join("\n") + "\n";
+}

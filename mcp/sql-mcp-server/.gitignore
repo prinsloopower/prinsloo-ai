@@ -5,6 +5,7 @@ node_modules/
 .env*
 dist/
 bench/.signin.json
+bench/.runs/
 /wrangler.*.jsonc
 /*.base.bicepparam
 /*.app.bicepparam

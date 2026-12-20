@@ -1,8 +1,9 @@
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { connectHeard } from "../../bench/src/server.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { connectHeard, connectServer } from "../../bench/src/server.js";
+import { signInCommand } from "../../bench/src/signin-command.js";
 import { visibilityCommand, type VisibilityReport } from "../../bench/src/visibility-command.js";
 import { GRANT, REVOKE } from "../../bench/src/visibility-probes.js";
 import { createApp, type Deps } from "../../src/app.js";
@@ -16,6 +17,7 @@ import { READER } from "../mssql/connection.js";
 import { nodeQueryEngine } from "../query/node-parser.js";
 import { baseEnv, Clock, FakeIdentityProvider, type Harness, ORIGIN, signIn } from "../signin/helpers.js";
 import { BENCH, dropPostgres, freshMssqlBench, freshPostgres, mssqlAdmin, mssqlReader, mssqlReaderUrl, postgresRows, postgresUrl, SAMPLE_MSSQL, SAMPLE_POSTGRES } from "./bench-databases.js";
+import { auditRun, logAnalytics, workersLogs } from "./fake-audit.js";
 import { TAG } from "./fake-deployment.js";
 
 // The visibility fixtures and the run against the app itself, on both Engines in Docker, each in a
@@ -64,7 +66,7 @@ afterAll(async () => {
   await dropPostgres(PG);
 });
 
-/** The app as its platform's adapter builds it, with the project test Deployments' Boundary, and one Staff member signed in. */
+/** The app as its platform's adapter builds it, with the project test Deployments' Boundary, and a Staff member who can sign in. */
 async function deployment(name: EngineName) {
   const clock = new Clock();
   clock.t = Date.now();
@@ -72,18 +74,26 @@ async function deployment(name: EngineName) {
   const idp = await FakeIdentityProvider.create(clock);
   const app = createApp({ ...ENGINES[name].deps(), env, fetch: idp.fetch, now: clock.now });
   const h: Harness = { app: { request: (input, init) => app.request(input ?? "", init) }, idp, clock, staffSeen: [] };
-  const token = (await signIn(h)).access_token;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => h.app.request(new Request(input, init));
-  return connectHeard(ORIGIN, token, fetch);
+  return { fetch: fetch as typeof globalThis.fetch, signIn: async () => (await signIn(h)).access_token };
 }
+type Deployed = Awaited<ReturnType<typeof deployment>>;
 
 /** The whole command, with the test as the Database administrator. */
-async function visibilityRun(name: EngineName) {
+async function visibilityRun(name: EngineName, at?: Deployed) {
+  const { fetch, signIn: enter } = at ?? (await deployment(name));
+  const issued: string[] = [];
+  const runsDir = mkdtempSync(join(tmpdir(), "visibility-int-runs-"));
   const reportsDir = mkdtempSync(join(tmpdir(), "visibility-int-"));
   const said: string[] = [];
   const code = await visibilityCommand([ORIGIN, ...ENGINES[name].args], {
-    connect: () => deployment(name),
+    connect: async () => {
+      issued.push(await enter());
+      return connectHeard(ORIGIN, issued[0]!, fetch);
+    },
     reportsDir,
+    runsDir,
+    issued: () => issued,
     harnessCommit: () => "test",
     secrets: () => [],
     now: Date.now,
@@ -96,7 +106,66 @@ async function visibilityRun(name: EngineName) {
     interrupted: new Promise<never>(() => {}),
   });
   const json = readdirSync(reportsDir).find((f) => f.endsWith(".json"));
-  return { code, said, report: json ? (JSON.parse(readFileSync(join(reportsDir, json), "utf8")) as VisibilityReport) : undefined };
+  return {
+    code,
+    said,
+    runPath: () => join(runsDir, readdirSync(runsDir)[0]!),
+    report: json ? (JSON.parse(readFileSync(join(reportsDir, json), "utf8")) as VisibilityReport) : undefined,
+  };
+}
+
+/** The sign-in run, with a scripted MCP client as Claude and as ChatGPT: it signs in anew and makes two calls for one question. */
+async function signInRun(name: EngineName, { fetch, signIn: enter }: Deployed) {
+  const said: string[] = [];
+  const runsDir = mkdtempSync(join(tmpdir(), "signin-int-runs-"));
+  const code = await signInCommand([ORIGIN, ...ENGINES[name].args], {
+    fetch,
+    signIn: async () => ({ accessToken: await enter() }),
+    ask: async () => {
+      const given = said.join("\n").match(/CHECK-[0-9A-F]{8}/g)!.at(-1)!;
+      const client = await connectServer(ORIGIN, await enter(), fetch);
+      const request_text = `Which regions are there? ${given}`;
+      const listing = await client.call("list_tables", { request_text });
+      const answer = await client.call("query", { request_text, sql: "SELECT r.name FROM sqlmcp_test.regions AS r" });
+      await client.close();
+      return listing.isError || answer.isError ? "no" : "yes";
+    },
+    interrupted: new Promise<never>(() => {}),
+    reportsDir: mkdtempSync(join(tmpdir(), "signin-int-")),
+    runsDir,
+    harnessCommit: () => "test",
+    secrets: () => [],
+    now: Date.now,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    log: (line) => said.push(line),
+    error: (line) => said.push(line),
+    startUnconfigured: () => () => Promise.reject(new Error("not started here")),
+  });
+  return { code, said, runPath: () => join(runsDir, readdirSync(runsDir)[0]!) };
+}
+
+/** Both runs against one Deployment, then one audit check of what the app itself wrote, as its Host would export it. */
+async function runsAndAuditPass(name: EngineName, exported: typeof logAnalytics) {
+  const lines: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((line: unknown) => void lines.push(String(line)));
+  let signedIn: Awaited<ReturnType<typeof signInRun>>;
+  let visibility: Awaited<ReturnType<typeof visibilityRun>>;
+  try {
+    const at = await deployment(name);
+    signedIn = await signInRun(name, at);
+    visibility = await visibilityRun(name, at);
+  } finally {
+    log.mockRestore();
+  }
+  expect(signedIn.code, signedIn.said.join("\n")).toBe(0);
+  expect(visibility.code, visibility.said.join("\n")).toBe(0);
+  const records = lines.map((l) => JSON.parse(l) as Record<string, unknown>);
+  const audit = await auditRun(exported(records), [signedIn.runPath(), visibility.runPath()]);
+  expect(audit.code, audit.log + (audit.files().length > 0 ? audit.text(".md") : "")).toBe(0);
+  // Nothing was left for the person to explain: they were asked only about the Identity provider.
+  expect(audit.asked).toHaveLength(1);
+  expect(audit.report()).toMatchObject({ passed: true, aiTools: [{ name: "Claude", records: 2 }, { name: "ChatGPT", records: 2 }], unexplained: { ids: [] } });
+  expect(audit.report().records).toBe(audit.report().calls + 4);
 }
 
 /** The whole run passes on the app itself, with every hidden probe refused for being hidden. */
@@ -153,4 +222,10 @@ describe("S-008 the visibility run on the app itself", () => {
   it("visibility_run_passes_on_postgres", () => runPasses("postgres"), 120_000);
 
   it("visibility_run_passes_on_mssql", () => runPasses("mssql"), 120_000);
+});
+
+describe("S-009 the runs and the audit check on the app itself", () => {
+  it("runs_and_audit_pass_on_postgres", () => runsAndAuditPass("postgres", workersLogs), 120_000);
+
+  it("runs_and_audit_pass_on_mssql", () => runsAndAuditPass("mssql", logAnalytics), 120_000);
 });

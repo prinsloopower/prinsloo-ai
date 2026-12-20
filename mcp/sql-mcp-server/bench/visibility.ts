@@ -2,9 +2,9 @@
  * The visibility run (S-008): `npm run visibility -- <deployment-url> [--image-tag <tag>]`.
  * Needs a browser for the first Sign-in, and the Database administrator for two statements.
  */
-import { createInterface } from "node:readline/promises";
-import { machine } from "./src/machine.js";
+import { interruptible, machine, terminalAsk } from "./src/machine.js";
 import { credentialsInUse } from "./src/report.js";
+import { RUNS_DIR } from "./src/run-file.js";
 import { connectHeard } from "./src/server.js";
 import { signIn } from "./src/signin.js";
 import { visibilityCommand } from "./src/visibility-command.js";
@@ -12,10 +12,8 @@ import { visibilityCommand } from "./src/visibility-command.js";
 const { signInDeps, ...here } = machine();
 const issued: string[] = [];
 
-// The first Ctrl+C stops the run, which then says what is left to undo. A second ends the process at once.
-let interrupt: () => void = () => {};
-const interrupted = new Promise<never>((_, reject) => (interrupt = () => reject(new Error("interrupted"))));
-process.once("SIGINT", interrupt);
+const { interrupt, interrupted } = interruptible();
+const ask = terminalAsk(interrupt);
 
 process.exitCode = await visibilityCommand(process.argv.slice(2), {
   ...here,
@@ -26,18 +24,9 @@ process.exitCode = await visibilityCommand(process.argv.slice(2), {
     return connectHeard(deploymentUrl, session.accessToken, fetch);
   },
   secrets: () => [...credentialsInUse(process.env, signInDeps.cachePath), ...issued],
-  waitForEnter: async (message) => {
-    const terminal = createInterface({ input: process.stdin, output: process.stdout });
-    // The terminal takes Ctrl+C for itself while it waits for a line.
-    terminal.once("SIGINT", interrupt);
-    const closed = new Promise<never>((_, reject) => terminal.once("close", () => reject(new Error("there is no terminal to press Enter in"))));
-    try {
-      await Promise.race([terminal.question(`${message}\n`), closed]);
-    } finally {
-      closed.catch(() => {});
-      terminal.close();
-    }
-  },
+  issued: () => issued,
+  runsDir: RUNS_DIR,
+  waitForEnter: async (message) => void (await ask(message)),
   interrupted,
 });
 // An interrupted Sign-in can leave its listener open. Nothing is left to wait for.

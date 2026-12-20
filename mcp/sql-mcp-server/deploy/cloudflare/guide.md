@@ -16,7 +16,7 @@ Have these to hand:
 
 **Which Workers plan.** Workers Free runs the Server and is enough to try it. Use Workers Paid for real use. Free limits CPU time per request and requests per day, and a busy Deployment will meet those limits.
 
-**Audit record retention.** Every Tool call writes an Audit record to Workers Logs, which keeps it 3 days on Free and 7 on Paid. That period cannot be changed, and the records cannot leave Cloudflare while staying on the Host. If your policy needs Audit records kept longer, this Deployment cannot meet it: stop here.
+**Audit record retention.** Every Tool call writes an Audit record to Workers Logs, which keeps it 7 days. That period cannot be changed, and the records cannot leave Cloudflare while staying on the Host. If your policy needs Audit records kept longer, this Deployment cannot meet it: stop here. The Free plan can lose Audit records on a busy day too, because Cloudflare stops taking in logs once the day's allowance is used. If every record must be kept, use Workers Paid.
 
 Then get the code:
 
@@ -167,7 +167,7 @@ Send Staff members [staff.md](staff.md), with the address `https://<worker>.<sub
   npm run setup -- deploy
   ```
 
-**Audit records.** In the Cloudflare dashboard, open **Workers & Pages**, then your Worker, then **Observability**. Filter on `$metadata.type` equals `cf-worker` and `type` equals `audit`. Workers Logs splits each record into fields, so a text search for `"type":"audit"` finds nothing. Records are kept 3 days on Free and 7 on Paid (section 1). Above 5 billion log lines a day across the account, Workers Logs keeps only a sample and could drop Audit records without trace. On an account shared with busy Workers, watch the daily volume.
+**Audit records.** In the Cloudflare dashboard, open **Workers & Pages**, then your Worker, then **Observability**. Filter on `$metadata.type` equals `cf-worker` and `type` equals `audit`. Workers Logs splits each record into fields, so a text search for `"type":"audit"` finds nothing. Records are kept 7 days (section 1). On Workers Free, no more are taken in once the day's allowance is used. Above 5 billion log lines a day across the account, Workers Logs keeps only a sample and could drop Audit records without trace. On an account shared with busy Workers, watch the daily volume.
 
 **Monitoring.** Nothing in the Server pages anyone, and setup sets no alert up. For each signal below, this is where to watch it and when to call a human. This project has not found a Cloudflare notification for any of them, so save each Workers Logs query in **Observability** and check it, or point your own tooling at it.
 - **`/healthz`:** an external HTTPS uptime monitor on `https://<worker>.<subdomain>.workers.dev/healthz`, because Cloudflare cannot run a health probe for a Worker. Call a human at 3 failures in a row (90 s).

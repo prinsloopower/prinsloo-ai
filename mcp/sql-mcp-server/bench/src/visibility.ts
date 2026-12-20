@@ -1,4 +1,6 @@
 import { REFUSED_QUERY, type Server, type ServerResult } from "./harness.js";
+import type { Check } from "./report.js";
+import { withoutCallCodes } from "./run-file.js";
 import { type Engine, isDatabaseError } from "./startup.js";
 import { type Call, catalogs, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, SINGLES } from "./visibility-probes.js";
 
@@ -9,8 +11,6 @@ export type HeardServer = Server & { heard: string[] };
 export type Finding = { name: string; where: string };
 /** One exchange: the input sent, every body received for it, and the Hidden names in those. */
 export type ProbeRecord = { id: string; tool: string | null; input: Record<string, unknown> | null; received: string[]; hidden: Finding[] };
-/** `passed` is null for a check the run did not finish. */
-export type Check = { name: string; passed: boolean | null; failures: string[] };
 export type VisibilityResult = {
   /** The PRD's two figures. The second is null until both grant changes were tried. */
   hiddenNamesReceived: number;
@@ -162,8 +162,8 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
   };
 }
 
-/** Answers a run compares carry a reference each, which is the only thing allowed to differ. */
-const unreferenced = (text: string) => text.replace(/ \(reference [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\)/g, "");
+/** Answers a run compares may differ only in the reference each carries, and in its call's code if it says that back. */
+const unreferenced = (text: string) => withoutCallCodes(text).replace(/ \(reference [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\)/g, "");
 
 const parsed = (body: string): unknown => {
   try {

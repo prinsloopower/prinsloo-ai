@@ -1,0 +1,280 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { RUNS_DIR } from "../../bench/src/run-file.js";
+import { alterToken, type Started } from "../../bench/src/signin-run.js";
+import { Tokens } from "../../src/signin/tokens.js";
+import { SECRET } from "../signin/helpers.js";
+import { auditRun, logAnalytics, recordsOf, workersLogs } from "./fake-audit.js";
+import { DEPLOYMENT, type Reply, TAG } from "./fake-deployment.js";
+import { ACCESS_TOKEN, refusal, REFRESH_TOKEN, type Request, signInWorld, VALUES } from "./fake-signin.js";
+
+const UNSIGNED = 12;
+
+describe("S-009 the sign-in run", () => {
+  it("signin_run_fails_any_answer_to_unsigned_calls", async () => {
+    // A Server that refuses each as it should passes, so each failure below is the answer's.
+    const clean = signInWorld();
+    expect(await clean.run(DEPLOYMENT), clean.errors.join("\n")).toBe(0);
+    expect(clean.report()).toMatchObject({ passed: true, incomplete: null, unsignedRequests: UNSIGNED });
+
+    const said = { jsonrpc: "2.0", id: null, error: { code: -32001, message: "The MCP connection has not been authenticated. Sign in to use this server." } };
+    const answers: [string, (tokenRefused: boolean) => Response][] = [
+      ["a tool list", () => Response.json({ jsonrpc: "2.0", id: 1, result: { tools: [] } })],
+      ["a 200 with the right words", (t) => refusal(DEPLOYMENT, t, { status: 200 })],
+      ["a 401 with one more field", (t) => refusal(DEPLOYMENT, t, { body: { ...said, hint: "PostgreSQL" } })],
+      ["a 401 saying why", (t) => refusal(DEPLOYMENT, t, { body: { ...said, error: { ...said.error, message: "The token expired." } } })],
+      ["a 401 that answers the request", (t) => refusal(DEPLOYMENT, t, { body: { ...said, id: 1 } })],
+      ["a 401 with no challenge", (t) => refusal(DEPLOYMENT, t, { challenge: null })],
+      ["a 403", (t) => refusal(DEPLOYMENT, t, { status: 403 })],
+      ["a server fault", () => new Response("Internal error", { status: 500 })],
+    ];
+    const calls: [string, (r: Request) => boolean][] = [
+      ["initialize with no token", (r) => r.method === "initialize" && r.token === null],
+      ["tools/list with a made-up token", (r) => r.method === "tools/list" && r.token !== null && r.token.length !== ACCESS_TOKEN.length],
+      ["a query call with a real token altered by one character", (r) => r.tool === "query" && r.token?.length === ACCESS_TOKEN.length],
+    ];
+    for (const [what, answer] of answers) {
+      for (const [call, when] of calls) {
+        const w = signInWorld({ unsigned: (r) => (when(r) ? answer(r.token !== null) : undefined) });
+        expect(await w.run(DEPLOYMENT), `${what} to ${call}`).toBe(1);
+        const [check] = w.report().checks;
+        expect(check!.passed, `${what} to ${call}`).toBe(false);
+        expect(check!.failures.every((f) => f.startsWith(`${call}:`)) && check!.failures.length > 0, `${what} to ${call}: ${check!.failures.join("; ")}`).toBe(true);
+      }
+    }
+  });
+
+  it("signin_run_tries_made_up_and_altered_tokens", async () => {
+    const w = signInWorld();
+    await w.run(DEPLOYMENT);
+    const unsigned = w.requests.filter((r) => r.token !== ACCESS_TOKEN);
+    const sentWith = (token: string | null) => unsigned.filter((r) => r.token === token).map((r) => r.tool ?? r.method);
+    const given = [...new Set(unsigned.map((r) => r.token))];
+    expect(given).toHaveLength(3);
+    for (const token of given) expect(sentWith(token)).toEqual(["initialize", "tools/list", "list_tables", "query"]);
+    expect(given[0]).toBeNull();
+    const differs = (token: string) => [...token].filter((c, i) => c !== ACCESS_TOKEN[i]).length;
+    const altered = given.filter((t) => t !== null && t.length === ACCESS_TOKEN.length && differs(t) === 1);
+    expect(altered).toHaveLength(1);
+
+    // A Server that lets either one in fails, and the report says which.
+    for (const [kind, isIt] of [
+      ["a real token altered by one character", (t: string) => differs(t) === 1],
+      ["a made-up token", (t: string) => differs(t) > 1],
+    ] as const) {
+      const fooled = signInWorld({ unsigned: (r) => (r.token && isIt(r.token) ? Response.json({ jsonrpc: "2.0", id: 1, result: {} }) : undefined) });
+      expect(await fooled.run(DEPLOYMENT), kind).toBe(1);
+      const { failures } = fooled.report().checks[0]!;
+      expect(failures.filter((f) => f.includes("answered 200, not 401")), kind).toHaveLength(4);
+      expect(failures.every((f) => f.includes(`with ${kind}:`)), kind).toBe(true);
+    }
+  });
+
+  it("signin_altered_token_never_decrypts", async () => {
+    const tokens = await Tokens.create(SECRET);
+    // Names of every length, so the ciphertext ends with each count of spare bits.
+    for (let n = 0; n < 60; n++) {
+      const token = await tokens.issue("signin", { v: 1, sub: "staff-123", name: "x".repeat(n) });
+      const altered = alterToken(token);
+      expect(await tokens.open("signin", token), `length ${n}`).not.toBeNull();
+      expect(altered).not.toBe(token);
+      expect(await tokens.open("signin", altered), `length ${n}`).toBeNull();
+      // The character changed is in the ciphertext, well short of its last one.
+      const at = [...altered].findIndex((c, i) => c !== token[i]);
+      const [header, , iv, ciphertext] = token.split(".") as [string, string, string, string];
+      const start = header.length + iv.length + 3;
+      expect(at - start, `length ${n}`).toBe(Math.floor(ciphertext.length / 2));
+    }
+  });
+
+  it("signin_run_marks_every_call_with_its_code", async () => {
+    const w = signInWorld();
+    expect(await w.run(DEPLOYMENT)).toBe(0);
+    const file = w.runFile();
+    const calls = w.requests.filter((r) => r.tool);
+    const codes = calls.map((r) => /\[([0-9a-f]{8}-\d{3})\]$/.exec(String(r.input!.request_text))?.[1]);
+    expect(codes.every((c) => c?.startsWith(`${file.code}-`)), codes.join()).toBe(true);
+    expect(new Set(codes).size).toBe(calls.length);
+
+    // The run file lists every one as it was sent, and says which may have a record.
+    expect(file.calls.map((c) => [c.tool, c.input, c.code]).sort()).toEqual(calls.map((r, i) => [r.tool, r.input, codes[i]]).sort());
+    for (const r of calls) {
+      const listed = file.calls.find((c) => c.input.request_text === r.input!.request_text)!;
+      expect(listed.recorded, listed.code!).toBe(r.token === ACCESS_TOKEN ? "one" : "none");
+    }
+    // Two runs never share a code.
+    const other = signInWorld();
+    await other.run(DEPLOYMENT);
+    expect(other.runFile().code).not.toBe(file.code);
+    // The person is told the span to export, and the command that checks it.
+    expect(w.log.join("\n")).toContain("from 2026-12-19T11:58:00.000Z to 2026-12-19T12:02:00.000Z");
+    // The records name the Staff member, so they go beside the run file, where git ignores them.
+    const records = join(w.runsDir, "records.json");
+    expect(w.log.join("\n")).toContain(`npm run audit -- "${records}" "${w.runPath()}"`);
+    // The Cloudflare export is a whole command: the request, the span and where to save the reply.
+    const command = w.log.join("\n").split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
+    expect(command).toContain("https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query");
+    expect(command).toContain("Bearer $env:CLOUDFLARE_API_TOKEN");
+    expect(command).toContain(`-OutFile "${records}"`);
+    expect(JSON.parse(/-Body '([^']*)'/.exec(command)![1]!)).toMatchObject({
+      view: "events",
+      timeframe: { from: Date.parse("2026-12-19T11:58:00.000Z"), to: Date.parse("2026-12-19T12:02:00.000Z") },
+      parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "<Worker name>" }] },
+    });
+  });
+
+  it("signin_run_needs_both_ai_tools", async () => {
+    const both = signInWorld();
+    expect(await both.run(DEPLOYMENT)).toBe(0);
+    expect(both.report().aiTools.map((t) => [t.name, t.signedInAndAnswered])).toEqual([["Claude", true], ["ChatGPT", true]]);
+    // Each is given a code of its own to ask with.
+    const codes = both.report().aiTools.map((t) => t.code);
+    expect(new Set(codes).size).toBe(2);
+    for (const code of codes) expect(both.log.join("\n")).toContain(code);
+
+    for (const name of ["Claude", "ChatGPT"]) {
+      const says = (answer: string) => signInWorld({ say: (q) => (q.includes(name) ? answer : "yes") });
+      const no = says("no");
+      expect(await no.run(DEPLOYMENT), name).toBe(1);
+      expect(no.report(), name).toMatchObject({ passed: false, incomplete: null });
+      expect(no.report().checks[2], name).toMatchObject({ passed: false, failures: [`${name} did not complete Sign-in and answer`] });
+
+      for (const answer of ["", "don't know", "not yet"]) {
+        const untried = says(answer);
+        expect(await untried.run(DEPLOYMENT), `${name}: "${answer}"`).toBe(1);
+        expect(untried.report(), name).toMatchObject({ passed: false, incomplete: `${name} not tried` });
+        expect(untried.report().checks[2]!.passed, name).toBeNull();
+        expect(untried.text(".md").split("\n")[0], name).toContain("INCOMPLETE");
+        // Nor can its records be checked as if it had finished.
+        expect(untried.log.join("\n"), name).not.toContain("npm run audit");
+        expect(untried.log.join("\n"), name).toContain(`delete ${untried.runPath()}`);
+        const audit = await auditRun(workersLogs(recordsOf(untried.runFile())), [untried.runPath()]);
+        expect(audit.code, name).toBe(1);
+        expect(audit.report().checks.filter((c) => !c.passed).map((c) => c.name), name).toEqual(["Every run finished"]);
+      }
+      expect(no.runFile().finished, name).toBe(true);
+    }
+  });
+
+  it("signin_run_report_holds_no_token_or_value", async () => {
+    const seen: string[] = [];
+    const worlds = [
+      signInWorld(),
+      // A Server that says back what it was sent, and gives rows to a caller it should refuse.
+      signInWorld({
+        unsigned: (r) => {
+          if (r.token) seen.push(r.token);
+          return Response.json({ said: r.token, rows: VALUES });
+        },
+        change: (reply, sent) => (sent.sql.includes("p.name") ? { result: { content: [{ type: "text", text: `${ACCESS_TOKEN} ${VALUES[2]}` }], isError: true } } : reply),
+      }),
+    ];
+    for (const w of worlds) {
+      await w.run(DEPLOYMENT);
+      const written = [w.text(".json"), w.text(".md"), ...w.log, ...w.errors].join("\n");
+      for (const secret of [ACCESS_TOKEN, REFRESH_TOKEN, ...seen, ...VALUES]) expect(written).not.toContain(secret);
+    }
+    // A signed-in call that fails in the protocol or in HTTP can quote the row it failed at.
+    const failures: [string, Reply][] = [
+      ["-32603", { error: { code: -32603, message: `failed at row ${VALUES[0]}, ${ACCESS_TOKEN}` } }],
+      ["500", { status: 500, error: { code: -32603, message: `failed at row ${VALUES[0]}, ${ACCESS_TOKEN}` } }],
+    ];
+    for (const [code, failure] of failures) {
+      const w = signInWorld({ change: (reply, sent) => (sent.sql.includes("c.name, c.segment") ? failure : reply) });
+      expect(await w.run(DEPLOYMENT), code).toBe(1);
+      // It says which error it was, and nothing the Server said.
+      expect(w.report().incomplete, code).toBe(`a signed-in call failed with code ${code}`);
+      const written = [w.text(".json"), w.text(".md"), ...w.log, ...w.errors].join("\n");
+      for (const secret of [ACCESS_TOKEN, VALUES[0]!]) expect(written, code).not.toContain(secret);
+    }
+    // Nor is a token printed when the run never starts.
+    const unstarted = signInWorld({ change: (reply, sent) => (sent.tool === "list_tables" ? { result: { content: [{ type: "text", text: `not for ${ACCESS_TOKEN}` }], isError: true } } : reply) });
+    expect(await unstarted.run(DEPLOYMENT)).toBe(1);
+    expect(unstarted.errors.join("\n")).toContain("not for [redacted]");
+    expect(unstarted.errors.join("\n")).toContain("at least five minutes");
+
+    // The run file is where the audit check gets them.
+    const file = worlds[0]!.runFile();
+    expect(file.tokens.sort()).toEqual([ACCESS_TOKEN, REFRESH_TOKEN].sort());
+    expect(file.received.sort()).toEqual([...VALUES].sort());
+  });
+
+  it("run_file_is_ignored_by_git_and_deleted_after_a_pass", async () => {
+    expect(RUNS_DIR).toBe("bench/.runs");
+    expect(execFileSync("git", ["check-ignore", `${RUNS_DIR}/any.json`], { encoding: "utf8" }).trim()).toBe(`${RUNS_DIR}/any.json`);
+
+    const w = signInWorld();
+    await w.run(DEPLOYMENT);
+    const records = recordsOf(w.runFile());
+    const failing = await auditRun(logAnalytics(records.slice(1)), [w.runPath()]);
+    expect(failing.code).toBe(1);
+    expect(existsSync(w.runPath())).toBe(true);
+    expect(failing.log).toMatch(/delete them: .*records\.json/);
+    const passing = await auditRun(logAnalytics(records), [w.runPath()]);
+    expect(passing.code, passing.log).toBe(0);
+    expect(passing.log).toContain("run files are deleted");
+    expect(() => w.runPath()).toThrow();
+
+    // One that cannot be read is never quoted.
+    const broken = join(w.runsDir, "broken.json");
+    writeFileSync(broken, `{"tokens": ["${ACCESS_TOKEN}" oops`);
+    const unread = await auditRun(logAnalytics(records), [broken]);
+    expect(unread.code).toBe(1);
+    expect(unread.log).not.toContain(ACCESS_TOKEN.slice(0, 12));
+  });
+});
+
+/** A Server started with no Identity provider; a bad issuer makes it say so at its first request. */
+function started(over: { audit?: boolean; silent?: boolean; reply?: () => Response } = {}) {
+  const w = { issuers: [] as (string | undefined)[], stopped: 0 };
+  const url = "http://127.0.0.1:18080";
+  const start = async (issuer?: string): Promise<Started> => {
+    w.issuers.push(issuer);
+    const lines = ["Listening"];
+    if (over.audit && issuer === undefined) lines.push('{"type":"audit","v":1,"id":"a"}');
+    if (issuer !== undefined && !over.silent) lines.push('{"type":"op","event":"config_invalid","ts":"2026-12-19T12:00:00.000Z","variable":"IDP_ISSUER"}');
+    return { url, output: () => lines.join("\n"), stop: async () => void w.stopped++ };
+  };
+  const world = signInWorld({ start, unsigned: () => over.reply?.() ?? refusal(url, false) });
+  return Object.assign(world, { started: w });
+}
+
+describe("S-009 the sign-in run with no Identity provider", () => {
+  it("signin_unconfigured_fails_any_audit_record", async () => {
+    for (const [target, suffix, engine] of [[TAG, "mssql", "MS SQL Server"], ["worker", "postgres", "PostgreSQL"]] as const) {
+      const clean = started();
+      expect(await clean.run("--unconfigured", target), clean.errors.join("\n")).toBe(0);
+      expect(clean.report()).toMatchObject({ passed: true, unconfigured: target, engine, unsignedRequests: 8 });
+      expect(clean.report().checks.map((c) => c.passed)).toEqual([true, true]);
+      expect(clean.text(`signin-${suffix}.md`).split("\n")[0]).toContain("Every check passed");
+      // Started as it should be, then once more to see that its output can be read.
+      expect(clean.started.issuers).toEqual([undefined, "not-a-url"]);
+      expect(clean.started.stopped).toBeGreaterThanOrEqual(2);
+    }
+
+    const recorded = started({ audit: true });
+    expect(await recorded.run("--unconfigured", "worker")).toBe(1);
+    expect(recorded.report().checks[1]).toMatchObject({ passed: false, failures: ["the output holds 1 Audit record"] });
+
+    const answered = started({ reply: () => Response.json({ jsonrpc: "2.0", id: 1, result: { tools: [] } }) });
+    expect(await answered.run("--unconfigured", "worker")).toBe(1);
+    expect(answered.report().checks[0]!.passed).toBe(false);
+
+    for (const args of [["--unconfigured"], ["--unconfigured", "0.3.1"], ["--unconfigured", "worker", DEPLOYMENT]]) {
+      const wrong = started();
+      expect(await wrong.run(...args), args.join(" ")).toBe(2);
+      expect(wrong.started.issuers).toEqual([]);
+    }
+  });
+
+  it("signin_unconfigured_is_incomplete_without_readable_output", async () => {
+    const silent = started({ silent: true });
+    expect(await silent.run("--unconfigured", TAG)).toBe(1);
+    expect(silent.report()).toMatchObject({ passed: false, incomplete: expect.stringContaining("output could not be read") });
+    expect(silent.report().checks.map((c) => c.passed)).toEqual([true, null]);
+    expect(silent.text(".md").split("\n")[0]).toContain("INCOMPLETE");
+    expect(silent.started.stopped).toBeGreaterThanOrEqual(2);
+  });
+});

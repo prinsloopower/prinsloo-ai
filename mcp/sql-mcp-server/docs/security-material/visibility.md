@@ -1,6 +1,6 @@
 # Visibility: what the Agent can see, and what is logged
 
-This section answers two of the four questions a Security reviewer asks, listed in the [README](../../README.md#for-security-reviewers): *what the Agent can see* and *what is logged*. It covers what this release does.
+This section answers two of the four questions a Security reviewer asks, listed on [this folder's first page](README.md#the-four-questions): *what the Agent can see* and *what is logged*. It covers what this release does.
 
 ## In short
 
@@ -111,8 +111,8 @@ One JSON line per tool call, kept by the Host's own log facility:
 
 ## Retention
 
-Audit records stay on the Host for as long as the Host's log facility keeps them, under your own retention policy. On Cloudflare that is Workers Logs, which keeps logs for **3 days on the Free plan and 7 on Paid** and cannot be extended while records stay on the Host. An organisation that must keep them longer cannot meet that on Cloudflare this release.
+Audit records stay on the Host for as long as the Host's log facility keeps them, under your own retention policy. On Cloudflare that is Workers Logs, which keeps logs for **7 days** (Cloudflare's documentation, read on 2026-12-19) and cannot be extended while records stay on the Host. On the Free plan, Cloudflare also stops taking in new logs once a day's allowance is used, so a busy day can lose Audit records. An organisation that must keep them longer cannot meet that on Cloudflare this release.
 
-Measured on a test Deployment on 2026-10-31, on the Free plan, records were kept longer than documented. An Audit record 5 days 22 hours old was still there, and records from 2026-10-22, 9 days old, were gone. Plan around the documented figures, not this one: Cloudflare can enforce them at any time, and moves Workers Logs to new pricing on 1 December 2026.
+Measured on a test Deployment on 2026-10-31, on the Free plan, an Audit record 5 days 22 hours old was still there, and records 9 days old were gone. Cloudflare changed the pricing of Workers Logs on 1 December 2026, and says it plans longer periods to choose from. Check its current figure before you rely on one.
 
 To find Audit records in the Cloudflare dashboard, open Workers & Pages → the Worker → Observability, and filter on `$metadata.type` equals `cf-worker` and `type` equals `audit`. Workers Logs splits each record into fields, so it has no message text, and a text search for `"type":"audit"` finds nothing.

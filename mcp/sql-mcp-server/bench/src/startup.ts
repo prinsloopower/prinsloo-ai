@@ -5,7 +5,21 @@ import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
 import type { Server } from "./harness.js";
 
-/** What the benchmark and the visibility run share: their arguments, and what each settles before it measures. */
+/** What the commands that use a Deployment share: their arguments, how they ask, and what each settles before it measures. */
+
+/** Asks the person something, and gives what they typed. */
+export type Ask = (question: string) => Promise<string>;
+
+/** Yes, no, or neither: "don't know" and no answer are never a yes. */
+export const yesNo = (answer: string): boolean | null => (/^\s*y(es)?\s*$/i.test(answer) ? true : /^\s*no?\s*$/i.test(answer) ? false : null);
+
+/** Ends a step as soon as the run is interrupted, whatever the step is waiting for. */
+export const orInterrupted =
+  (interrupted: Promise<never>) =>
+  <T>(work: Promise<T>): Promise<T> =>
+    Promise.race([work, interrupted]);
+
+export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** What a measuring command needs from the machine it runs on, so a test can stand in for it. */
 export type CommandDeps<S extends Server = Server> = {

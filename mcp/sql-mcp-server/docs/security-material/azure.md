@@ -84,6 +84,8 @@ The kit has a skill for Claude Code, `/deploy-azure`, with which Claude runs the
 
 The Server writes each Audit record, and each operational line, to its standard output. The Container Apps environment sends that output to a Log Analytics workspace that stage 1 makes in the Operator's own subscription. Nothing leaves the Operator's Host.
 
+**Long records are split.** An Audit record over about 16 KB reaches Log Analytics as several rows, because the platform cuts long lines. Only a very long query makes one. Nothing is lost, but no single row is a whole record, so most searches do not find it. [The reference page](../../deploy/azure/operating.md#11-monitoring) gives one that does.
+
 The workspace keeps records for the number of days the Operator gives stage 1. The template has no default for it, so the choice cannot be skipped. Log Analytics accepts 30 to 730 days, so a policy that needs records deleted sooner than 30 days cannot be met on Azure. A deleted workspace is soft-deleted for 14 days, its records with it, unless the Operator deletes it for good.
 
 **Platform request logs.** Wherever Azure keeps its own record of requests to the Container App, outside the Server's control, that record holds each request's URL, including the connector URL, `/mcp`, for blocked calls that leave no Audit record too. The URL names no tables, and holds no question and no answer.

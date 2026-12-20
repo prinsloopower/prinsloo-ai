@@ -25,7 +25,7 @@ type Cache = { deploymentUrl: string; clientId: string; refreshToken: string };
 /** The client registers this, and the Server accepts it with any port (D-072). */
 const REGISTERED_REDIRECT = "http://127.0.0.1/callback";
 
-const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
+export const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 
 /**
  * Signs in as a Staff member through the Deployment's own Sign-in broker, as an AI tool does: the cached

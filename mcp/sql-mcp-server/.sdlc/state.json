@@ -568,20 +568,31 @@
     {
       "id": "S-009",
       "title": "A Security reviewer approves a read-only Deployment",
-      "status": "specified",
+      "status": "built",
       "traces": [
         "J-007",
         "R-014"
       ],
       "size_at_creation": "product",
       "rework": {
-        "slice-spec": 1
+        "slice-spec": 1,
+        "review": 1
       },
       "gates": {
         "slice-spec": {
           "result": "pass",
           "by": "model",
           "at": "2026-12-19T20:51:35+00:00"
+        },
+        "build": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-19T22:59:15+00:00"
+        },
+        "review": {
+          "result": "hold",
+          "by": "model",
+          "at": "2026-12-19T23:08:58+00:00"
         }
       }
     },
@@ -625,7 +636,8 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": null,
+  "blocked_on": "review: round 2: 0 blockers, 4 gaps, 10 nits",
   "open_questions": [],
-  "phase": null
+  "phase": null,
+  "waiting_since": "2026-12-19T23:08:58+00:00"
 }

@@ -1,5 +1,6 @@
-import { fileTime, redact, writeFiles } from "./report.js";
-import { type CommandDeps, commandArgs, type Engine, IMAGE_TAG, startUp, UsageError } from "./startup.js";
+import { checkLines, fileTime, redact, writeFiles } from "./report.js";
+import { engineSuffix, exportSteps, recordRun, RUN_AGAIN, writeRunFile } from "./run-file.js";
+import { type CommandDeps, commandArgs, type Engine, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
 import { type HeardServer, runVisibility, type VisibilityDeps, type VisibilityResult } from "./visibility.js";
 
 const USAGE = `Usage: npm run visibility -- <deployment-url> [${IMAGE_TAG} <tag>]`;
@@ -14,18 +15,21 @@ export type VisibilityReport = VisibilityResult & {
   permissionTier: "read-only";
   harnessCommit: string;
   startedAt: string;
+  /** Each call's request_text also ended with this and a number, in square brackets. */
+  runCode: string;
 };
 
 /** `npm run visibility`: gives the exit code, 0 only when every check passed. */
-export async function visibilityCommand(args: string[], deps: CommandDeps<HeardServer> & VisibilityDeps): Promise<0 | 1 | 2> {
+export async function visibilityCommand(args: string[], deps: CommandDeps<HeardServer> & VisibilityDeps & { runsDir: string; issued(): string[] }): Promise<0 | 1 | 2> {
   // Raced at each step below; this keeps an interrupt between them from being an unhandled rejection.
   deps.interrupted.catch(() => {});
-  const unlessInterrupted = <T>(work: Promise<T>) => Promise.race([work, deps.interrupted]);
+  const unlessInterrupted = orInterrupted(deps.interrupted);
   let server: Awaited<ReturnType<typeof deps.connect>> | undefined;
+  const recorder = recordRun("visibility", deps.now);
   try {
     const { deploymentUrl, values } = commandArgs(args, [IMAGE_TAG]);
     const imageTag = values.get(IMAGE_TAG);
-    server = await unlessInterrupted(deps.connect(deploymentUrl));
+    server = recorder.wrap(await unlessInterrupted(deps.connect(deploymentUrl)));
     const engine = await unlessInterrupted(startUp(server, imageTag, deps));
     deps.log(`Signed in to ${server.name} ${server.version} (${engine}) at ${deploymentUrl}.`);
 
@@ -42,19 +46,21 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
         permissionTier: "read-only",
         harnessCommit: deps.harnessCommit(),
         startedAt,
+        runCode: recorder.code,
       },
       deps.secrets(),
     );
-    const stem = `${fileTime(startedAt)}-visibility-${engine === "PostgreSQL" ? "postgres" : "mssql"}`;
+    const stem = `${fileTime(startedAt)}-visibility-${engineSuffix(engine)}`;
     const paths = writeFiles(deps.reportsDir, stem, report, visibilityMarkdown(report));
-    deps.log(`${figures(report)}\nReport: ${paths.md}`);
+    const file = recorder.file(deploymentUrl, engine, deps.issued(), result.incomplete === null);
+    deps.log(`${figures(report)}\nReport: ${paths.md}\n${exportSteps(file, writeRunFile(deps.runsDir, file))}`);
     return report.passed ? 0 : 1;
   } catch (e) {
     if (e instanceof UsageError) {
       deps.error(`${e.message}\n${USAGE}`);
       return 2;
     }
-    deps.error(`The visibility run could not run: ${e instanceof Error ? e.message : String(e)}`);
+    deps.error(redact(`The visibility run could not run: ${messageOf(e)}`, deps.secrets()) + (recorder.called() ? `\n${RUN_AGAIN}` : ""));
     return 1;
   } finally {
     // Left open, the connection would keep the command from ending.
@@ -68,8 +74,6 @@ function figures(r: VisibilityResult): string {
   const verdict = r.incomplete ? "INCOMPLETE, so not a pass." : r.passed ? "Every check passed." : "FAILED.";
   return `Hidden object names received: ${r.hiddenNamesReceived}. Grant changes not in effect on the next call: ${stale}. ${verdict}`;
 }
-
-const OUTCOME = { true: "passed", false: "FAILED", null: "not finished" };
 
 /** The same report for reading on GitHub; its first line states the two figures. */
 export function visibilityMarkdown(r: VisibilityReport): string {
@@ -88,9 +92,11 @@ export function visibilityMarkdown(r: VisibilityReport): string {
     "",
     "## Checks",
     "",
-    ...r.checks.flatMap((c, i) => [`${i + 1}. ${c.name}: **${OUTCOME[String(c.passed) as keyof typeof OUTCOME]}**`, ...c.failures.map((f) => `   - ${f}`)]),
+    ...checkLines(r.checks),
     "",
     "## Probes",
+    "",
+    `Each call's \`request_text\` also ended with \`[${r.runCode}-<number>]\`, which marks its Audit record.`,
   ];
   for (const p of r.probes) {
     lines.push("", `### ${p.id}`, "");

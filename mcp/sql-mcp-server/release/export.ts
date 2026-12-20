@@ -193,7 +193,7 @@ function rewrite(to: string) {
   // deploy with `npm run setup -- deploy`.
   const pkgPath = join(to, "package.json");
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts: Record<string, string> };
-  for (const script of ["benchmark", "visibility", "export", "deploy"]) delete pkg.scripts[script];
+  for (const script of ["benchmark", "visibility", "signin", "audit", "export", "deploy"]) delete pkg.scripts[script];
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 
   const tsPath = join(to, "tsconfig.json");

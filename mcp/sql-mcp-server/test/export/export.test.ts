@@ -138,6 +138,42 @@ describe("the clean copy's export", () => {
     expect((JSON.parse(built) as { version: string }).version).toBe(release.version);
   });
 
+  it("export_ships_security_index_sheet_and_evidence", () => {
+    expect(exportError).toBeUndefined();
+    const files = listTree(out);
+    for (const f of ["README.md", "settings-sheet.md", "evidence.md"]) expect(files, f).toContain(`docs/security-material/${f}`);
+  });
+
+  it("security_material_links_resolve_here_and_in_the_copy", () => {
+    expect(exportError).toBeUndefined();
+    /** A heading's anchor, as GitHub makes it. */
+    const anchor = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+    for (const root of [".", out]) {
+      const folder = join(root, "docs", "security-material");
+      const pages = readdirSync(folder).filter((f) => f.endsWith(".md"));
+      expect(pages, root).toContain("README.md");
+      for (const page of pages) {
+        for (const [, target] of read(join(folder, page)).matchAll(/\]\(([^)\s]+)\)/g)) {
+          if (/^https:/.test(target!)) continue;
+          const [path, hash] = target!.split("#");
+          const file = path ? join(folder, path) : join(folder, page);
+          expect(existsSync(file), `${root}: ${page} links to ${target}`).toBe(true);
+          if (hash) expect([...read(file).matchAll(/^#+ (.+?)\r?$/gm)].map((m) => anchor(m[1]!)), `${root}: ${page} links to ${target}`).toContain(hash);
+        }
+      }
+    }
+  });
+
+  it("export_leaves_out_signin_and_audit_commands", () => {
+    const here = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
+    const there = (JSON.parse(read(join(out, "package.json"))) as { scripts: Record<string, string> }).scripts;
+    for (const script of ["signin", "audit"]) {
+      expect(here, script).toHaveProperty(script);
+      expect(there, script).not.toHaveProperty(script);
+    }
+    expect(listTree(out).filter((f) => /^bench|signin-run|signin-command|audit-c|run-file/.test(f))).toEqual([]);
+  });
+
   it("export_strips_project_identifiers", () => {
     const wrangler = read(join(out, "wrangler.jsonc"));
     expect(wrangler).not.toMatch(/IDP_ISSUER|IDP_CLIENT_ID|BOUNDARY/);
