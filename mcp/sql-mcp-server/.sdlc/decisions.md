@@ -1599,10 +1599,10 @@ Rationale: the spec leaves these open:
 - **Each AI tool is asked a set question, which tables can be queried.** Its answer holds no row, so the search for received values is not misled by what the person typed.
 Alternatives rejected: giving the audit command the issuer as an argument, which the spec's command does not have.
 
-## D-192 — The audit check also needs a finished run of each kind and every record the Deployment's own
-Decided by: model | Date: 2026-12-19 | Confirmed: proposed by model, confirmed by the product owner with the change to stopped runs, after review round 2 of S-009, on 2026-12-19 ("Yes, fix all four, confirm D-192") | Phase: build (S-009)
-Rationale: review round 1 showed that an unfinished run passed the audit check, and round 2 that a stopped run between two good ones failed an honest person. These go beyond the spec's table:
-- **"Each kind of run finished" is a check.** The run file says whether its run finished. A stopped run's file may be given beside a finished run of the same kind. It explains the records that run left, and is evidence of nothing: its AI tools' codes do not count. Its records meet every other check, and each of its calls that was answered must have one.
+## D-192 — The audit check also needs a passing run of each kind and every record the Deployment's own
+Decided by: model | Date: 2026-12-19 | Confirmed: proposed by model, confirmed by the product owner with the change to stopped runs, after review round 2 of S-009, on 2026-12-19 ("Yes, fix all four, confirm D-192"), and with the change to failed runs, after round 3, on 2026-12-19 ("Yes, fix both gaps, update D-192, and commit to main") | Phase: build (S-009)
+Rationale: review round 1 showed that an unfinished run passed the audit check, round 2 that a stopped run between two good ones failed an honest person, and round 3 that a failed one did the same. These go beyond the spec's table:
+- **"Each kind of run passed" is a check.** The run file says whether its run passed, failed or stopped early. The file of a run that stopped or failed may be given beside a passing run of the same kind. It explains the records that run left, and is evidence of nothing: its AI tools' codes do not count. Its records meet every other check, and each of its calls that was answered must have one.
 - **A run that stops before it has a report leaves a run file too,** because its calls are recorded.
 - **A call counts as answered when the Server answered it,** with a result or a JSON-RPC error, and then it must have its record. An HTTP error alone may be the Host's, sent before the call reached the Server, so D-191's "one record or none" holds for it.
 - **The run files of one audit check are all of one release.** The report names it, and each run by its code and its report.

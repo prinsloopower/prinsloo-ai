@@ -72,6 +72,6 @@ The grants come from your Database administrator, not from the Operator. The she
 Reject it, or ask for another design, if any of these is a requirement for you:
 - **A private endpoint.** Every Deployment in this release has a public HTTPS address, because the hosted AI tools must reach it.
 - **No data to an AI provider.** The rows that answer a question always reach one.
-- **Audit records kept longer than the Host allows.** On Cloudflare that is 7 days. On Azure it is 730 days, and at least 30.
+- **Audit records kept for a time the Host does not allow.** Cloudflare keeps them 7 days, and that cannot be changed. On Azure, setup offers 30 to 730 days. Azure itself allows from 4 days to 12 years, if the Operator changes the log table's own setting after setup, as [azure.md](azure.md#logs-and-retention) says. That has not been tested with this release.
 - **An Identity provider tested with this release,** when yours is not Entra ID.
 - **Taking back one person's access at once.** A Sign-in already given lasts until it expires, at most 24 hours. Ending it sooner signs everyone out.

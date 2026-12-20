@@ -203,3 +203,73 @@ The product owner directed on 2026-12-19 that all four gaps be fixed, and confir
 - **Nits:** all ten are addressed. A Server is now known to the run as soon as it is launched, so one that never answers, or is starting at Ctrl+C, is stopped, and the person is told if it could not be. `signin_unconfigured_is_incomplete_without_readable_output`.
 - **The test that failed once,** `oversized_chunked_body_gets_413_while_streaming`: not reproduced. 1,050 such requests to the same app over HTTP on this machine, up to 20 at a time, all got 413. The cause is still not known.
 - **Tried for real, from uncommitted code, so not kept as evidence:** `--unconfigured` passes on the 0.3.1 image and on the Worker, and an image that does not exist leaves the run incomplete with no container behind.
+
+# Round 3
+
+Reviewed: commit 35025fc against 6d864fa and the slice spec, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 685 passed in 88 files, 0 failed (spec reviewer).
+- `npx tsc --noEmit` → passes (standards reviewer).
+- `--unconfigured` against the 0.3.1 image and the local Worker → passes (spec reviewer).
+
+Round 2's four gaps are resolved as written. Its nits are too, apart from what the nits below add.
+
+## gap — A finished run that failed, between two good ones, makes their audit fail
+Where: bench/src/audit-check.ts:79
+Axis: spec and scope
+Reproduced: the person answers "no" for ChatGPT, then a second sign-in run passes. With the failed run's file, its code for ChatGPT has no record, so the audit fails. Without the file, its records are unexplained. Pressing Enter in place of "no" passes, so the honest answer is the one punished. A failed visibility run given beside a good one could pass the audit and still be refused as evidence. D-192 covers only stopped runs.
+
+## gap — The first page gives a false Azure limit as a reason to reject
+Where: docs/security-material/README.md:75
+Axis: standards and naming
+It says records cannot be kept beyond 730 days on Azure, or under 30. Those are the limits of the kit's own setting. Microsoft's retention page, updated 2026-12-11 and read again on 2026-12-19, lets a table's analytics retention be 4 to 730 days and its total retention up to 12 years, with the later part read by a search job. A reviewer who needs seven years would reject a Deployment the Host could satisfy. `docs/security-material/azure.md` and `deploy/azure/operating.md` say the same.
+
+## nit — A retried call with no Request text can fail a right Deployment
+Where: bench/src/audit-check.ts:95
+Axis: spec and scope
+Reproduced: after one 502 for that probe, the only record goes to the unanswered attempt.
+
+## nit — Ctrl+C just before a local Server is launched can leave it running
+Where: bench/src/signin-run.ts:230
+Axis: spec and scope
+
+## nit — Ctrl+C while the Worker is being stopped says falsely that it could not be
+Where: bench/src/unconfigured.ts:90
+Axis: spec and scope
+
+## nit — A stopped run gives its span only as dates, where Cloudflare's command takes milliseconds
+Where: bench/src/run-file.ts:152
+Axis: spec and scope
+
+## nit — "What they asked" survives on the visibility page
+Where: docs/security-material/visibility.md:10
+Axis: standards and naming
+
+## nit — The evidence page says a run not made for this release says so, but its 0.3.0 lines do not
+Where: docs/security-material/evidence.md:3
+Axis: standards and naming
+
+## nit — A redeployed Worker of the same version is called a different release
+Where: bench/src/audit-command.ts:31
+Axis: standards and naming
+
+## nit — Leaving the run file is written twice, and a record's nested fields are listed twice
+Where: bench/src/visibility-command.ts:37
+Axis: standards and naming
+
+## nit — Four exported types are used only in their own files
+Where: bench/src/signin-run.ts:13
+Axis: standards and naming
+
+Verdict: hold (0 blockers, 2 gaps, 9 nits)
+
+## Resolution of round 3
+
+The product owner directed on 2026-12-19 that both gaps be fixed, and D-192 updated. Each changed test was recorded failing before the fix. For `security_evidence_matches_the_committed_reports`, whose rule is in the test itself, the failure was recorded with that rule broken.
+
+- **Failed run between two good ones:** a run file now says whether its run passed, failed or stopped early. A failed run's file is treated like a stopped one's: it explains the records the run left and is evidence of nothing, and a passing run of the same kind is required. `audit_check_takes_several_run_files`, `signin_run_needs_both_ai_tools`, `security_evidence_matches_the_committed_reports`.
+- **Azure's limits:** all three pages now give what setup offers, 30 to 730 days, apart from what Azure allows, 4 days to 12 years on the log table's own setting, and say that has not been tested. operations.md has the same claim, which Q-056 now covers. `security_material_states_no_default_retention_on_azure`.
+- **Retried call with no Request text:** answered calls are matched before unanswered ones. `audit_check_needs_one_record_per_run_call`.
+- **The two Ctrl+C cases:** nothing is launched once the run is over, and a Server is stopped once however many ask. `signin_unconfigured_is_incomplete_without_readable_output`.
+- **Other nits:** the span is given in milliseconds too for a Cloudflare Deployment, a redeployed Worker's two versions are named, the wording of `visibility.md` and `evidence.md` is corrected, the run file is left in one place, a record's nested fields are listed once, and the types are no longer exported.

@@ -25,7 +25,7 @@ async function aRun(over: Partial<RunFile> = {}): Promise<RunFile> {
   await server.call("list_tables", {});
   await server.call("list_tables", { schema: "sqlmcp_test" });
   for (const name of ["Claude", "ChatGPT"]) recorder.aiTool(name);
-  return { ...recorder.file(DEPLOYMENT, "MS SQL Server", [TOKEN], true, { server: { name: "sql-mcp-server", version: "0.3.1" }, imageTag: TAG, report: "2026-12-19T12-00-00Z-signin-mssql" }), ...over };
+  return { ...recorder.file(DEPLOYMENT, "MS SQL Server", [TOKEN], "passed", { server: { name: "sql-mcp-server", version: "0.3.1" }, imageTag: TAG, report: "2026-12-19T12-00-00Z-signin-mssql" }), ...over };
 }
 
 const failed = (r: Awaited<ReturnType<typeof auditRun>>) => r.report().checks.filter((c) => c.passed === false).map((c) => c.name);
@@ -159,6 +159,13 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
 
     const missing = await auditRun(logAnalytics(recordsOf(run).slice(1)), [saved(run)]);
     expect(missing.text(".md")).toContain("export again");
+
+    // Sent again after no answer, a call with no code leaves one record, which is the answered one's.
+    const retried = await aRun();
+    const answered = retried.calls.findIndex((c) => c.code === null);
+    retried.calls.splice(answered, 0, { ...retried.calls[answered]!, recorded: "maybe" });
+    const once = await auditRun(logAnalytics(recordsOf(retried)), [saved(retried)]);
+    expect(once.code, once.log).toBe(0);
 
     // A call that got no answer may never have reached the Server, so it may have a record or none.
     run.calls.find((c) => c.code && c.tool === "query" && c.recorded === "one")!.recorded = "maybe";
@@ -297,26 +304,34 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
     expect(r.code, r.log).toBe(0);
     expect(r.report()).toMatchObject({ calls: 8, records: 12, server: { name: "sql-mcp-server", version: "0.3.1" }, imageTag: TAG });
     // It names the release, and each run by its code and its own report.
-    expect(r.report().runs).toMatchObject([first, second].map(({ run, code, report }) => ({ run, code, report, finished: true })));
+    expect(r.report().runs).toMatchObject([first, second].map(({ run, code, report }) => ({ run, code, report, outcome: "passed" })));
     for (const said of ["0.3.1", TAG, first.code, second.code, first.report]) expect(r.text(".md"), said!).toContain(said);
     expect(paths.map((p) => existsSync(p))).toEqual([false, false]);
 
     // One of the runs alone leaves the other's records unexplained, and the calls of both must be there.
     expect(failed(await auditRun(logAnalytics(records), [saved(first)], (q) => (q.includes("match no call") ? "no" : "yes")))).toEqual(["Nothing is unexplained"]);
     expect(failed(await auditRun(logAnalytics(recordsOf(first)), [saved(first), saved(second)]))).toEqual(["Every call is recorded once"]);
-    // A stopped run's file explains the records it left, once a run of its kind has finished.
-    const stopped = await aRun({ finished: false, report: null });
+    // The file of a run that stopped explains the records it left, once a run of its kind has passed.
+    const stopped = await aRun({ outcome: "stopped", report: null });
     const withStopped = [...records, ...recordsOf(stopped)];
     const again = [saved(first), saved(stopped), saved(second)];
     const explained = await auditRun(logAnalytics(withStopped), again, (q) => (q.includes("match no call") ? "no" : "yes"));
     expect(explained.code, explained.log).toBe(0);
-    expect(explained.report().runs.map((x) => x.finished)).toEqual([true, false, true]);
+    expect(explained.report().runs.map((x) => x.outcome)).toEqual(["passed", "stopped", "passed"]);
     expect(explained.text(".md")).toContain("stopped early");
     expect(again.map((p) => existsSync(p))).toEqual([false, false, false]);
+    // So does the file of one that failed, as when an AI tool did not answer and so left no record of its code.
+    const didNot = await aRun({ outcome: "failed" });
+    const silent = didNot.aiTools[1]!.code;
+    const left = recordsOf(didNot).filter((x) => !String(x.request_text).toUpperCase().includes(silent));
+    const beside = await auditRun(logAnalytics([...records, ...left]), [first, didNot, second].map(saved), (q) => (q.includes("match no call") ? "no" : "yes"));
+    expect(beside.code, beside.log).toBe(0);
+    expect(beside.text(".md")).toMatch(new RegExp(`Also given, to explain its records: .*${didNot.code}.* It failed, so it is evidence of nothing`));
+    expect(failed(await auditRun(logAnalytics(recordsOf(didNot)), [saved(didNot)]))).toEqual(["Each kind of run passed"]);
     // It shows nothing by itself: not its run, and not that an AI tool was recorded.
     for (const others of [[], [second]]) {
       const kept = [stopped, ...others].map(saved);
-      expect(failed(await auditRun(logAnalytics([stopped, ...others].flatMap(recordsOf)), kept))).toEqual(["Each kind of run finished"]);
+      expect(failed(await auditRun(logAnalytics([stopped, ...others].flatMap(recordsOf)), kept))).toEqual(["Each kind of run passed"]);
       expect(kept.every((p) => existsSync(p))).toBe(true);
     }
     const ofCode = (code: string) => (x: AnyRecord) => String(x.request_text).toUpperCase().includes(code);
@@ -328,12 +343,16 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
     const lacking = withStopped.filter((x) => !String(x.request_text).includes(`${stopped.code}-003`));
     expect(failed(await auditRun(logAnalytics(lacking), [first, stopped, second].map(saved)))).toEqual(["Every call is recorded once"]);
 
-    const { finished: _finished, ...unsaid } = stopped;
+    const { outcome: _outcome, ...unsaid } = stopped;
     expect((await auditRun(logAnalytics(records), [saved(unsaid as RunFile)])).log).toContain("is not a run file");
     // Runs of two Deployments, or of two releases, are never checked as one.
     for (const other of [{ deploymentUrl: "https://other.example.com" }, { server: { name: "sql-mcp-server", version: "0.3.0" } }, { imageTag: TAG.replace("c", "d") }]) {
       expect((await auditRun(logAnalytics(records), [saved(first), saved(await aRun(other))])).code, JSON.stringify(other)).toBe(2);
     }
+    // A Worker deployed again has the same release number, so the two are named.
+    const workers = [];
+    for (const id of ["4dc70716", "9ab31c22"]) workers.push(await aRun({ server: { name: "sql-mcp-server", version: `0.3.1+${id}` } }));
+    expect((await auditRun(logAnalytics(records), workers.map(saved))).log).toMatch(/0\.3\.1\+4dc70716.* and 0\.3\.1\+9ab31c22/);
     expect((await auditRun(logAnalytics(records), [])).code).toBe(2);
   });
 

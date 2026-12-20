@@ -24,6 +24,8 @@ describe("the Security material", () => {
     const words = table(index, "## The words used here").map((r) => r[0]);
     for (const word of ["Agent", "Audit record", "Boundary", "Database account", "Deployment", "Host", "Operator", "Redaction", "Request text", "Row limit", "Staff member", "Tool call"]) expect(words, word).toContain(word);
     expect(index).not.toContain("question's own text");
+    // The Request text is the Agent's account of what was asked.
+    expect(read("visibility.md")).not.toContain("what they asked");
     // On Azure the Database account must have no login.
     expect(table(index, "## The words used here").find((r) => r[0] === "Database account")![1]).not.toContain("login");
     // Only this command says which version is running.
@@ -56,6 +58,12 @@ describe("the Security material", () => {
     const azure = read("queries.md");
     expect(azure).not.toMatch(/30 days by default/);
     expect(azure).toMatch(/kept for as many days as the Operator chose when deploying, at least 30/);
+    // The limits given are the Host's own, told apart from what setup offers.
+    for (const page of [read("README.md"), read("azure.md"), readFileSync("deploy/azure/operating.md", "utf8")]) {
+      expect(page).toMatch(/30 to 730 days/);
+      expect(page).toMatch(/from 4 days to 12 years[^]{0,300}not been tested/);
+      expect(page).not.toMatch(/cannot (be met|meet it)/);
+    }
   });
 
   it("security_material_says_only_entra_is_tested", () => {

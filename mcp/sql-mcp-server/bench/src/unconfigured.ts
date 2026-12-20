@@ -37,11 +37,10 @@ const settings = (url: string, issuer: string | undefined) => ({
 /** An image's tag, run in Docker, or the Worker, run by `wrangler dev`. */
 export const startUnconfigured =
   (target: string): StartUnconfigured =>
-  async (launched, issuer) => {
+  async (launch, issuer) => {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
-    const server = target === "worker" ? startWorker(port, url, issuer) : startImage(target, port, url, issuer);
-    launched(server);
+    const server = launch(() => (target === "worker" ? startWorker(port, url, issuer) : startImage(target, port, url, issuer)));
     await answering(url);
     return server;
   };
@@ -55,7 +54,6 @@ function startImage(tag: string, port: number, url: string, issuer: string | und
   let stopped = false;
   const output = () => (stopped ? last : (last = execFileSync("docker", ["logs", id], { encoding: "utf8" })));
   const stop = async () => {
-    if (stopped) return;
     try {
       execFileSync("docker", ["stop", id], { stdio: "ignore" });
       output();

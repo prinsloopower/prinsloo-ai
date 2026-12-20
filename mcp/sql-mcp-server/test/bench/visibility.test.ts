@@ -353,7 +353,8 @@ describe("S-008 the visibility run", () => {
     const stopped = world({ change: (r, s) => (s.sql.includes("FRM") ? null : r) });
     expect(await stopped.run(DEPLOYMENT)).toBe(1);
     expect(stopped.runFile().calls.filter((c) => c.recorded === "maybe")).toHaveLength(2);
-    expect([stopped.runFile().finished, echo.runFile().finished]).toEqual([false, true]);
+    expect([stopped, echo, differs].map((w) => w.runFile().outcome)).toEqual(["stopped", "passed", "failed"]);
+    expect(differs.log.join("\n")).toContain("its run file explains them");
     expect(stopped.log.join("\n")).not.toContain("npm run audit");
 
     // An error the Server answered with needs its record. One the Host gave may never have reached the Server.
@@ -370,7 +371,7 @@ describe("S-008 the visibility run", () => {
     expect(echo.runFile()).toMatchObject({ server: echo.report().server, report: echo.files()[0]!.replace(/\.json$/, "") });
     const asleep = world({ change: (r, s) => (s.tool === LIST_TABLES ? { result: { content: [{ type: "text", text: "no" }], isError: true } } : r) });
     expect(await asleep.run(DEPLOYMENT)).toBe(1);
-    expect(asleep.runFile()).toMatchObject({ finished: false, report: null, calls: [{ tool: LIST_TABLES, recorded: "one" }] });
+    expect(asleep.runFile()).toMatchObject({ outcome: "stopped", report: null, calls: [{ tool: LIST_TABLES, recorded: "one" }] });
     expect(asleep.errors.join("\n")).toContain("its run file explains them");
   });
 

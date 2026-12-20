@@ -4,13 +4,12 @@ import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
 import { REFUSED_QUERY, type Server } from "./harness.js";
 import type { Check } from "./report.js";
-import type { recordRun } from "./run-file.js";
+import type { Recorder } from "./run-file.js";
 import { b64url } from "./signin.js";
 import { type Ask, messageOf, parsed, yesNo } from "./startup.js";
 
 /** The sign-in run's checks (S-009 spec, The sign-in run). */
 
-export type Recorder = ReturnType<typeof recordRun>;
 export type SignInResult = {
   passed: boolean;
   /** Why the run did not finish, or null. */
@@ -178,9 +177,9 @@ export async function runSignIn(
 export type Started = { url: string; version(): string; output(): string; stop(): Promise<void> };
 /**
  * Starts the release with the Identity provider unset, or with the issuer given, and resolves once it answers.
- * `launched` gets it before that, so that one which never answers can still be stopped.
+ * It launches it through `launch`, so that one which never answers is still stopped, and none is launched once the run is over.
  */
-export type StartUnconfigured = (launched: (server: Started) => void, issuer?: string) => Promise<Started>;
+export type StartUnconfigured = (launch: (begin: () => Started) => Started, issuer?: string) => Promise<Started>;
 
 const UNCONFIGURED_CHECKS = ["Every call gets the one refusal and nothing else", "No call leaves an Audit record"];
 const OUTPUT_FOR_MS = 15_000;
@@ -196,11 +195,20 @@ export async function runUnconfigured(
   let incomplete: string | null = null;
   let release: { name: string; version: string } | undefined;
   const started: Started[] = [];
-  const launched = (server: Started) => void started.push(server);
+  let over = false;
+  const launch = (begin: () => Started): Started => {
+    if (over) throw new Error("the run is over");
+    const server = begin();
+    let stopping: Promise<void> | undefined;
+    // Stopped once, however many ask: the run itself, and its end at Ctrl+C.
+    const launched = { ...server, stop: () => (stopping ??= server.stop()) };
+    started.push(launched);
+    return launched;
+  };
   const send = (url: string, tokens: [string, string | null][]) => unsignedCalls(url, tokens, { fetch: deps.fetch, blocked: (_tool, input) => input, configured: false });
 
   const run = async () => {
-    const server = await start(launched);
+    const server = await start(launch);
     release = { name: SERVER_INFO.name, version: server.version() };
     const { sent, failures } = await send(server.url, [["no token", null], ["a made-up token", madeUpToken()]]);
     unsignedRequests = sent;
@@ -212,7 +220,7 @@ export async function runUnconfigured(
     if (lines.length > 0) records.failures.push(`the output holds ${lines.length} Audit record${lines.length === 1 ? "" : "s"}`);
 
     // An unset Identity provider writes nothing, so silence counts only once the output is seen to be readable.
-    const proof = await start(launched, "not-a-url");
+    const proof = await start(launch, "not-a-url");
     await send(proof.url, [["no token", null]]);
     const since = deps.now();
     while (!/"event"\s*:\s*"config_invalid"/.test(proof.output())) {
@@ -228,6 +236,7 @@ export async function runUnconfigured(
     incomplete = messageOf(e);
     for (const c of checks) if (c.failures.length > 0) c.passed = false;
   } finally {
+    over = true;
     for (const s of started) await s.stop().catch((e) => deps.log(`The Server started at ${s.url} could not be stopped, so stop it yourself: ${messageOf(e)}`));
   }
   return { passed: incomplete === null && checks.every((c) => c.passed === true), incomplete, checks, unsignedRequests, aiTools: [], ...(release ? { server: release } : {}) };

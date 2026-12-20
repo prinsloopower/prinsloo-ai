@@ -7,7 +7,7 @@ This section answers two of the four questions a Security reviewer asks, listed 
 - The Agent sees only the tables and columns that your **database administrator has granted** to the Server's Database account, in the database itself. That grant is the whole Allow-list. Claude, ChatGPT and the people using them cannot widen it: nothing they send affects what is visible.
 - A grant or a revoke takes effect on the **next question**. The Server keeps no copy, reads the grants every time, and does not cache them.
 - The Server **refuses to answer** while its Database account could read past its grants. On PostgreSQL, that means any of a named set of privileges that reach every table. On MS SQL Server, it means anything at all beyond a short list of what a read-only account needs.
-- Every question that reaches a tool leaves **one Audit record**, which names who asked and what they asked. It never contains what the database returned.
+- Every question that reaches a tool leaves **one Audit record**, which names who asked and gives the question as the AI tool put it. It never contains what the database returned.
 
 ## How your database administrator controls it (PostgreSQL)
 

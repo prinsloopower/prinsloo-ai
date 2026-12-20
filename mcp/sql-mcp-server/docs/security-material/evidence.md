@@ -1,6 +1,6 @@
 # Evidence: what was tested on running Deployments
 
-Each line is a test run against a real Deployment unless it says otherwise, one on each Engine: PostgreSQL on Cloudflare and MS SQL Server on Azure. The full reports, under the file names given, are not in this copy, because they name the test Deployments' addresses. To read one, ask the Operator to get it from whoever makes this release. A run that has not been made for this release says so.
+Each line is a test run against a real Deployment unless it says otherwise, one on each Engine: PostgreSQL on Cloudflare and MS SQL Server on Azure. The full reports, under the file names given, are not in this copy, because they name the test Deployments' addresses. To read one, ask the Operator to get it from whoever makes this release. The release column says which release a run was made on. A line that names an earlier release has not been repeated on this one, and "not run yet" marks a run still to be made.
 
 | what was checked | Engine | release | date | result | report |
 |---|---|---|---|---|---|

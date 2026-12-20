@@ -19,6 +19,8 @@ export type KeptRecord = {
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const isString = (v: unknown) => typeof v === "string";
+const isNumber = (v: unknown) => typeof v === "number";
+const isBoolean = (v: unknown) => typeof v === "boolean";
 
 /** Every field a whole record has, and whether a value is of its type. */
 const WHOLE: Record<string, (v: unknown) => boolean> = {
@@ -34,20 +36,28 @@ const WHOLE: Record<string, (v: unknown) => boolean> = {
   conversation_objs: Array.isArray,
   statements: (v) => Array.isArray(v) && v.every(isObject),
   outcome: isObject,
-  duration_ms: (v) => typeof v === "number",
-  shortened: (v) => typeof v === "boolean",
+  duration_ms: isNumber,
+  shortened: isBoolean,
 };
 export const RECORD_FIELDS = [...Object.keys(WHOLE), "submitted_sql"];
 
-const FAILED_WITH = ["reason_class", "reason"];
+type Fields = Record<string, (v: unknown) => boolean>;
+const FAILED_WITH = { reason_class: isString, reason: isString };
 /** What each kind of outcome holds besides its kind. */
-const OUTCOME = new Map<unknown, string[]>([["ok", ["row_count", "cut_short"]], ["refusal", FAILED_WITH], ["database_error", FAILED_WITH]]);
+const OUTCOMES = new Map<unknown, Fields>([["ok", { row_count: isNumber, cut_short: isBoolean }], ["refusal", FAILED_WITH], ["database_error", FAILED_WITH]]);
+/** Every field within a record that the data model lists, and whether a value is of its kind: a row can sit in a known field as well as in a new one. */
+export const FIELDS = {
+  staff: { sub: isString, name: isString, iss: isString },
+  statements: { sql: isString, rows: isNumber, ms: isNumber },
+  outcome: Object.assign({ kind: (v: unknown) => OUTCOMES.has(v) }, ...OUTCOMES.values()) as Fields,
+  inputs: { schema: (v: unknown) => v === null || typeof v !== "object" },
+} satisfies Record<string, Fields>;
 
 /** The fields a record of this kind has that this one lost. Those of `staff` have a check of their own. */
 function lostFields(r: KeptRecord): string[] {
-  const lost = (value: Record<string, unknown>, fields: string[], at: string) => fields.filter((f) => value[f] === undefined || value[f] === null || value[f] === "").map((f) => at + f);
+  const lost = (value: Record<string, unknown>, fields: Fields, at: string) => Object.keys(fields).filter((f) => value[f] === undefined || value[f] === null || value[f] === "").map((f) => at + f);
   const { kind, reason_class } = r.outcome;
-  const fields = [...lost(r.outcome, ["kind", ...(OUTCOME.get(kind) ?? [])], "outcome."), ...r.statements.flatMap((s) => lost(s, ["sql", "rows", "ms"], "statements."))];
+  const fields = [...lost(r.outcome, { kind: FIELDS.outcome.kind!, ...OUTCOMES.get(kind) }, "outcome."), ...r.statements.flatMap((s) => lost(s, FIELDS.statements, "statements."))];
   // A query's SQL is its Statement or, when it was never sent, the SQL as submitted. Only one sent without any has none.
   if (r.tool === QUERY && r.statements.length === 0) {
     if (kind === "ok") fields.push("statements");

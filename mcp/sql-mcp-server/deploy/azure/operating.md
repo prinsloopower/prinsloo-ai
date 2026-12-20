@@ -78,7 +78,7 @@ An assignment role is often given with a condition that limits which roles it ma
 
 **Removing or recreating a Deployment** can meet a soft-deleted vault of the same name (sections 4 and 12). Purging it needs **Key Vault Contributor** (or Contributor or Owner) on the subscription, because deleted vaults belong to the subscription, not the resource group. Without it, you recover the vault instead.
 
-**Audit record retention.** Every Tool call writes an Audit record to the Log Analytics workspace, which keeps it for the number of days you give stage 1. Log Analytics accepts 30 to 730 days. If your policy needs less than 30, this Deployment cannot meet it.
+**Audit record retention.** Every Tool call writes an Audit record to the Log Analytics workspace, which keeps it for the number of days you give stage 1. Stage 1 takes 30 to 730 days. If your policy needs another period, change the retention of the `ContainerAppConsoleLogs_CL` table itself after setup: by [Microsoft's documentation](https://learn.microsoft.com/azure/azure-monitor/logs/data-retention-configure), read on 2026-12-19, a table can keep records from 4 days to 12 years, and those older than 730 days are read only through a search job. That has not been tested with this release, so try it before you rely on it.
 
 Then get the code:
 

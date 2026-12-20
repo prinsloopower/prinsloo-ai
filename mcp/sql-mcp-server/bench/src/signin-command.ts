@@ -1,9 +1,9 @@
 import { basename } from "node:path";
 import { checkLines, fileTime, redact, writeFiles } from "./report.js";
-import { engineSuffix, exportSteps, recordRun, writeRunFile } from "./run-file.js";
+import { engineSuffix, recordRun, runFileLeaver } from "./run-file.js";
 import { connectServer } from "./server.js";
 import { runSignIn, runUnconfigured, type SignInResult, type StartUnconfigured } from "./signin-run.js";
-import { type Ask, type CommandDeps, commandArgs, type Engine, engineOf, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
+import { type Ask, type CommandDeps, commandArgs, type Engine, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
 
 const UNCONFIGURED = "--unconfigured";
 const USAGE = `Usage: npm run signin -- <deployment-url> [${IMAGE_TAG} <tag>]\n       npm run signin -- ${UNCONFIGURED} <image tag | worker>`;
@@ -22,7 +22,7 @@ export type SignInReport = SignInResult & {
   runCode?: string;
 };
 
-export type SignInCommandDeps = Omit<CommandDeps, "connect"> & {
+type SignInCommandDeps = Omit<CommandDeps, "connect"> & {
   fetch: typeof fetch;
   /** Signs in to the Deployment, in the browser if need be. */
   signIn(deploymentUrl: string): Promise<{ accessToken: string; refreshToken?: string }>;
@@ -60,14 +60,11 @@ async function configured(args: string[], given: SignInCommandDeps): Promise<0 |
   const recorder = recordRun("sign-in", deps.now);
   let connection: Awaited<ReturnType<typeof connectServer>> | undefined;
   /** Leaves the run file, and says what to do with it. Set once there is a Server to have called. */
-  let leaveRunFile: ((finished: boolean, report: string | null) => string) | undefined;
+  let leaveRunFile: ReturnType<typeof runFileLeaver> | undefined;
   try {
     connection = await unlessInterrupted(connectServer(deploymentUrl, session.accessToken, deps.fetch));
     const server = recorder.wrap(connection);
-    leaveRunFile = (finished, report) => {
-      const file = recorder.file(deploymentUrl, engineOf(server), issued, finished, { server, ...(imageTag === undefined ? {} : { imageTag }), report });
-      return exportSteps(file, writeRunFile(deps.runsDir, file));
-    };
+    leaveRunFile = runFileLeaver(recorder, deps.runsDir, { deploymentUrl, server, imageTag, tokens: () => issued });
     const engine = await unlessInterrupted(startUp(server, imageTag, deps));
     deps.log(`Signed in to ${server.name} ${server.version} (${engine}) at ${deploymentUrl}.`);
     const startedAt = new Date(deps.now()).toISOString();
@@ -82,11 +79,11 @@ async function configured(args: string[], given: SignInCommandDeps): Promise<0 |
       startedAt,
       runCode: recorder.code,
     }));
-    deps.log(`${verdict(result)}\nReport: ${path}\n${leaveRunFile(result.incomplete === null, basename(path, ".md"))}`);
+    deps.log(`${verdict(result)}\nReport: ${path}\n${leaveRunFile(result, basename(path, ".md"))}`);
     return result.passed ? 0 : 1;
   } catch (e) {
     if (e instanceof UsageError) throw e;
-    throw new Error(clean(messageOf(e)) + (leaveRunFile && recorder.called() ? `\n${leaveRunFile(false, null)}` : ""));
+    throw new Error(clean(messageOf(e)) + (leaveRunFile && recorder.called() ? `\n${leaveRunFile(null, null)}` : ""));
   } finally {
     // Left open, the connection would keep the command from ending.
     await connection?.close().catch(() => {});

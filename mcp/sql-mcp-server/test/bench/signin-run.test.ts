@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RUNS_DIR } from "../../bench/src/run-file.js";
-import { alterToken, type Started } from "../../bench/src/signin-run.js";
+import { alterToken, type Started, type StartUnconfigured } from "../../bench/src/signin-run.js";
 import { Tokens } from "../../src/signin/tokens.js";
 import { SECRET } from "../signin/helpers.js";
 import { auditRun, logAnalytics, recordsOf, workersLogs } from "./fake-audit.js";
@@ -154,14 +154,19 @@ describe("S-009 the sign-in run", () => {
         expect(untried.report(), name).toMatchObject({ passed: false, incomplete: `${name} not tried` });
         expect(untried.report().checks[2]!.passed, name).toBeNull();
         expect(untried.text(".md").split("\n")[0], name).toContain("INCOMPLETE");
-        // Nor can its records be checked as if it had finished.
+        // Nor can its records be checked as if it had passed.
         expect(untried.log.join("\n"), name).not.toContain("npm run audit");
         expect(untried.log.join("\n"), name).toContain(`its run file explains them: ${untried.runPath()}`);
         const audit = await auditRun(workersLogs(recordsOf(untried.runFile())), [untried.runPath()]);
         expect(audit.code, name).toBe(1);
-        expect(audit.report().checks.filter((c) => !c.passed).map((c) => c.name), name).toEqual(["Each kind of run finished"]);
+        expect(audit.report().checks.filter((c) => !c.passed).map((c) => c.name), name).toEqual(["Each kind of run passed"]);
       }
-      expect(no.runFile().finished, name).toBe(true);
+      // A run that failed is the same: run again, and its file explains the records it left.
+      expect(no.runFile().outcome, name).toBe("failed");
+      expect(no.log.join("\n"), name).not.toContain("npm run audit");
+      expect(no.log.join("\n"), name).toContain(`its run file explains them: ${no.runPath()}`);
+      // Cloudflare's command takes the span in milliseconds.
+      expect(no.log.join("\n"), name).toContain(`${Date.parse("2026-12-19T11:58:00.000Z")} to ${Date.parse("2026-12-19T12:02:00.000Z")}`);
     }
   });
 
@@ -201,7 +206,7 @@ describe("S-009 the sign-in run", () => {
     expect(await unstarted.run(DEPLOYMENT)).toBe(1);
     expect(unstarted.errors.join("\n")).toContain("not for [redacted]");
     expect(unstarted.errors.join("\n")).toContain(`its run file explains them: ${unstarted.runPath()}`);
-    expect(unstarted.runFile()).toMatchObject({ finished: false, report: null, calls: [{ tool: "list_tables", recorded: "one" }] });
+    expect(unstarted.runFile()).toMatchObject({ outcome: "stopped", report: null, calls: [{ tool: "list_tables", recorded: "one" }] });
 
     // The run file is where the audit check gets them.
     const file = worlds[0]!.runFile();
@@ -235,11 +240,12 @@ describe("S-009 the sign-in run", () => {
 });
 
 /** A Server started with no Identity provider; a bad issuer makes it say so at its first request. */
-function started(over: { audit?: boolean; silent?: boolean; reply?: () => Response; answers?: () => Promise<void>; stuck?: boolean; interrupted?: Promise<never> } = {}) {
-  const w = { issuers: [] as (string | undefined)[], stopped: 0 };
+function started(over: { audit?: boolean; silent?: boolean; begins?: Promise<void>; stops?: () => Promise<void>; reply?: () => Response; answers?: () => Promise<void>; stuck?: boolean; interrupted?: Promise<never> } = {}) {
+  const w = { issuers: [] as (string | undefined)[], launches: 0, stopped: 0 };
   const url = "http://127.0.0.1:18080";
-  const start = async (launched: (s: Started) => void, issuer?: string): Promise<Started> => {
+  const start: StartUnconfigured = async (launch, issuer) => {
     w.issuers.push(issuer);
+    await over.begins;
     const lines = ["Listening"];
     if (over.audit && issuer === undefined) lines.push('{"type":"audit","v":1,"id":"a"}');
     if (issuer !== undefined && !over.silent) lines.push('{"type":"op","event":"config_invalid","ts":"2026-12-19T12:00:00.000Z","variable":"IDP_ISSUER"}');
@@ -249,12 +255,16 @@ function started(over: { audit?: boolean; silent?: boolean; reply?: () => Respon
       output: () => lines.join("\n"),
       stop: async () => {
         w.stopped++;
+        await over.stops?.();
         if (over.stuck) throw new Error("no such container");
       },
     };
-    launched(server);
+    const begun = launch(() => {
+      w.launches++;
+      return server;
+    });
     await over.answers?.();
-    return server;
+    return begun;
   };
   const world = signInWorld({ start, ...(over.interrupted ? { interrupted: over.interrupted } : {}), unsigned: () => over.reply?.() ?? refusal(url, false) });
   return Object.assign(world, { started: w });
@@ -306,5 +316,25 @@ describe("S-009 the sign-in run with no Identity provider", () => {
       expect(w.started.stopped, why).toBe(1);
       expect(w.log.join("\n"), why).toContain("could not be stopped, so stop it yourself: no such container");
     }
+
+    // Ctrl+C before one is launched means it never is.
+    let begin = () => {};
+    const early = started({ begins: new Promise((r) => (begin = r)), interrupted: Promise.reject(new Error("interrupted")) });
+    expect(await early.run("--unconfigured", TAG)).toBe(1);
+    begin();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(early.started).toMatchObject({ issuers: [undefined], launches: 0 });
+
+    // Ctrl+C while one is being stopped waits for that stop, and does not begin another.
+    let interrupt = () => {};
+    const stops = async () => {
+      interrupt();
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    const stopping = started({ stops, interrupted: new Promise((_, reject) => (interrupt = () => reject(new Error("interrupted")))) });
+    expect(await stopping.run("--unconfigured", "worker")).toBe(1);
+    expect(stopping.report().incomplete).toBe("interrupted");
+    expect(stopping.started).toMatchObject({ launches: 1, stopped: 1 });
+    expect(stopping.log.join("\n")).not.toContain("could not be stopped");
   });
 });

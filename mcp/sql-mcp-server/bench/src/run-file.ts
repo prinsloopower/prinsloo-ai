@@ -4,13 +4,15 @@ import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamable
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { Server, ServerResult } from "./harness.js";
 import { fileTime } from "./report.js";
-import { type Engine, rpcErrorOf } from "./startup.js";
+import { type Engine, engineOf, rpcErrorOf } from "./startup.js";
 
 /** What a run leaves for the audit check (S-009 spec, Run files): every call it sent, and what no Audit record may hold. */
 
 /** `maybe`: the Server gave the call no answer, so it may never have reached it. `none`: it was sent without a valid Sign-in. */
-export type Recorded = "one" | "maybe" | "none";
+type Recorded = "one" | "maybe" | "none";
 export type SentCall = { at: string; tool: string; input: Record<string, unknown>; code: string | null; recorded: Recorded };
+/** `stopped`: the run ended before it had made every check. */
+export type RunOutcome = "passed" | "failed" | "stopped";
 export type RunFile = {
   run: "sign-in" | "visibility";
   code: string;
@@ -18,8 +20,8 @@ export type RunFile = {
   engine: Engine;
   startedAt: string;
   endedAt: string;
-  /** False for a run that stopped early: its file explains the records it left, and is evidence of nothing. */
-  finished: boolean;
+  /** The file of a run that did not pass explains the records it left, and is evidence of nothing. */
+  outcome: RunOutcome;
   server: { name: string; version: string };
   /** The running image, when whoever ran it named one. */
   imageTag?: string;
@@ -57,6 +59,7 @@ function isAnswer(e: unknown): boolean {
   return e instanceof McpError && !NO_ANSWER.test(e.message);
 }
 
+export type Recorder = ReturnType<typeof recordRun>;
 /** Marks every Tool call of one run with its code, and keeps what the audit check needs to know about it. */
 export function recordRun(run: RunFile["run"], now: () => number) {
   const code = hex(4);
@@ -111,14 +114,14 @@ export function recordRun(run: RunFile["run"], now: () => number) {
       literals.push(mark.text, String(mark.number));
       return mark;
     },
-    file: (deploymentUrl: string, engine: Engine, tokens: string[], finished: boolean, of: Pick<RunFile, "server" | "imageTag" | "report">): RunFile => ({
+    file: (deploymentUrl: string, engine: Engine, tokens: string[], outcome: RunOutcome, of: Pick<RunFile, "server" | "report"> & { imageTag?: string | undefined }): RunFile => ({
       run,
       code,
       deploymentUrl,
       engine,
       startedAt,
       endedAt: new Date(now()).toISOString(),
-      finished,
+      outcome,
       server: { name: of.server.name, version: of.server.version },
       ...(of.imageTag === undefined ? {} : { imageTag: of.imageTag }),
       report: of.report,
@@ -134,25 +137,38 @@ export function recordRun(run: RunFile["run"], now: () => number) {
 export const engineSuffix = (engine: Engine) => (engine === "PostgreSQL" ? "postgres" : "mssql");
 
 /** Writes the run file, readable by its owner alone, and gives its path. */
-export function writeRunFile(dir: string, file: RunFile): string {
+function writeRunFile(dir: string, file: RunFile): string {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${fileTime(file.startedAt)}-${file.run}-${engineSuffix(file.engine)}-${file.code}.json`);
   writeFileSync(path, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
   return path;
 }
 
+/**
+ * How a command leaves its run file, and gives what to do with it. The run's result and its report's name are
+ * null when the run stopped before it had them.
+ */
+export const runFileLeaver =
+  (recorder: Recorder, dir: string, of: { deploymentUrl: string; server: Server; imageTag: string | undefined; tokens(): string[] }) =>
+  (result: { passed: boolean; incomplete: string | null } | null, report: string | null): string => {
+    const outcome = !result || result.incomplete !== null ? "stopped" : result.passed ? "passed" : "failed";
+    const file = recorder.file(of.deploymentUrl, engineOf(of.server), of.tokens(), outcome, { server: of.server, imageTag: of.imageTag, report });
+    return exportSteps(file, writeRunFile(dir, file));
+  };
+
 /** Records can be stamped a little either side of the run's own clock. */
 const MARGIN_MS = 2 * 60_000;
 
 /** What the person does next: which records to export, how, and the command that checks them. */
-export function exportSteps(file: RunFile, path: string): string {
+function exportSteps(file: RunFile, path: string): string {
   const from = Date.parse(file.startedAt) - MARGIN_MS;
   const to = Date.parse(file.endedAt) + MARGIN_MS;
-  const span = `${new Date(from).toISOString()} to ${new Date(to).toISOString()}`;
-  if (!file.finished) {
+  const inMs = file.engine === "PostgreSQL" ? ` (${from} to ${to} in Cloudflare's timeframe)` : "";
+  const span = `${new Date(from).toISOString()} to ${new Date(to).toISOString()}${inMs}`;
+  if (file.outcome !== "passed") {
     return [
-      `This run did not finish, so it shows nothing. It left Audit records from ${span}, and its run file explains them: ${path}`,
-      "Run it again. Then give the audit check this run file with the others, and export the records of this time too. The file holds tokens, so do not share it, and delete it if you will not check these records.",
+      `This run did not ${file.outcome === "failed" ? "pass" : "finish"}, so it is evidence of nothing. It left Audit records from ${span}, and its run file explains them: ${path}`,
+      "Once the cause is fixed, run it again. Then give the audit check this run file with the others, and export the records of this time too. The file holds tokens, so do not share it, and delete it if you will not check these records.",
     ].join("\n");
   }
   // Beside the run file, where git ignores it: the records name the Staff member.
@@ -169,7 +185,7 @@ export function exportSteps(file: RunFile, path: string): string {
         ];
   return [
     `Run file: ${path}. It holds tokens, so do not share it.`,
-    `Next, export every Audit record from ${span}. For one check over several runs, export from the first run's start to the last one's end, and give every run file, a stopped run's too.`,
+    `Next, export every Audit record from ${span}. For one check over several runs, export from the first run's start to the last one's end, and give every run file, also of a run that stopped or failed.`,
     ...how,
     `Then: npm run audit -- "${records}" "${path}"`,
   ].join("\n");

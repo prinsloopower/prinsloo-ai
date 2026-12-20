@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { type KeptRecord, RECORD_FIELDS } from "./audit-records.js";
+import { FIELDS, type KeptRecord, RECORD_FIELDS } from "./audit-records.js";
 import type { Check } from "./report.js";
 import { codesIn, RECEIVED_MIN, type RunFile, type SentCall } from "./run-file.js";
 import { type Ask, yesNo } from "./startup.js";
@@ -20,16 +20,6 @@ export type AuditResult = {
 
 /** A record with no code is matched to a call within this long of it. */
 const NEAR_MS = 5 * 60_000;
-const isText = (v: unknown) => typeof v === "string";
-const isNumber = (v: unknown) => typeof v === "number";
-const STAFF = ["sub", "name", "iss"];
-/** Every field within a record that the data model lists, and whether a value is of its kind: a row can sit in a known field as well as in a new one. */
-const FIELDS = {
-  staff: Object.fromEntries(STAFF.map((f) => [f, isText])),
-  statements: { sql: isText, rows: isNumber, ms: isNumber },
-  outcome: { kind: (v) => ["ok", "refusal", "database_error"].includes(v as string), row_count: isNumber, cut_short: (v) => typeof v === "boolean", reason_class: isText, reason: isText },
-  inputs: { schema: (v) => v === null || typeof v !== "object" },
-} satisfies Record<string, Record<string, (v: unknown) => boolean>>;
 
 /** Every string within a value, so a search is never misled by how JSON escapes one. */
 const stringsIn = (value: unknown): string[] =>
@@ -46,7 +36,7 @@ function wrongFields(r: KeptRecord): string[] {
     ...(Object.keys(r).some((k) => !RECORD_FIELDS.includes(k)) ? ["an unlisted field"] : []),
     // Nothing in this release puts anything in it.
     ...((r.conversation_objs as unknown[]).length > 0 ? ["conversation_objs"] : []),
-    ...(r.submitted_sql === undefined || isText(r.submitted_sql) ? [] : ["submitted_sql"]),
+    ...(r.submitted_sql === undefined || typeof r.submitted_sql === "string" ? [] : ["submitted_sql"]),
     ...wrong(r.staff, FIELDS.staff, "staff"),
     ...wrong(r.outcome, FIELDS.outcome, "outcome"),
     ...wrong(r.inputs, FIELDS.inputs, "inputs"),
@@ -66,9 +56,9 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   const signedIn = calls.filter((c) => c.recorded !== "none");
 
   settle("Every line is a whole Audit record", [...broken, ...(records.length === 0 ? ["the file holds no Audit record"] : [])]);
-  // A stopped run's file only explains the records that run left.
-  const finished = runs.filter((r) => r.finished);
-  settle("Each kind of run finished", runs.filter((r) => !r.finished && !finished.some((f) => f.run === r.run)).map((r) => `the ${r.run} run of ${r.startedAt} stopped early, and there is no finished ${r.run} run with it`));
+  // The file of a run that did not pass only explains the records that run left.
+  const passed = runs.filter((r) => r.outcome === "passed");
+  settle("Each kind of run passed", runs.filter((r) => !passed.some((p) => p.run === r.run)).map((r) => `the ${r.run} run of ${r.startedAt} ${r.outcome === "failed" ? "failed" : "stopped early"}, and no ${r.run} run that passed is given with it`));
   const here = (url: string) => URL.canParse(url) && runs.every((r) => r.deploymentUrl === new URL(url).origin);
   settle("Each record is of this Deployment", records.filter((r) => !here(r.deployment)).map((r) => `${shown(r)} names another Deployment`));
 
@@ -76,7 +66,7 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   const byCode = new Map(calls.flatMap((c) => (c.code ? [[c.code, c] as const] : [])));
   const runCodes = new Set(runs.map((r) => r.code));
   const found = new Map<SentCall, KeptRecord[]>(calls.map((c) => [c, []]));
-  const aiTools = finished.flatMap((r) => r.aiTools).map((t) => ({ ...t, records: 0 }));
+  const aiTools = passed.flatMap((r) => r.aiTools).map((t) => ({ ...t, records: 0 }));
   const toolCodes = runs.flatMap((r) => r.aiTools).map((t) => t.code);
   const unknownNumbers: string[] = [];
   let unmatched: KeptRecord[] = [];
@@ -91,8 +81,10 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
     for (const t of aiTools) if (holds(upper, t.code)) t.records++;
     if (codes.length === 0 && !toolCodes.some((c) => holds(upper, c))) unmatched.push(r);
   }
-  // A call with no request_text carries no code, so the nearest record alike is its own.
-  for (const call of calls.filter((c) => c.code === null)) {
+  // A call with no request_text carries no code, so the nearest record alike is its own. One that was answered
+  // must have a record, so it is served before one that may never have reached the Server.
+  const uncoded = calls.filter((c) => c.code === null);
+  for (const call of [...uncoded.filter((c) => c.recorded === "one"), ...uncoded.filter((c) => c.recorded !== "one")]) {
     const { request_text: _text, sql: _sql, ...inputs } = call.input;
     const apart = (r: KeptRecord) => Math.abs(Date.parse(r.ts) - Date.parse(call.at));
     const [nearest] = unmatched
@@ -123,7 +115,7 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   settle("Nothing is unexplained", [...unknownNumbers, ...(someoneElses === true ? [] : unmatched.map((r) => `${shown(r)} is unexplained`))]);
 
   const unnamed = records.flatMap((r) => {
-    const missing = STAFF.filter((f) => typeof r.staff[f] !== "string" || r.staff[f] === "");
+    const missing = Object.keys(FIELDS.staff).filter((f) => typeof r.staff[f] !== "string" || r.staff[f] === "");
     return missing.length > 0 ? [`${shown(r)} lacks staff.${missing.join(", staff.")}`] : [];
   });
   const issuers = [...new Set(records.map((r) => r.staff.iss).filter((iss) => typeof iss === "string" && iss !== ""))] as string[];
