@@ -273,3 +273,56 @@ The product owner directed on 2026-12-19 that both gaps be fixed, and D-192 upda
 - **Retried call with no Request text:** answered calls are matched before unanswered ones. `audit_check_needs_one_record_per_run_call`.
 - **The two Ctrl+C cases:** nothing is launched once the run is over, and a Server is stopped once however many ask. `signin_unconfigured_is_incomplete_without_readable_output`.
 - **Other nits:** the span is given in milliseconds too for a Cloudflare Deployment, a redeployed Worker's two versions are named, the wording of `visibility.md` and `evidence.md` is corrected, the run file is left in one place, a record's nested fields are listed once, and the types are no longer exported.
+
+# Round 4
+
+Reviewed: commit 1fc2cfa against 6d864fa and the slice spec, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 684 passed, 1 failed (spec reviewer). The builder confirmed the failure by running its file alone.
+- `npx tsc --noEmit` → passes (standards reviewer).
+- `--unconfigured` against the 0.3.1 image and the local Worker → passes (spec reviewer).
+
+**The build gate's pass before this round was wrong.** The builder recorded it after running only `test/bench`, the Security material's tests and the typecheck, not `npm test`. The gate command records the result it is given and runs nothing. The first gap below is what the full suite would have shown.
+
+Round 3's two gaps are resolved as written. Its nits are too, apart from the Ctrl+C one below.
+
+## gap — The round 3 rework breaks a test, so `npm test` fails
+Where: deploy/azure/operating.md:81
+Axis: spec and scope
+`azure_operating_keeps_the_guides_disclosures`, in `test/deploy/azure-kit.test.ts`, needs the page to speak of a policy of "less than 30" days. The rework replaced that sentence with one about "another period". The suite is red on main, so the next slice would start from a failing baseline and a real break in that test would be hidden.
+
+## gap — The settings sheet can report the wrong log retention on Azure
+Where: docs/security-material/README.md:50
+Axis: standards and naming
+The Operator is told to read the workspace's retention. Since round 3, three pages also tell them they can change the log table's own setting, which then no longer follows the workspace's. On such a Deployment a reviewer could approve 90 days where the table keeps 4, or reject 730 days where it keeps seven years.
+
+## nit — Ctrl+C during a local Worker run still says falsely that it could not be stopped
+Where: bench/src/unconfigured.ts:92
+Axis: spec and scope
+Reproduced on Windows: Ctrl+C reaches wrangler too, so it has ended by the time `taskkill` runs, which then fails. A temp folder with a made-up `SERVER_SECRET` is left behind. No process is.
+
+## nit — "Older than 730 days" is the wrong point for needing a search job
+Where: docs/security-material/azure.md:89
+Axis: standards and naming
+A search job is needed once a record passes the table's analytics retention, which is the workspace's figure unless changed. 730 days is only its maximum. `deploy/azure/operating.md` says the same.
+
+## nit — Three lines still give 30 days as Azure's least
+Where: docs/security-material/queries.md:131
+Axis: standards and naming
+Line 12 of `docs/security-material/azure.md` says so too, and the comment at the top of `deploy/azure/base.bicep` gives 30 to 730 days as Log Analytics' own limit. Both reviewers raised the last.
+
+## nit — `RunOutcome` is exported but used only in its own file
+Where: bench/src/run-file.ts:15
+Axis: standards and naming
+
+Verdict: hold (0 blockers, 2 gaps, 4 nits)
+
+## Resolution of round 4
+
+- **The broken test.** `deploy/azure/operating.md` speaks again of a policy that needs less than 30 days, with the limits round 3 corrected. The test is as it was.
+- **The settings sheet's log retention.** The Operator now reads the log table's own setting, with a command that gives both its analytics and its total retention. The command was run against the test Deployment on 2026-12-20 and answered 30 and 30. `security_sheet_matches_the_settings_both_ways` requires it.
+- **Ctrl+C.** A stop that finds wrangler already ended is no longer a failure, and the temp folder is removed either way. The reviewer's two reproductions on Windows were run again: no false message, and no folder left. No automated test covers this.
+- **The other nits.** The search job is needed past the table's analytics retention, 30 days is no longer given as Azure's least, and `RunOutcome` is private. `security_material_states_no_default_retention_on_azure` holds the first two, apart from the comment in `base.bicep`.
+
+Both changed tests were recorded failing first. After the fixes, `npm test` → 685 passed, 0 failed, and `npx tsc --noEmit` passes.

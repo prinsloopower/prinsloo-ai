@@ -52,18 +52,24 @@ describe("the Security material", () => {
     const sources = table(read("README.md"), "## What to ask the Operator for");
     expect(sources.map((r) => r[0])).toEqual(rows);
     for (const [line, cloudflare, azure] of sources) for (const cell of [cloudflare, azure]) expect(cell, line).not.toBe("");
+    // The log table can have a period of its own, which then no longer follows the workspace's.
+    expect(sources.find((r) => r[0] === "Log retention")![2]).toMatch(/log table's own/);
+    expect(read("README.md")).toContain("az monitor log-analytics workspace table show --name ContainerAppConsoleLogs_CL --workspace-name log-<app name>");
   });
 
   it("security_material_states_no_default_retention_on_azure", () => {
     const azure = read("queries.md");
     expect(azure).not.toMatch(/30 days by default/);
-    expect(azure).toMatch(/kept for as many days as the Operator chose when deploying, at least 30/);
+    expect(azure).toMatch(/kept for as many days as the Operator chose\./);
     // The limits given are the Host's own, told apart from what setup offers.
     for (const page of [read("README.md"), read("azure.md"), readFileSync("deploy/azure/operating.md", "utf8")]) {
       expect(page).toMatch(/30 to 730 days/);
       expect(page).toMatch(/from 4 days to 12 years[^]{0,300}not been tested/);
       expect(page).not.toMatch(/cannot (be met|meet it)/);
     }
+    for (const page of [azure, read("azure.md")]) expect(page).not.toMatch(/at least 30/);
+    // A search job is needed past the table's own analytics retention, wherever that is set.
+    for (const page of [read("azure.md"), readFileSync("deploy/azure/operating.md", "utf8")]) expect(page).toMatch(/past the table's analytics retention[^.]*search job/);
   });
 
   it("security_material_says_only_entra_is_tested", () => {

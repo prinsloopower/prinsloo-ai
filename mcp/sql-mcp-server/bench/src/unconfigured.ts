@@ -85,15 +85,25 @@ function startWorker(port: number, url: string, issuer: string | undefined): Sta
   });
   for (const stream of [wrangler.stdout, wrangler.stderr]) stream.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
   const ended = new Promise<void>((resolve) => wrangler.once("close", () => resolve()));
+  const running = () => wrangler.exitCode === null && wrangler.signalCode === null;
   const stop = async () => {
-    if (wrangler.exitCode === null && wrangler.signalCode === null) {
+    try {
       // What the Worker logged last is still on its way through wrangler.
-      await new Promise((r) => setTimeout(r, 1000));
-      if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(wrangler.pid), "/t", "/f"], { stdio: "ignore" });
-      else process.kill(-wrangler.pid!, "SIGTERM");
-      await ended;
+      if (running()) await new Promise((r) => setTimeout(r, 1000));
+      if (running()) {
+        try {
+          if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(wrangler.pid), "/t", "/f"], { stdio: "ignore" });
+          else process.kill(-wrangler.pid!, "SIGTERM");
+        } catch (e) {
+          // On Windows, Ctrl+C reaches wrangler too, so it may have ended just before it was told to.
+          await Promise.race([ended, new Promise((r) => setTimeout(r, 2000))]);
+          if (running()) throw e;
+        }
+        await ended;
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
   return { url, version: () => SERVER_INFO.version, output: () => text, stop };
 }

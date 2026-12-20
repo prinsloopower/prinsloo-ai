@@ -12,7 +12,7 @@ import { type Engine, engineOf, rpcErrorOf } from "./startup.js";
 type Recorded = "one" | "maybe" | "none";
 export type SentCall = { at: string; tool: string; input: Record<string, unknown>; code: string | null; recorded: Recorded };
 /** `stopped`: the run ended before it had made every check. */
-export type RunOutcome = "passed" | "failed" | "stopped";
+type RunOutcome = "passed" | "failed" | "stopped";
 export type RunFile = {
   run: "sign-in" | "visibility";
   code: string;

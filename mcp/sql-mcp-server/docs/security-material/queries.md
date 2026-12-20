@@ -128,7 +128,7 @@ Every query over such a table gets the one planning sentence. Whether SQL Server
 
 **Value limits.** Decimal values are exact to 15 significant digits, times are given to the millisecond, and `datetimeoffset` values are given in UTC.
 
-**The Audit record.** The same fields as on PostgreSQL. With Redaction on, the default, comments become one space and every string and number literal becomes `?`. Type modifiers (`varchar(50)`), `CONVERT` styles and a SELECT's own `ORDER BY` ordinals stay. Anything that is not one supported SELECT is logged as `<unparsed: N chars>`. The Request text is never redacted. Records reach Log Analytics a few minutes after they are written, and are kept for as many days as the Operator chose when deploying, at least 30. A record over about 16 KB arrives there as several rows ([azure.md](azure.md) says what that means).
+**The Audit record.** The same fields as on PostgreSQL. With Redaction on, the default, comments become one space and every string and number literal becomes `?`. Type modifiers (`varchar(50)`), `CONVERT` styles and a SELECT's own `ORDER BY` ordinals stay. Anything that is not one supported SELECT is logged as `<unparsed: N chars>`. The Request text is never redacted. Records reach Log Analytics a few minutes after they are written, and are kept for as many days as the Operator chose. A record over about 16 KB arrives there as several rows ([azure.md](azure.md) says what that means).
 
 **Results** are sent to the AI provider, as on PostgreSQL.
 

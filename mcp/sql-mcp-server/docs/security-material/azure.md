@@ -9,7 +9,7 @@ This section is for a Security reviewer of a Deployment on Azure, which serves M
 - Every deploy starts a new revision of the Container App, which reads every secret again, and the Operator confirms a rotated secret is live.
 - The Database server's firewall must let Azure services in, which lets any Azure-hosted client reach its login endpoint, though not past authentication.
 - The setup command makes its changes from a plan the Operator approves, and changes nothing that it did not make. One change can come before the plan: a temporary firewall rule for the Operator's computer, which needs its own yes. Claude can run it for the Operator, and is never shown a secret or a row.
-- Audit records go to a Log Analytics workspace in the Operator's subscription, kept for as many days as the Operator chooses, at least 30.
+- Audit records go to a Log Analytics workspace in the Operator's subscription, kept for as many days as the Operator chooses.
 
 ## Who holds which role
 
@@ -86,6 +86,6 @@ The Server writes each Audit record, and each operational line, to its standard 
 
 **Long records are split.** An Audit record over about 16 KB reaches Log Analytics as several rows, because the platform cuts long lines. Only a very long query makes one. Nothing is lost, but no single row is a whole record, so most searches do not find it. [The reference page](../../deploy/azure/operating.md#11-monitoring) gives one that does.
 
-The workspace keeps records for the number of days the Operator gives stage 1. The template has no default for it, so the choice cannot be skipped. Stage 1 offers 30 to 730 days. For another period, the Operator changes the retention of the log table itself, `ContainerAppConsoleLogs_CL`, after setup. By Microsoft's documentation, read on 2026-12-19, a table can keep records from 4 days to 12 years, and those older than 730 days are read only through a search job. That has not been tested with this release, so a policy that needs it needs a trial first. A deleted workspace is soft-deleted for 14 days, its records with it, unless the Operator deletes it for good.
+The workspace keeps records for the number of days the Operator gives stage 1. The template has no default for it, so the choice cannot be skipped. Stage 1 offers 30 to 730 days. For another period, the Operator changes the retention of the log table itself, `ContainerAppConsoleLogs_CL`, after setup. By Microsoft's documentation, read on 2026-12-19, a table can keep records from 4 days to 12 years, and those past the table's analytics retention, at most 730 days, are read only through a search job. That has not been tested with this release, so a policy that needs it needs a trial first. A deleted workspace is soft-deleted for 14 days, its records with it, unless the Operator deletes it for good.
 
 **Platform request logs.** Wherever Azure keeps its own record of requests to the Container App, outside the Server's control, that record holds each request's URL, including the connector URL, `/mcp`, for blocked calls that leave no Audit record too. The URL names no tables, and holds no question and no answer.

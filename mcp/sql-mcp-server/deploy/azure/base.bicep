@@ -9,7 +9,7 @@
 param appName string
 
 // How long Log Analytics keeps Audit records, from your own retention policy. It has no default, so
-// the choice cannot be skipped, and Log Analytics accepts 30 to 730 days.
+// the choice cannot be skipped, and this template accepts 30 to 730 days.
 @minValue(30)
 @maxValue(730)
 param logRetentionDays int
