@@ -479,3 +479,51 @@ Axis: standards and naming
 It is an address, not a Staff member's name, and earlier committed reports carry it already. The reports do not ship, so it matters only if they are handed outside the project.
 
 Verdict: hold (0 blockers, 1 gap, 6 nits)
+
+## Resolution of round 7
+
+Fixed in `6e01caa`, with `npm test` → 685 passed, 0 failed:
+- **gap, "finds their codes":** a paragraph at the head of `evidence.md` says what the AI tools' markers are, and that a marker is no part of Sign-in. Rows 9 and 14 say "marker".
+- **nit, MS SQL Server sign-in row:** it now says the audit check found both markers.
+- **nit, D-193's heading:** it names the four fields. The product owner confirmed D-193 on 2026-12-20 ("Yes, confirm D-193 and fix them all").
+- **nit, "every field":** `deploy.md` says "every top-level field".
+- **nit, Operator pages:** `deploy/cloudflare/guide.md` and `docs/security-material/visibility.md` say a split record leaves its empty top-level fields out.
+- **nit, round 6's garbled text:** repaired.
+- **nit, the workers.dev subdomain in the reports:** accepted and left as it is. It is an address, earlier committed reports carry it, and the reports do not ship.
+
+# Round 8
+
+Reviewed: the change after round 7, `git diff 4c08b3b 6e01caa`, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 685 passed, 0 failed (spec reviewer).
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+Both reviewers found round 7's findings resolved, the last one by acceptance above. No shipped file holds a process word.
+
+## nit — The evidence page claims more than the audit check proves
+Where: docs/security-material/evidence.md:5
+Axis: spec and scope
+The check counts any record that holds a marker, in any field, whatever its outcome, and an Audit record does not name the AI tool. So it proves that a signed-in Tool call carried the marker. That the call came from that AI tool and was answered still rests on the tester. The marker is random and shown only for one AI tool, so the risk is low.
+
+## nit — The page says "marker", and the reports it points to say "code"
+Where: docs/security-material/evidence.md:5
+Axis: spec and scope
+The reports print "Records holding Claude's code". A Security reviewer who asks for a report meets the bare word "code" next to Sign-in results, one step away from the page.
+
+## nit — The markers paragraph runs the Question and the Request text together
+Where: docs/security-material/evidence.md:5
+Axis: standards and naming
+The domain model keeps them apart: the Server never sees the Question, and the Request text is the Agent's own account of it. The marker reaches the record only because the Agent copies it into the Request text.
+
+## nit — D-193's heading leaves out that it covers split records only
+Where: .sdlc/decisions.md:1614
+Axis: standards and naming
+A record Workers Logs kept as one line of text is on Workers Logs too, and there a missing field still breaks the record.
+
+## nit — Round 7 had no resolution, and the state's block named no reason
+Where: docs/slices/S-009/review.md:481
+Axis: spec and scope
+Resolved by the section above and by this round's gate.
+
+Verdict: pass (0 blockers, 0 gaps, 5 nits)
