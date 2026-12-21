@@ -41,8 +41,18 @@ The audit check failed twice, and neither failure is the Deployment's:
 
 Commit 08216d5 fixed both, and review round 6 then asked for more tests and plainer wording, which followed. The check now reads a missing `request_text`, `inputs`, `conversation_objs` or `statements` as empty in a record Workers Logs split into fields, and only there (D-193). Read so, the same export gives 50 whole records. The printed export command gives whole paths and, on a workers.dev address, the Worker's name.
 
+## The audit check on the Cloudflare Worker, 2026-12-21
+
+The check was not rerun on the 2026-12-20 export, because the runs were redone. On 2026-12-21 a check over a visibility run alone passed. That was a defect in the check, which now needs a sign-in run and a visibility run that passed (`0461997`, D-192). A later check failed because ChatGPT had been given Claude's marker. Its run files were deleted, and neither report was kept. Review rounds 9 to 12 then made the second run to pass print one export and one check over both runs.
+
+The product owner ran both runs again from `91e6004`, on the Worker's version `87a6b7f2…` (0.3.1), giving the GRANT and REVOKE in the Supabase SQL editor:
+- the visibility run passed: 0 Hidden object names received, 0 grant changes missed ([report](../../../bench/reports/2026-12-21T22-14-59Z-visibility-postgres.md));
+- the sign-in run passed: 12 calls without a valid Sign-in, all refused ([report](../../../bench/reports/2026-12-21T22-16-27Z-signin-postgres.md)). It found the visibility run's file and printed the export and the check over both runs.
+
+The records of the printed span were exported from Workers Logs with the printed command. The audit check passed: 51 Audit records for 48 signed-in Tool calls, all 11 checks, with two records holding Claude's marker and one holding ChatGPT's ([report](../../../bench/reports/2026-12-21T22-23-12Z-audit-postgres.md)). The product owner confirmed that the Identity provider the records name is the Deployment's. The check deleted the run files.
+
 ## Still to do
 
-The audit check on the Cloudflare Worker, run again on the same export and run files (T-009), the two settings sheets and the answer key (T-010), and the walkthrough (T-011, T-012).
+The two settings sheets and the answer key (T-010), and the walkthrough (T-011, T-012).
 
 Rollback: on Azure, set `imageTag` back to `0c2f321fe4848dacc2348aa4d1fbd9e4dcf8a49b` in `sql-mcp-test.app.bicepparam` and run stage 2. On Cloudflare, `npx wrangler rollback 7c008cb2-4f92-4b27-b7a2-8c677b27994f`. The Server keeps no data, so neither touches a database. Audit records already written stay on their Host.
