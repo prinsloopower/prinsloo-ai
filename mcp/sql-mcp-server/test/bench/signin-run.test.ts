@@ -161,34 +161,38 @@ describe("S-009 the sign-in run", () => {
     const failed = leave("visibility", "2026-12-19T11:50:00.000Z", "2026-12-19T11:57:00.000Z", { outcome: "failed" });
     // Which runs its records are checked with is known only once the run that passes prints its check.
     expect(failed.steps).toContain("Keep this file until the run that passes prints its check, and delete it if that check does not name it.");
+    // A file that cannot be read as a run file is named, as a damaged run file may be one, with what to do with it.
+    // The records file is never a run file, so it is never named.
+    writeFileSync(join(dir, "broken.json"), "oops");
+    writeFileSync(join(dir, "records.json"), "[]");
+    const records = resolve(dir, "records.json");
+    const unread = `Not read as a run file, so left out of the check: ${resolve(dir, "broken.json")}. A damaged run file still holds tokens, so do not share it, and delete it once you know what it is.`;
+    const unreadLine = (steps: string) => steps.split("\n").filter((l) => l.startsWith("Not read"));
     const visibility = leave("visibility", "2026-12-19T12:00:00.000Z", "2026-12-19T12:05:00.000Z");
-    // With no sign-in run that passed of its release beside it, it says to make one next.
+    // With no sign-in run that passed of its release beside it, it says to make one next, and so a damaged sign-in
+    // run file must be named here.
     for (const { steps } of [old, visibility]) {
       expect(steps).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Next, make a sign-in run that passes");
       expect(steps).not.toContain("npm run audit");
     }
+    expect(unreadLine(visibility.steps)).toEqual([unread]);
     // A run of another release or another Deployment is never counted.
     const stopped = leave("sign-in", "2026-12-19T12:10:00.000Z", "2026-12-19T12:11:00.000Z", { outcome: "stopped" });
     expect(leave("sign-in", "2026-12-19T12:12:00.000Z", "2026-12-19T12:13:00.000Z", { version: "0.3.0" }).steps).toContain("Next, make a visibility run that passes");
     expect(leave("sign-in", "2026-12-19T12:14:00.000Z", "2026-12-19T12:15:00.000Z", { deploymentUrl: "https://other.example.workers.dev" }).steps).toContain("Next, make a visibility run that passes");
     // A visibility run that failed after the one that passed is not the latest that passed.
     const late = leave("visibility", "2026-12-19T12:16:00.000Z", "2026-12-19T12:18:00.000Z", { outcome: "failed" });
-    // A file that cannot be read as a run file is named, except the records file, which is never one.
-    writeFileSync(join(dir, "broken.json"), "oops");
-    writeFileSync(join(dir, "records.json"), "[]");
 
     // Once the other kind has passed, the run prints one export and one check over the latest that passed of each
     // kind, and over every run of the release whose records fall in that span, also one that failed or stopped. Each
     // run taken widens the span, so the run that stopped at 11:46 is taken only once the failed run at 11:50 is.
     const signIn = leave("sign-in", "2026-12-19T12:20:00.000Z", "2026-12-19T12:25:00.000Z");
-    const records = resolve(dir, "records.json");
     expect(signIn.steps).toContain(`npm run audit -- "${records}" "${early.path}" "${failed.path}" "${visibility.path}" "${stopped.path}" "${late.path}" "${signIn.path}"`);
     expect(signIn.steps).toContain("from 2026-12-19T11:38:00.000Z to 2026-12-19T12:27:00.000Z");
     expect(signIn.steps).toContain(`the visibility run of 2026-12-19T11:50:00.000Z, which failed`);
-    expect(signIn.steps).toContain(`Not read as a run file, so left out: ${resolve(dir, "broken.json")}`);
-    expect(signIn.steps).not.toContain(`left out: ${records}`);
+    expect(unreadLine(signIn.steps)).toEqual([unread]);
     // A run file of the release that the check leaves out holds tokens and is not needed again.
-    expect(signIn.steps).toContain(`Run files of this release that this check leaves out, which hold tokens and are not needed: delete them: ${old.path}`);
+    expect(signIn.steps).toContain(`Delete the run files of this release that this check leaves out, because they hold tokens and no later check needs them: ${old.path}`);
     // The Cloudflare export is a whole command: the request, the span and where to save the reply.
     const command = signIn.steps.split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
     expect(command).toContain("https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query");

@@ -228,7 +228,8 @@ function exportSteps(file: RunFile, path: string): string {
   }
   const placed = { path, file };
   const { runs: beside, unread } = runsBeside(placed);
-  const unreadLine = unread.length > 0 ? [`Not read as a run file, so left out: ${unread.join(", ")}`] : [];
+  const unreadLine =
+    unread.length > 0 ? [`Not read as a run file, so left out of the check: ${unread.join(", ")}. A damaged run file still holds tokens, so do not share it, and delete it once you know what it is.`] : [];
   const latest = (kind: RunKind) => beside.filter((b) => b.file.run === kind && b.file.outcome === "passed").sort((a, b) => b.file.startedAt.localeCompare(a.file.startedAt))[0];
   const others = REQUIRED_KINDS.filter((k) => k !== file.run);
   const needs = `The audit check needs ${REQUIRED_KINDS.map((k) => `a ${k} run`).join(" and ")} that passed, of this Deployment and release.`;
@@ -269,7 +270,7 @@ function exportSteps(file: RunFile, path: string): string {
     ...how,
     `Then: npm run audit -- "${records}" ${chosen.map((c) => `"${c.path}"`).join(" ")}`,
     // Older than every run the check takes, so no later check needs them.
-    ...(leftOut.length > 0 ? [`Run files of this release that this check leaves out, which hold tokens and are not needed: delete them: ${leftOut.join(", ")}`] : []),
+    ...(leftOut.length > 0 ? [`Delete the run files of this release that this check leaves out, because they hold tokens and no later check needs them: ${leftOut.join(", ")}`] : []),
     ...unreadLine,
   ].join("\n");
 }
