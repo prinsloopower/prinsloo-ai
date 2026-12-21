@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { FIELDS, type KeptRecord, RECORD_FIELDS } from "./audit-records.js";
 import type { Check } from "./report.js";
-import { codesIn, RECEIVED_MIN, RUN_KINDS, type RunFile, type SentCall } from "./run-file.js";
+import { codesIn, RECEIVED_MIN, REQUIRED_KINDS, type RunFile, type SentCall } from "./run-file.js";
 import { type Ask, yesNo } from "./startup.js";
 
 /**
@@ -64,7 +64,7 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   // One kind of run alone shows nothing of the other, so each kind must be given.
   settle("Each kind of run passed", [
     ...runs.filter((r) => !passed.some((p) => p.run === r.run)).map((r) => `the ${r.run} run of ${r.startedAt} ${r.outcome === "failed" ? "failed" : "stopped early"}, and no ${r.run} run that passed is given with it`),
-    ...RUN_KINDS.filter((k) => !runs.some((r) => r.run === k)).map((k) => `no ${k} run is given`),
+    ...REQUIRED_KINDS.filter((k) => !runs.some((r) => r.run === k)).map((k) => `no ${k} run is given`),
   ]);
   const here = (url: string) => URL.canParse(url) && runs.every((r) => r.deploymentUrl === new URL(url).origin);
   settle("Each record is of this Deployment", records.filter((r) => !here(r.deployment)).map((r) => `${shown(r)} names another Deployment`));

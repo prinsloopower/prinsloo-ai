@@ -308,9 +308,11 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
       expect(r.code, host).toBe(1);
       expect(r.report().checks[0], host).toMatchObject({ passed: false, failures: ["the file holds no Audit record"] });
       expect(existsSync(path), host).toBe(true);
-      // Nor does a run that sent nothing make an empty file pass.
-      const idle = await aRun({ calls: [], aiTools: [] });
-      expect((await auditRun(exported([]), [saved(idle)])).code, host).toBe(1);
+      // Nor does a run that sent nothing make an empty file whole: it is still failed for holding no record.
+      const idle = await aRun({ run: "visibility", calls: [], aiTools: [] });
+      const empty = await auditRun(exported([]), [saved(idle)]);
+      expect(empty.code, host).toBe(1);
+      expect(empty.report().checks[0], host).toMatchObject({ passed: false, failures: ["the file holds no Audit record"] });
     }
   });
 
@@ -325,10 +327,20 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
       expect(alone.report().checks.filter((c) => !c.passed), missing).toEqual([{ name: "Each kind of run passed", passed: false, failures: [`no ${missing} run is given`] }]);
       expect(alone.text(".md").split("\n")[0], missing).toContain("FAILED");
       expect(existsSync(path), missing).toBe(true);
-      // The file is still needed beside the missing run's, so the person is told to keep it.
-      expect(alone.log, missing).toContain(`Keep the run files: make a ${missing} run`);
-      expect(alone.log, missing).not.toContain("delete them");
+      // The file is still needed beside the missing run's, so the person is told to keep it. The new export goes
+      // where this one is, so they are not told to delete that.
+      expect(alone.log, missing).toContain(`Keep the run files, which are still needed: make a ${missing} run that passes.`);
+      expect(alone.log, missing).toContain("the new export replaces it");
+      expect(alone.log, missing).not.toContain("delete");
     }
+    // A kind given only by a run that failed is missing too, and the file of the one that passed is still needed.
+    const failedVisibility = await aRun({ run: "visibility", aiTools: [], outcome: "failed" });
+    const kept = [saved(signIn), saved(failedVisibility)];
+    const unpassed = await auditRun(logAnalytics([...recordsOf(signIn), ...recordsOf(failedVisibility)]), kept, undefined, { exactly: true });
+    expect(unpassed.code).toBe(1);
+    expect(unpassed.log).toContain("Keep the run files, which are still needed: make a visibility run that passes.");
+    expect(unpassed.log).not.toContain("delete");
+    expect(kept.every((p) => existsSync(p))).toBe(true);
     const both = await auditRun(logAnalytics([...recordsOf(signIn), ...recordsOf(visibility)]), [saved(signIn), saved(visibility)], undefined, { exactly: true });
     expect(both.code, both.log).toBe(0);
     // A sign-in run that names no AI tool shows none signed in, so it cannot stand for one.

@@ -211,18 +211,20 @@ npm run signin -- --unconfigured worker
 
 This checks that the Host kept one Audit record for every Tool call of a sign-in run and a visibility run, checked together, and that no record holds a row, a token or a value Redaction should have replaced.
 
-1. **Make the runs.** A run that passes writes a run file to `.runs/`, which git ignores, and prints how to export its records. A run that failed or stopped early leaves one too, which only explains the records it made: fix the cause, make the run again, and keep both files.
-2. **Export the records** with the command the run printed, to `.runs/records.json`. For one check over several runs, export from the first one's start to the last one's end.
-3. **Check them,** giving every run file, also of a run that failed or stopped. All must be of one Deployment and one release, deployed once, and among them must be a sign-in run and a visibility run that passed. With either missing, the check fails: keep the run files, make the missing run, export again over both, and check again:
+1. **Make the runs,** a sign-in run and a visibility run of one Deployment and one release, deployed once, in either order. Each writes a run file to `.runs/`, which git ignores. A run that failed or stopped early leaves one too, which only explains the records it made: fix the cause and make the run again.
+2. **Export the records** with the command the second run that passed printed, to `.runs/records.json`. It finds the other run's file in `.runs/`, and its export covers both runs, and any run of the release whose records fall among theirs.
+3. **Check them** with the command it printed, which gives every one of those run files:
 
    ```
    npm run audit -- bench/.runs/records.json <run file> [<run file> ...]
    ```
 
+   With no sign-in run or no visibility run that passed, the check fails: keep the run files, make the run that is missing, and use the export and the check it prints.
+
 It asks whether the Identity provider the records name is the Deployment's, and whether any record that matches no call was someone else's use.
 
 The report names the release, and each run by its code and its own report. Commit it with those.
 
-**Afterwards,** a pass deletes the run files. Delete `records.json` yourself, because it names Staff members. After a failure, delete them all once you understand it: run files hold tokens.
+**Afterwards,** a pass deletes the run files. Delete `records.json` yourself, because it names Staff members. After a failure with both kinds of run passed, delete them all once you understand it: run files hold tokens. After one with a kind missing, keep them, as step 3 says.
 
 Both commands exit 0 when every check passed, 1 when one failed or the run could not finish, and 2 when the arguments are wrong.

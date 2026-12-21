@@ -134,7 +134,7 @@ Verified by: manual — Cloudflare's retention and pricing lines in `visibility.
 Verified by: signin_run_fails_any_answer_to_unsigned_calls, signin_run_tries_made_up_and_altered_tokens, signin_altered_token_never_decrypts
 
 ### T-003 — The sign-in run records each AI tool, and never passes an incomplete run
-Verified by: signin_run_marks_every_call_with_its_code, signin_run_needs_both_ai_tools, signin_run_report_holds_no_token_or_value, run_file_is_ignored_by_git_and_deleted_after_a_pass
+Verified by: signin_run_marks_every_call_with_its_code, run_steps_export_over_every_run_of_the_release, signin_run_needs_both_ai_tools, signin_run_report_holds_no_token_or_value, run_file_is_ignored_by_git_and_deleted_after_a_pass
 
 ### T-004 — The audit check reads each Host's records as they are exported
 Verified by: audit_check_reads_log_analytics_rows, audit_check_reads_workers_logs_events, audit_check_fails_split_or_cut_records

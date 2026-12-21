@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { Server } from "../../bench/src/harness.js";
@@ -121,32 +121,83 @@ describe("S-009 the sign-in run", () => {
     const other = signInWorld();
     await other.run(DEPLOYMENT);
     expect(other.runFile().code).not.toBe(file.code);
-    // The person is told the span to export, and the command that checks it.
-    expect(w.log.join("\n")).toContain("from 2026-12-19T11:58:00.000Z to 2026-12-19T12:02:00.000Z");
-    // The records name the Staff member, so they go beside the run file, where git ignores them.
-    const records = resolve(w.runsDir, "records.json");
-    // The check needs a run of each kind, so the command names the other run's file too.
-    expect(w.log.join("\n")).toContain("The audit check needs a sign-in run and a visibility run that passed");
-    expect(w.log.join("\n")).toContain(`npm run audit -- "${records}" "${resolve(w.runPath())}" "<the visibility run's file>"`);
+    // The check needs a run of each kind. With no visibility run beside it, the run says to make one next, and gives
+    // no export of its own span, which would leave out the other run's records.
+    const said = w.log.join("\n");
+    expect(said).toContain(`Run file: ${resolve(w.runPath())}. It holds tokens, so do not share it.`);
+    expect(said).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Make the visibility run next");
+    expect(said).not.toContain("npm run audit");
+    expect(said).not.toContain("Invoke-WebRequest");
+    // On workers.dev the address gives the Worker's name.
+    expect(workerName("https://sql-mcp-server.example.workers.dev")).toBe("sql-mcp-server");
+    for (const other of [DEPLOYMENT, "https://example.workers.dev", "https://a.b.example.workers.dev"]) expect(workerName(other), other).toBeUndefined();
+  });
+
+  it("run_steps_export_over_every_run_of_the_release", () => {
+    // Under node_modules, which git ignores, and given relative, as the real folder is: the paths printed are whole.
+    mkdirSync(join("node_modules", ".cache"), { recursive: true });
+    const dir = mkdtempSync(join("node_modules", ".cache", "run-steps-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const worker = "https://sql-mcp-server.example.workers.dev";
+    const server = (version = "0.3.1") => ({ name: "sql-mcp-server", version, tools: [{ name: "query", inputSchema: {} }], call: async () => ({ content: [] }) }) as unknown as Server;
+    /** Makes a run from one time to another in `folder`, and gives its steps and its file's whole path. */
+    const leave = (run: "sign-in" | "visibility", from: string, to: string, over: { outcome?: "passed" | "failed" | "stopped"; folder?: string; deploymentUrl?: string; version?: string } = {}) => {
+      const folder = over.folder ?? dir;
+      const before = readdirSync(folder);
+      let t = Date.parse(from);
+      const recorder = recordRun(run, () => t);
+      t = Date.parse(to);
+      const outcome = over.outcome ?? "passed";
+      const result = outcome === "stopped" ? null : { passed: outcome === "passed", incomplete: null };
+      const steps = runFileLeaver(recorder, folder, { deploymentUrl: over.deploymentUrl ?? worker, server: server(over.version), imageTag: undefined, tokens: () => [] })(result, result ? `a-${run}` : null);
+      return { steps, path: resolve(folder, readdirSync(folder).find((f) => !before.includes(f))!) };
+    };
+    const body = (steps: string) => JSON.parse(/-Body '([^']*)'/.exec(steps)![1]!);
+
+    // A visibility run that passed long before, and one that failed just before the one that passes.
+    const old = leave("visibility", "2026-12-19T10:00:00.000Z", "2026-12-19T10:05:00.000Z");
+    const failed = leave("visibility", "2026-12-19T11:50:00.000Z", "2026-12-19T11:57:00.000Z", { outcome: "failed" });
+    const visibility = leave("visibility", "2026-12-19T12:00:00.000Z", "2026-12-19T12:05:00.000Z");
+    // With no sign-in run of its release beside it, it says to make one next.
+    for (const { steps } of [old, visibility]) {
+      expect(steps).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Make the sign-in run next");
+      expect(steps).not.toContain("npm run audit");
+    }
+    // A run of another release or another Deployment is never counted.
+    const stopped = leave("sign-in", "2026-12-19T12:10:00.000Z", "2026-12-19T12:11:00.000Z", { outcome: "stopped" });
+    expect(leave("sign-in", "2026-12-19T12:12:00.000Z", "2026-12-19T12:13:00.000Z", { version: "0.3.0" }).steps).toContain("Make the visibility run next");
+    expect(leave("sign-in", "2026-12-19T12:14:00.000Z", "2026-12-19T12:15:00.000Z", { deploymentUrl: "https://other.example.workers.dev" }).steps).toContain("Make the visibility run next");
+
+    // Once the other kind has passed, the run prints one export and one check over the latest of each kind, and over
+    // every run of the release whose records fall in that span, also one that failed or stopped.
+    const signIn = leave("sign-in", "2026-12-19T12:20:00.000Z", "2026-12-19T12:25:00.000Z");
+    const records = resolve(dir, "records.json");
+    expect(signIn.steps).toContain(`npm run audit -- "${records}" "${failed.path}" "${visibility.path}" "${stopped.path}" "${signIn.path}"`);
+    expect(signIn.steps).toContain("from 2026-12-19T11:48:00.000Z to 2026-12-19T12:27:00.000Z");
+    expect(signIn.steps).toContain(`the visibility run of 2026-12-19T11:50:00.000Z, which failed`);
     // The Cloudflare export is a whole command: the request, the span and where to save the reply.
-    const command = w.log.join("\n").split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
+    const command = signIn.steps.split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
     expect(command).toContain("https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query");
     expect(command).toContain("Bearer $env:CLOUDFLARE_API_TOKEN");
     expect(command).toContain(`-OutFile "${records}"`);
-    expect(JSON.parse(/-Body '([^']*)'/.exec(command)![1]!)).toMatchObject({
+    expect(body(command)).toMatchObject({
       view: "events",
-      timeframe: { from: Date.parse("2026-12-19T11:58:00.000Z"), to: Date.parse("2026-12-19T12:02:00.000Z") },
-      parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "<Worker name>" }] },
+      timeframe: { from: Date.parse("2026-12-19T11:48:00.000Z"), to: Date.parse("2026-12-19T12:27:00.000Z") },
+      parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "sql-mcp-server" }] },
     });
+    expect(signIn.steps).not.toContain("<Worker name>");
+
+    // Made the other way round, the same.
+    const turned = mkdtempSync(join("node_modules", ".cache", "run-steps-"));
+    onTestFinished(() => rmSync(turned, { recursive: true, force: true }));
+    const first = leave("sign-in", "2026-12-19T13:00:00.000Z", "2026-12-19T13:04:00.000Z", { folder: turned, deploymentUrl: DEPLOYMENT });
+    expect(first.steps).toContain("Make the visibility run next");
+    const second = leave("visibility", "2026-12-19T13:06:00.000Z", "2026-12-19T13:09:00.000Z", { folder: turned, deploymentUrl: DEPLOYMENT });
+    expect(second.steps).toContain(`npm run audit -- "${resolve(turned, "records.json")}" "${first.path}" "${second.path}"`);
+    expect(body(second.steps).timeframe).toEqual({ from: Date.parse("2026-12-19T12:58:00.000Z"), to: Date.parse("2026-12-19T13:11:00.000Z") });
     // A name the address cannot give is pointed out, because it sits inside the request's body.
-    expect(w.log.join("\n")).toMatch(/<Worker name>[^\n]*inside -Body/);
-    // On workers.dev the address gives the Worker's name, and the command needs no change there.
-    expect(workerName("https://sql-mcp-server.example.workers.dev")).toBe("sql-mcp-server");
-    const server = { name: "sql-mcp-server", version: "0.3.1", tools: [{ name: "query", inputSchema: {} }], call: async () => ({ content: [] }) } as unknown as Server;
-    const steps = runFileLeaver(recordRun("sign-in", () => Date.parse("2026-12-19T12:00:00.000Z")), w.runsDir, { deploymentUrl: "https://sql-mcp-server.example.workers.dev", server, imageTag: undefined, tokens: () => [] })({ passed: true, incomplete: null }, "a-signin-postgres");
-    expect(JSON.parse(/-Body '([^']*)'/.exec(steps)![1]!).parameters.filters[0].value).toBe("sql-mcp-server");
-    expect(steps).not.toContain("<Worker name>");
-    for (const other of [DEPLOYMENT, "https://example.workers.dev", "https://a.b.example.workers.dev"]) expect(workerName(other), other).toBeUndefined();
+    expect(body(second.steps).parameters.filters[0].value).toBe("<Worker name>");
+    expect(second.steps).toMatch(/<Worker name>[^\n]*inside -Body/);
   });
 
   it("signin_run_needs_both_ai_tools", async () => {

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
@@ -13,13 +13,16 @@ type Recorded = "one" | "maybe" | "none";
 export type SentCall = { at: string; tool: string; input: Record<string, unknown>; code: string | null; recorded: Recorded };
 /** `stopped`: the run ended before it had made every check. */
 type RunOutcome = "passed" | "failed" | "stopped";
+/** Every kind of run that leaves a run file. */
+export type RunKind = "sign-in" | "visibility";
 /**
- * The kinds of run, each of which every audit check needs one of that passed (D-192): only the sign-in run proves
- * the AI tools signed in and gives Redaction marked values, and only the visibility run probes the rows.
+ * The kinds every audit check needs a run that passed of (D-192): only the sign-in run proves the AI tools signed in
+ * and gives Redaction marked values, and nearly every query that returns rows is the visibility run's. A kind added
+ * later, such as S-010's matrix, is given beside these and is not one of them.
  */
-export const RUN_KINDS = ["sign-in", "visibility"] as const;
+export const REQUIRED_KINDS: readonly RunKind[] = ["sign-in", "visibility"];
 export type RunFile = {
-  run: (typeof RUN_KINDS)[number];
+  run: RunKind;
   code: string;
   deploymentUrl: string;
   engine: Engine;
@@ -139,6 +142,35 @@ export function recordRun(run: RunFile["run"], now: () => number) {
   };
 }
 
+/** The value as a run file, or undefined when it is not one. */
+export function asRunFile(value: unknown): RunFile | undefined {
+  const f = value as Partial<RunFile> | null;
+  const whole = f?.code && f.deploymentUrl && f.engine && ["passed", "failed", "stopped"].includes(f.outcome!) && f.server?.version && [f.calls, f.aiTools, f.received, f.literals, f.tokens].every(Array.isArray);
+  return whole ? (f as RunFile) : undefined;
+}
+
+/** Whether two runs are of one Deployment and one release, deployed once, as one audit check needs. */
+const sameRelease = (a: RunFile, b: RunFile) => a.deploymentUrl === b.deploymentUrl && a.engine === b.engine && a.server.version === b.server.version && a.imageTag === b.imageTag;
+
+type Placed = { path: string; file: RunFile };
+/** The other run files in the folder of `path` that are of the same Deployment and release. */
+function runsBeside(placed: Placed): Placed[] {
+  const dir = dirname(placed.path);
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => join(dir, name))
+    .filter((path) => path !== placed.path)
+    .flatMap((path) => {
+      let file: RunFile | undefined;
+      try {
+        file = asRunFile(JSON.parse(readFileSync(path, "utf8")));
+      } catch {
+        return [];
+      }
+      return file && sameRelease(file, placed.file) ? [{ path, file }] : [];
+    });
+}
+
 export const engineSuffix = (engine: Engine) => (engine === "PostgreSQL" ? "postgres" : "mssql");
 
 /** Writes the run file, readable by its owner alone, and gives its path. */
@@ -165,18 +197,42 @@ export const runFileLeaver =
 /** Records can be stamped a little either side of the run's own clock. */
 const MARGIN_MS = 2 * 60_000;
 
-/** What the person does next: which records to export, how, and the command that checks them. */
+/** The time a run's records can be stamped in. */
+const spanOf = (f: RunFile) => ({ from: Date.parse(f.startedAt) - MARGIN_MS, to: Date.parse(f.endedAt) + MARGIN_MS });
+
+/**
+ * What the person does next: which records to export, how, and the command that checks them. A check needs a run
+ * that passed of each kind it requires, so the steps are given once the run's folder holds them all, over the latest
+ * of each and over every run of the release whose records fall among theirs.
+ */
 function exportSteps(file: RunFile, path: string): string {
-  const from = Date.parse(file.startedAt) - MARGIN_MS;
-  const to = Date.parse(file.endedAt) + MARGIN_MS;
-  const inMs = file.engine === "PostgreSQL" ? ` (${from} to ${to} in Cloudflare's timeframe)` : "";
-  const span = `${new Date(from).toISOString()} to ${new Date(to).toISOString()}${inMs}`;
   if (file.outcome !== "passed") {
     return [
-      `This run did not ${file.outcome === "failed" ? "pass" : "finish"}, so it is evidence of nothing. It left Audit records from ${span}, and its run file explains them: ${path}`,
-      "Once the cause is fixed, run it again. Then give the audit check this run file with the others, and export the records of this time too. The file holds tokens, so do not share it, and delete it if you will not check these records.",
+      `This run did not ${file.outcome === "failed" ? "pass" : "finish"}, so it is evidence of nothing. It left Audit records from ${spanText(file.engine, spanOf(file))}, and its run file explains them: ${path}`,
+      "Once the cause is fixed, run it again. The run that passes names this file in the check it prints when these records fall in the time to export; when they do not, delete it. It holds tokens, so do not share it.",
     ].join("\n");
   }
+  const placed = { path, file };
+  const beside = runsBeside(placed);
+  const latest = (kind: RunKind) => beside.filter((b) => b.file.run === kind && b.file.outcome === "passed").sort((a, b) => b.file.startedAt.localeCompare(a.file.startedAt))[0];
+  const others = REQUIRED_KINDS.filter((k) => k !== file.run);
+  const needs = `The audit check needs ${REQUIRED_KINDS.map((k) => `a ${k} run`).join(" and ")} that passed, of this Deployment and release.`;
+  const notMade = others.filter((k) => !latest(k));
+  if (notMade.length > 0) {
+    return [
+      `Run file: ${path}. It holds tokens, so do not share it.`,
+      `${needs} Make the ${notMade.join(" and the ")} run next: it finds this file, and prints how to export the records of every run and the command that checks them.`,
+    ].join("\n");
+  }
+  const chosen = [placed, ...others.map((k) => latest(k)!)];
+  let { from, to } = spanOf(file);
+  for (let more: Placed[] = chosen; more.length > 0; ) {
+    for (const c of more) ({ from, to } = { from: Math.min(from, spanOf(c.file).from), to: Math.max(to, spanOf(c.file).to) });
+    // A run whose records fall in the span must be given too, and then its own span is exported.
+    more = beside.filter((b) => !chosen.includes(b) && spanOf(b.file).from <= to && spanOf(b.file).to >= from);
+    chosen.push(...more);
+  }
+  chosen.sort((a, b) => a.file.startedAt.localeCompare(b.file.startedAt));
   // Beside the run file, where git ignores it: the records name the Staff member.
   const records = join(dirname(path), "records.json");
   const how =
@@ -189,15 +245,19 @@ function exportSteps(file: RunFile, path: string): string {
           `Wait two minutes, because Workers Logs is late by up to one. In a PowerShell window, set $env:CLOUDFLARE_API_TOKEN to an API token with the Workers Observability Read permission. Then run this there, with the Deployment's own account ID${workerName(file.deploymentUrl) ? "" : ", and its Worker name in place of <Worker name> inside -Body"}:`,
           `  Invoke-WebRequest -UseBasicParsing -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query" -Headers @{ Authorization = "Bearer $env:CLOUDFLARE_API_TOKEN" } -ContentType "application/json" -Body '${telemetryQuery(from, to, workerName(file.deploymentUrl) ?? "<Worker name>")}' -OutFile "${records}"`,
         ];
-  const other = RUN_KINDS.find((k) => k !== file.run)!;
+  const named = chosen.filter((c) => c !== placed).map((c) => `the ${c.file.run} run of ${c.file.startedAt}${c.file.outcome === "passed" ? "" : `, which ${c.file.outcome === "failed" ? "failed" : "stopped early"}`}`);
   return [
     `Run file: ${path}. It holds tokens, so do not share it.`,
-    `The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. If the ${other} run is still to make, make it now, and export once, after both.`,
-    `Next, export every Audit record from ${span}. For one check over several runs, export from the first run's start to the last one's end, and give every run file, also of a run that stopped or failed.`,
+    `${needs} This check covers this run and, from the same folder, ${named.join(", ")}.`,
+    `Next, export every Audit record from ${spanText(file.engine, { from, to })}.`,
     ...how,
-    `Then: npm run audit -- "${records}" "${path}" "<the ${other} run's file>"`,
+    `Then: npm run audit -- "${records}" ${chosen.map((c) => `"${c.path}"`).join(" ")}`,
   ].join("\n");
 }
+
+/** A span as the person reads it, and in milliseconds too where Cloudflare's query takes those. */
+const spanText = (engine: Engine, { from, to }: { from: number; to: number }) =>
+  `${new Date(from).toISOString()} to ${new Date(to).toISOString()}${engine === "PostgreSQL" ? ` (${from} to ${to} in Cloudflare's timeframe)` : ""}`;
 
 /** A Worker's name, which its workers.dev address begins with; a custom domain does not give it. */
 export function workerName(deploymentUrl: string): string | undefined {
