@@ -314,6 +314,22 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
     }
   });
 
+  it("audit_check_needs_a_run_of_each_kind", async () => {
+    const signIn = await aRun();
+    const visibility = await aRun({ run: "visibility", aiTools: [] });
+    // One kind of run alone shows nothing of the other, so the check fails and names the kind not given.
+    for (const [given, missing] of [[signIn, "visibility"], [visibility, "sign-in"]] as const) {
+      const path = saved(given);
+      const alone = await auditRun(logAnalytics(recordsOf(given)), [path], undefined, { exactly: true });
+      expect(alone.code, missing).toBe(1);
+      expect(alone.report().checks.filter((c) => !c.passed), missing).toEqual([{ name: "Each kind of run passed", passed: false, failures: [`no ${missing} run is given`] }]);
+      expect(alone.text(".md").split("\n")[0], missing).toContain("FAILED");
+      expect(existsSync(path), missing).toBe(true);
+    }
+    const both = await auditRun(logAnalytics([...recordsOf(signIn), ...recordsOf(visibility)]), [saved(signIn), saved(visibility)], undefined, { exactly: true });
+    expect(both.code, both.log).toBe(0);
+  });
+
   it("audit_check_takes_several_run_files", async () => {
     const first = await aRun();
     const second = await aRun({ run: "visibility", aiTools: [] });

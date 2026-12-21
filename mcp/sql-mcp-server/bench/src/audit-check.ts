@@ -25,6 +25,7 @@ const NEAR_MS = 5 * 60_000;
 const stringsIn = (value: unknown): string[] =>
   typeof value === "string" ? [value] : typeof value === "number" ? [String(value)] : value && typeof value === "object" ? Object.values(value).flatMap(stringsIn) : [];
 const holds = (value: unknown, sought: string) => stringsIn(value).some((s) => s.includes(sought));
+const RUN_KINDS: RunFile["run"][] = ["sign-in", "visibility"];
 const shown = (r: KeptRecord) => `record ${r.id} at ${r.ts}`;
 const callName = (c: SentCall) => `the ${c.tool} call ${c.code ?? "with no request_text"} at ${c.at}`;
 
@@ -58,7 +59,11 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
   settle("Every line is a whole Audit record", [...broken, ...(records.length === 0 ? ["the file holds no Audit record"] : [])]);
   // The file of a run that did not pass only explains the records that run left.
   const passed = runs.filter((r) => r.outcome === "passed");
-  settle("Each kind of run passed", runs.filter((r) => !passed.some((p) => p.run === r.run)).map((r) => `the ${r.run} run of ${r.startedAt} ${r.outcome === "failed" ? "failed" : "stopped early"}, and no ${r.run} run that passed is given with it`));
+  // One kind of run alone shows nothing of the other, so each kind must be given.
+  settle("Each kind of run passed", [
+    ...runs.filter((r) => !passed.some((p) => p.run === r.run)).map((r) => `the ${r.run} run of ${r.startedAt} ${r.outcome === "failed" ? "failed" : "stopped early"}, and no ${r.run} run that passed is given with it`),
+    ...RUN_KINDS.filter((k) => !runs.some((r) => r.run === k)).map((k) => `no ${k} run is given`),
+  ]);
   const here = (url: string) => URL.canParse(url) && runs.every((r) => r.deploymentUrl === new URL(url).origin);
   settle("Each record is of this Deployment", records.filter((r) => !here(r.deployment)).map((r) => `${shown(r)} names another Deployment`));
 
