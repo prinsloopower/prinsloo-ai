@@ -212,3 +212,5 @@
 {"iteration": 1, "phase": "review", "slice": "S-009", "gate": "pass", "duration_s": null, "rework_count": 1, "defects_found": 0, "output_bytes": 35771}
 {"iteration": 1, "phase": "review", "slice": "S-009", "gate": "hold", "duration_s": null, "rework_count": 1, "defects_found": 3, "output_bytes": 38846}
 {"iteration": 1, "phase": "review", "slice": "S-009", "gate": "hold", "duration_s": null, "rework_count": 1, "defects_found": 2, "output_bytes": 41779}
+{"iteration": 1, "phase": "review", "slice": "S-009", "gate": "hold", "duration_s": null, "rework_count": 1, "defects_found": 3, "output_bytes": 45722}
+{"iteration": 1, "phase": "review", "slice": "S-009", "gate": "pass", "duration_s": null, "rework_count": 1, "defects_found": 0, "output_bytes": 47963}

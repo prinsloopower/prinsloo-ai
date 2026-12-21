@@ -691,3 +691,44 @@ Axis: spec and scope
 Every included run is found on the first pass, and no failed run of the other kind comes after its passing one. A single-pass loop, or a `latest` that ignores the outcome, would still pass the tests. The audit check would still catch a wrongly built command.
 
 Verdict: hold (0 blockers, 3 gaps, 5 nits)
+
+## Resolution of round 11
+
+Fixed in `f03a98c`, with `npm test` → 687 passed, 0 failed. The two changed tests, `run_steps_export_over_every_run_of_the_release` and `signin_run_marks_every_call_with_its_code`, were each recorded failing before the code changed. D-192 was updated as the product owner directed ("yes, fix them all and update D-192").
+
+# Round 12
+
+Reviewed: the change after round 11, `git diff 5dd2243 f03a98c`, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 687 passed, 0 failed (spec reviewer). That reviewer also recomputed both red digests and found them matching. It worked through the test's times and showed that a single-pass widening, or a `latest` that ignores the outcome, would each fail the test.
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+Both reviewers found every round 11 finding resolved. They checked D-192's new bullet sentence by sentence against `exportSteps`.
+
+## nit — The unreadable-file line is tested only in the export branch
+Where: bench/src/run-file.ts:240
+Axis: spec and scope
+The "Next, make a … run that passes" branch, which round 11's gap was about, prints the line too, but no test writes an unreadable file before a run that takes that branch.
+
+## nit — D-192 and the README say "any other file"; the code reads only `.json` files
+Where: .sdlc/decisions.md:1606
+Axis: spec and scope
+A run file saved under another extension is never named. The wording should say "any other `.json` file", or the search should be wider.
+
+## nit — The "Not read as a run file" line gives no next step and no token warning
+Where: bench/src/run-file.ts:231
+Axis: standards and naming
+Every other line about a run file says it holds tokens and what to do with it.
+
+## nit — The assertion that `records.json` is never named cannot fail
+Where: test/bench/signin-run.test.ts:189
+Axis: standards and naming
+`broken.json` sorts first, so a line naming both would still not contain "left out: …records.json". Asserting the whole line would test it.
+
+## nit — The left-out line has two colons in one sentence
+Where: bench/src/run-file.ts:272
+Axis: standards and naming
+"…are not needed: delete them: <paths>" reads harder than the lines around it.
+
+Verdict: pass (0 blockers, 0 gaps, 5 nits)
