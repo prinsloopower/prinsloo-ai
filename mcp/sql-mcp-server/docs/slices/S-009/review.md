@@ -635,3 +635,59 @@ Axis: spec and scope
 A sign-in run that names no AI tool now fails for that alone. The empty-file rule is still pinned by the first half of the test.
 
 Verdict: hold (0 blockers, 2 gaps, 6 nits)
+
+## Resolution of round 10
+
+Fixed in `3d00b50`, with `npm test` → 687 passed, 0 failed. The new test `run_steps_export_over_every_run_of_the_release` and the changed tests `signin_run_marks_every_call_with_its_code` and `audit_check_needs_a_run_of_each_kind` were each recorded failing before the code changed. `audit_check_fails_a_file_with_no_record` guards behaviour already present, so it was recorded against a mutation that lets an empty file through when no call was sent. Every finding was fixed as the product owner directed ("yes, fix them all").
+
+# Round 11
+
+Reviewed: the change after round 10, `git diff 60023ee 3d00b50`, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 687 passed, 0 failed (spec reviewer). That reviewer also recomputed all four red digests and found them matching, and judged the mutation the right break.
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+Both reviewers found every round 10 finding resolved.
+
+## gap — How a run finds the runs beside it and picks the span to export is in code alone
+Where: docs/slices/S-009/spec.md:59
+Axis: spec and scope; standards and naming
+The spec still says each run ends by printing its span. Now a passing run with the other kind missing prints no export, and a failed run prints only its own span. The second passing run takes the latest passing run of each required kind, plus every overlapping run of the release, widening the span as it goes. D-192 records none of this, so S-010's matrix run will have to decide again whether it prints an export and whether it is included. As the code stands, it is included only when its records happen to overlap.
+
+## gap — The rule for one Deployment and one release is written twice
+Where: bench/src/run-file.ts:153
+Axis: standards and naming
+`sameRelease` repeats the check at bench/src/audit-command.ts:30-32. If one changes and the other does not, a run prints an audit command that the check refuses with exit 2.
+
+## gap — A run file that cannot be read is skipped without a word
+Where: bench/src/run-file.ts:167
+Axis: standards and naming
+Skipping `records.json` is meant. A damaged run file is dropped the same way, with no comment and no line naming it. The person is then told to make a run they already made, or the check leaves a failed run out and its records come up unexplained.
+
+## nit — The failed run's advice asks the person to judge something they cannot know yet
+Where: bench/src/run-file.ts:212
+Axis: standards and naming
+Only the later passing run decides the span, so "when they do not, delete it" can lead to deleting the file too early. It should say to keep the file until the passing run prints its check, and to delete it only if that check does not name it.
+
+## nit — A run's advice promises more than a failed next run gives
+Where: bench/src/run-file.ts:224
+Axis: standards and naming
+"Make the visibility run next: it finds this file…" holds only if that run passes. The check says "make a visibility run that passes", and the run's advice should say the same.
+
+## nit — The keep advice says the export covers every run beside it
+Where: bench/src/audit-command.ts:57
+Axis: standards and naming
+It covers the latest run of each kind and the runs whose records overlap them. Older run files that are not named stay in `.runs`, holding tokens, and nothing says to delete them.
+
+## nit — A comment names a parameter that does not exist
+Where: bench/src/run-file.ts:156
+Axis: standards and naming
+It says `path`, but the parameter is `placed`.
+
+## nit — No test exercises the repeated widening or the "latest passing" filter
+Where: bench/src/run-file.ts:229
+Axis: spec and scope
+Every included run is found on the first pass, and no failed run of the other kind comes after its passing one. A single-pass loop, or a `latest` that ignores the outcome, would still pass the tests. The audit check would still catch a wrongly built command.
+
+Verdict: hold (0 blockers, 3 gaps, 5 nits)
