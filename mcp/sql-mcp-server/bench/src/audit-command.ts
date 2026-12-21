@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { type AuditResult, checkAudit } from "./audit-check.js";
 import { decode, readRecords } from "./audit-records.js";
 import { checkLines, fileTime, redact, writeFiles } from "./report.js";
-import { engineSuffix, type RunFile } from "./run-file.js";
+import { engineSuffix, RUN_KINDS, type RunFile } from "./run-file.js";
 import { type Ask, type CommandDeps, type Engine, messageOf, UsageError } from "./startup.js";
 
 const USAGE = "Usage: npm run audit -- <records file> <run file> [<run file> …]";
@@ -49,9 +49,14 @@ export async function auditCommand(args: string[], deps: AuditCommandDeps): Prom
     );
     const { md } = writeFiles(deps.reportsDir, `${fileTime(startedAt)}-audit-${engineSuffix(first.engine)}`, report, auditMarkdown(report));
     if (report.passed) for (const path of runPaths) rmSync(path);
-    deps.log(
-      `${verdict(report)}\nReport: ${md}\n${report.passed ? `The run files are deleted. Delete the records file too, because it names the Staff member: ${recordsPath}` : `The run files hold tokens, and the records file names the Staff member. Once the failure is understood, delete them: ${[...runPaths, recordsPath].join(", ")}`}`,
-    );
+    // A run file given is still needed beside the missing kind's, so it is kept.
+    const missing = RUN_KINDS.filter((k) => !runs.some((r) => r.run === k));
+    const after = report.passed
+      ? `The run files are deleted. Delete the records file too, because it names the Staff member: ${recordsPath}`
+      : missing.length > 0
+        ? `Keep the run files: make a ${missing.join(" and a ")} run, export the records again from the first run's start to the last one's end, and check again with every run file. They hold tokens, so do not share them. The records file names the Staff member: delete it once the new one is made: ${recordsPath}`
+        : `The run files hold tokens, and the records file names the Staff member. Once the failure is understood, delete them: ${[...runPaths, recordsPath].join(", ")}`;
+    deps.log(`${verdict(report)}\nReport: ${md}\n${after}`);
     return report.passed ? 0 : 1;
   } catch (e) {
     if (e instanceof UsageError) {

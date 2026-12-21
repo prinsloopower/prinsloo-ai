@@ -325,9 +325,16 @@ describe("S-009 the audit check finds each way a record can be wrong", () => {
       expect(alone.report().checks.filter((c) => !c.passed), missing).toEqual([{ name: "Each kind of run passed", passed: false, failures: [`no ${missing} run is given`] }]);
       expect(alone.text(".md").split("\n")[0], missing).toContain("FAILED");
       expect(existsSync(path), missing).toBe(true);
+      // The file is still needed beside the missing run's, so the person is told to keep it.
+      expect(alone.log, missing).toContain(`Keep the run files: make a ${missing} run`);
+      expect(alone.log, missing).not.toContain("delete them");
     }
     const both = await auditRun(logAnalytics([...recordsOf(signIn), ...recordsOf(visibility)]), [saved(signIn), saved(visibility)], undefined, { exactly: true });
     expect(both.code, both.log).toBe(0);
+    // A sign-in run that names no AI tool shows none signed in, so it cannot stand for one.
+    const noTools = await aRun({ aiTools: [] });
+    const silent = await auditRun(logAnalytics([...recordsOf(noTools), ...recordsOf(visibility)]), [saved(noTools), saved(visibility)], undefined, { exactly: true });
+    expect(silent.report().checks.filter((c) => !c.passed)).toEqual([{ name: "Each AI tool is recorded", passed: false, failures: [`the sign-in run of ${noTools.startedAt} names no AI tool`] }]);
   });
 
   it("audit_check_takes_several_run_files", async () => {

@@ -209,11 +209,11 @@ npm run signin -- --unconfigured worker
 
 # The audit check
 
-This checks that the Host kept one Audit record for every Tool call of a visibility or sign-in run, and that no record holds a row, a token or a value Redaction should have replaced.
+This checks that the Host kept one Audit record for every Tool call of a sign-in run and a visibility run, checked together, and that no record holds a row, a token or a value Redaction should have replaced.
 
 1. **Make the runs.** A run that passes writes a run file to `.runs/`, which git ignores, and prints how to export its records. A run that failed or stopped early leaves one too, which only explains the records it made: fix the cause, make the run again, and keep both files.
 2. **Export the records** with the command the run printed, to `.runs/records.json`. For one check over several runs, export from the first one's start to the last one's end.
-3. **Check them,** giving every run file, also of a run that failed or stopped. All must be of one Deployment and one release, deployed once, and each kind of run needs one that passed:
+3. **Check them,** giving every run file, also of a run that failed or stopped. All must be of one Deployment and one release, deployed once, and among them must be a sign-in run and a visibility run that passed. With either missing, the check fails: keep the run files, make the missing run, export again over both, and check again:
 
    ```
    npm run audit -- bench/.runs/records.json <run file> [<run file> ...]

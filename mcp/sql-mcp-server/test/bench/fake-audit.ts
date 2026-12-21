@@ -79,17 +79,17 @@ export const workersLogs = (records: AnyRecord[]) =>
   });
 
 /**
- * A passing run of the other kind that made no call, and so left no record. The check needs a run of each kind,
- * and most tests are about the records of one.
+ * A passing visibility run that made no call, and so left no record. The check needs a run of each kind, and most
+ * tests are about the records of a sign-in run. No empty sign-in run is made: one names no AI tool, so it fails.
  */
-function emptyRunBeside(path: string, kind: RunFile["run"]): string {
+function emptyVisibilityRunBeside(path: string): string {
   const given = JSON.parse(readFileSync(path, "utf8")) as RunFile;
-  return saved({ ...given, run: kind, code: kind === "visibility" ? "e0e0e0e0" : "e1e1e1e1", outcome: "passed", report: `empty-${kind}`, calls: [], aiTools: [], received: [], literals: [], tokens: [] });
+  return saved({ ...given, run: "visibility", code: "e0e0e0e0", outcome: "passed", report: "empty-visibility", calls: [], aiTools: [], received: [], literals: [], tokens: [] });
 }
 
 /**
  * The audit command over an export and run files, with a person who says yes unless `say` says otherwise.
- * A kind of run not among the files is given as an empty run that passed, unless `exactly` asks for the files alone.
+ * With no visibility run among the files, an empty one that passed is given too, unless `exactly` asks for the files alone.
  */
 export async function auditRun(exported: string | Uint8Array, runPaths: string[], say: (question: string) => string = () => "yes", { exactly = false } = {}) {
   // A file that is not a run file is the test's point, so nothing is added beside it.
@@ -101,7 +101,7 @@ export async function auditRun(exported: string | Uint8Array, runPaths: string[]
     }
   };
   const kinds = runPaths.map(kindOf);
-  const beside = exactly || runPaths.length === 0 || kinds.includes(undefined) ? [] : (["sign-in", "visibility"] as const).filter((k) => !kinds.includes(k)).map((k) => emptyRunBeside(runPaths[0]!, k));
+  const beside = exactly || runPaths.length === 0 || kinds.includes(undefined) || kinds.includes("visibility") ? [] : [emptyVisibilityRunBeside(runPaths[0]!)];
   runPaths = [...runPaths, ...beside];
   const dir = mkdtempSync(join(tmpdir(), "audit-"));
   const recordsPath = join(dir, "records.json");

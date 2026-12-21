@@ -125,7 +125,9 @@ describe("S-009 the sign-in run", () => {
     expect(w.log.join("\n")).toContain("from 2026-12-19T11:58:00.000Z to 2026-12-19T12:02:00.000Z");
     // The records name the Staff member, so they go beside the run file, where git ignores them.
     const records = resolve(w.runsDir, "records.json");
-    expect(w.log.join("\n")).toContain(`npm run audit -- "${records}" "${resolve(w.runPath())}"`);
+    // The check needs a run of each kind, so the command names the other run's file too.
+    expect(w.log.join("\n")).toContain("The audit check needs a sign-in run and a visibility run that passed");
+    expect(w.log.join("\n")).toContain(`npm run audit -- "${records}" "${resolve(w.runPath())}" "<the visibility run's file>"`);
     // The Cloudflare export is a whole command: the request, the span and where to save the reply.
     const command = w.log.join("\n").split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
     expect(command).toContain("https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query");

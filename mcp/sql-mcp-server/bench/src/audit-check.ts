@@ -1,10 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import { FIELDS, type KeptRecord, RECORD_FIELDS } from "./audit-records.js";
 import type { Check } from "./report.js";
-import { codesIn, RECEIVED_MIN, type RunFile, type SentCall } from "./run-file.js";
+import { codesIn, RECEIVED_MIN, RUN_KINDS, type RunFile, type SentCall } from "./run-file.js";
 import { type Ask, yesNo } from "./startup.js";
 
-/** The audit check's table (S-009 spec, The audit check). It knows nothing of any one run but its run file. */
+/**
+ * The audit check's table (S-009 spec, The audit check). It knows nothing of any one run but its run file, and
+ * needs a sign-in run and a visibility run that passed; a run of another kind is given beside them (D-192).
+ */
 
 export type AuditResult = {
   passed: boolean;
@@ -25,7 +28,6 @@ const NEAR_MS = 5 * 60_000;
 const stringsIn = (value: unknown): string[] =>
   typeof value === "string" ? [value] : typeof value === "number" ? [String(value)] : value && typeof value === "object" ? Object.values(value).flatMap(stringsIn) : [];
 const holds = (value: unknown, sought: string) => stringsIn(value).some((s) => s.includes(sought));
-const RUN_KINDS: RunFile["run"][] = ["sign-in", "visibility"];
 const shown = (r: KeptRecord) => `record ${r.id} at ${r.ts}`;
 const callName = (c: SentCall) => `the ${c.tool} call ${c.code ?? "with no request_text"} at ${c.at}`;
 
@@ -110,7 +112,13 @@ export async function checkAudit(records: KeptRecord[], broken: string[], runs: 
       return lost.length > 0 ? [`${shown(record)} lacks inputs.${lost.join(", inputs.")}, which ${callName(c)} sent`] : [];
     }),
   );
-  if (aiTools.length > 0) settle("Each AI tool is recorded", aiTools.filter((t) => t.records === 0).map((t) => `no record holds ${t.name}'s code ${t.code}`));
+  // A sign-in run that passed must name its AI tools, or it would show none signed in and still count.
+  const signIns = passed.filter((r) => r.run === "sign-in");
+  if (signIns.length > 0)
+    settle("Each AI tool is recorded", [
+      ...signIns.filter((r) => r.aiTools.length === 0).map((r) => `the sign-in run of ${r.startedAt} names no AI tool`),
+      ...aiTools.filter((t) => t.records === 0).map((t) => `no record holds ${t.name}'s code ${t.code}`),
+    ]);
 
   let someoneElses: boolean | null = null;
   if (unmatched.length > 0) {

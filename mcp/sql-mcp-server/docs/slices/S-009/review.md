@@ -527,3 +527,55 @@ Axis: spec and scope
 Resolved by the section above and by this round's gate.
 
 Verdict: pass (0 blockers, 0 gaps, 5 nits)
+
+# Round 9
+
+Reviewed: the change after round 8, `git diff 3afb5a6 726819a`, by two new reviewers in fresh context. A live audit check on the Cloudflare test Deployment had passed over a visibility run alone, so the check now fails when no sign-in run or no visibility run is given.
+
+Tests:
+- `npm test` → 656 passed, 6 failed, 24 skipped (spec reviewer). The 6 were start-up timeouts in `test/export/export.test.ts`, `test/deploy/database-account.int.test.ts` and `test/listing/clean-role.int.test.ts`, which this change does not touch. Those three files passed alone, 30 of 30. The full suite passed 686 of 686 before the commit.
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+The spec reviewer found that the test helper's empty run of a missing kind hides no defect, and that the new test proves the change.
+
+## gap — D-192 says a sign-in run alone barely tests Redaction, the reverse of the truth
+Where: .sdlc/decisions.md:1605
+Axis: standards and naming
+Only the sign-in run puts marked values in its queries (`bench/src/signin-run.ts:91`). A visibility run alone gives "Redaction holds" nothing to check. Anyone who trusts the decision record would think the sign-in run proves nothing about Redaction, when it is the only proof.
+
+## gap — The check's required kinds contradict the spec's promise to S-010
+Where: bench/src/audit-check.ts:28
+Axis: spec and scope
+The spec says the check "knows nothing of any one run, so S-010's matrix can use it by writing a run file", and the comment at line 7 says the same. Neither the spec nor D-192 says whether a matrix check also needs a sign-in and a visibility run, so S-010 would decide it again.
+
+## gap — The command each run prints to run the audit check now always fails
+Where: bench/src/run-file.ts:191
+Axis: spec and scope
+It names only the run's own file, so it fails "no <other kind> run is given" every time. This printed command is how the live check came to be run over a visibility run alone.
+
+## nit — A passing sign-in run that names no AI tool turns the AI-tool check off
+Where: bench/src/audit-check.ts:113
+Axis: spec and scope
+Only a hand-edited run file could be like that.
+
+## nit — The failure advice says to delete run files still needed
+Where: bench/src/audit-command.ts:53
+Axis: spec and scope
+When a kind is missing, the fix is to make that run and check again with the same file. Deleting it, as happened after the live failure, means making that run again too.
+
+## nit — The bench README reads as though either kind of run will do
+Where: bench/README.md:212
+Axis: standards and naming
+Lines 212 and 216 can each be read as "a visibility or sign-in run" and "each kind you give".
+
+## nit — The test helper repeats the list of run kinds
+Where: test/bench/fake-audit.ts:104
+Axis: standards and naming
+It repeats `RUN_KINDS`, which repeats the union in `RunFile["run"]`.
+
+## nit — `RUN_KINDS` has no comment and sits among the record helpers
+Where: bench/src/audit-check.ts:28
+Axis: standards and naming
+The module's other constant, `NEAR_MS`, has one.
+
+Verdict: hold (0 blockers, 3 gaps, 5 nits)

@@ -13,8 +13,13 @@ type Recorded = "one" | "maybe" | "none";
 export type SentCall = { at: string; tool: string; input: Record<string, unknown>; code: string | null; recorded: Recorded };
 /** `stopped`: the run ended before it had made every check. */
 type RunOutcome = "passed" | "failed" | "stopped";
+/**
+ * The kinds of run, each of which every audit check needs one of that passed (D-192): only the sign-in run proves
+ * the AI tools signed in and gives Redaction marked values, and only the visibility run probes the rows.
+ */
+export const RUN_KINDS = ["sign-in", "visibility"] as const;
 export type RunFile = {
-  run: "sign-in" | "visibility";
+  run: (typeof RUN_KINDS)[number];
   code: string;
   deploymentUrl: string;
   engine: Engine;
@@ -184,11 +189,13 @@ function exportSteps(file: RunFile, path: string): string {
           `Wait two minutes, because Workers Logs is late by up to one. In a PowerShell window, set $env:CLOUDFLARE_API_TOKEN to an API token with the Workers Observability Read permission. Then run this there, with the Deployment's own account ID${workerName(file.deploymentUrl) ? "" : ", and its Worker name in place of <Worker name> inside -Body"}:`,
           `  Invoke-WebRequest -UseBasicParsing -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query" -Headers @{ Authorization = "Bearer $env:CLOUDFLARE_API_TOKEN" } -ContentType "application/json" -Body '${telemetryQuery(from, to, workerName(file.deploymentUrl) ?? "<Worker name>")}' -OutFile "${records}"`,
         ];
+  const other = RUN_KINDS.find((k) => k !== file.run)!;
   return [
     `Run file: ${path}. It holds tokens, so do not share it.`,
+    `The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. If the ${other} run is still to make, make it now, and export once, after both.`,
     `Next, export every Audit record from ${span}. For one check over several runs, export from the first run's start to the last one's end, and give every run file, also of a run that stopped or failed.`,
     ...how,
-    `Then: npm run audit -- "${records}" "${path}"`,
+    `Then: npm run audit -- "${records}" "${path}" "<the ${other} run's file>"`,
   ].join("\n");
 }
 

@@ -56,7 +56,7 @@ npm run audit -- <records file> <run file> [<run file> …]
   writes:  bench/reports/<UTC date and time>-audit-<postgres|mssql>.json and .md
   exit:    as above
 ```
-The records file holds every Audit record the Host kept for the Deployment over the span of the runs, exported by the person. Each run ends by printing that span and how to export it. The check holds no Host credentials. It accepts Log Analytics rows and Workers Logs events, which arrive split into fields. It knows nothing of any one run, so S-010's matrix can use it by writing a run file.
+The records file holds every Audit record the Host kept for the Deployment over the span of the runs, exported by the person. Each run ends by printing that span and how to export it. The check holds no Host credentials. It accepts Log Analytics rows and Workers Logs events, which arrive split into fields. It knows nothing of any one run but its run file, so S-010's matrix can use it by writing a run file. Every check needs a sign-in run and a visibility run that passed, and the matrix's run files are given beside them (D-192).
 
 | Check | Passes when |
 |---|---|
