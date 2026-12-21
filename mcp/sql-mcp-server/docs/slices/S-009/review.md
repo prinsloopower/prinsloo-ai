@@ -579,3 +579,59 @@ Axis: standards and naming
 The module's other constant, `NEAR_MS`, has one.
 
 Verdict: hold (0 blockers, 3 gaps, 5 nits)
+
+## Resolution of round 9
+
+Fixed in `d703ad4`, with `npm test` → 686 passed, 0 failed. The two changed tests, `audit_check_needs_a_run_of_each_kind` and `signin_run_marks_every_call_with_its_code`, were each recorded failing before the code changed. Every finding was fixed as the product owner directed ("fix them all once round 9 is in").
+
+# Round 10
+
+Reviewed: the change after round 9, `git diff 726819a d703ad4`, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 686 passed, 0 failed (spec reviewer), who also recomputed both red digests and found them matching.
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+Both reviewers found every round 9 finding resolved, one nit only in part (below).
+
+## gap — The printed export command covers only its own run, though every check needs two
+Where: bench/src/run-file.ts:195
+Axis: spec and scope
+The steps say to export once, after both runs, but the literal command uses only this run's span. Run unchanged after the second run, it leaves out the first run's records, and the check then says to export again rather than to widen the span. The person has to edit timestamps by hand, on the path that caused the live failure.
+
+## gap — `RUN_KINDS` is both every kind a run file may be and the kinds every check requires
+Where: bench/src/run-file.ts:20
+Axis: standards and naming
+S-010 can only write a matrix run file by adding to it, and that would make every check demand a matrix run, which D-192 says it never stands for.
+
+## nit — The `RUN_KINDS` comment says only the visibility run probes the rows
+Where: bench/src/run-file.ts:18
+Axis: standards and naming
+The sign-in run's three row queries feed "No result row is recorded" too, as D-192 says.
+
+## nit — The keep advice says to delete the records file once the new one is made, at the same path
+Where: bench/src/audit-command.ts:57
+Axis: standards and naming
+The new export overwrites it, so followed literally the person deletes the new export.
+
+## nit — The keep advice misses a kind given only as a failed or stopped run
+Where: bench/src/audit-command.ts:53
+Axis: spec and scope
+A passing sign-in run beside a failed visibility run is told "delete them", including the sign-in file still needed. With a kind missing and other failures, it names only the missing run.
+
+## nit — The README's last paragraph says to delete the files after any failure
+Where: bench/README.md:226
+Axis: spec and scope
+It contradicts step 3, and is the advice that led to the live deletion.
+
+## nit — "still to make" in the printed steps
+Where: bench/src/run-file.ts:195
+Axis: standards and naming
+It should read "not made yet".
+
+## nit — The idle-run assertion no longer tests what its comment says
+Where: test/bench/audit.test.ts:312
+Axis: spec and scope
+A sign-in run that names no AI tool now fails for that alone. The empty-file rule is still pinned by the first half of the test.
+
+Verdict: hold (0 blockers, 2 gaps, 6 nits)

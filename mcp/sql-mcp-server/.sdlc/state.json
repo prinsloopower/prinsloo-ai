@@ -592,7 +592,7 @@
         "review": {
           "result": "hold",
           "by": "model",
-          "at": "2026-12-21T03:38:30+00:00"
+          "at": "2026-12-21T04:03:38+00:00"
         }
       }
     },
@@ -636,7 +636,7 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": "review: round 9: 0 blockers, 3 gaps, 5 nits",
+  "blocked_on": "review: round 10: 0 blockers, 2 gaps, 6 nits",
   "open_questions": [],
   "phase": null
 }
