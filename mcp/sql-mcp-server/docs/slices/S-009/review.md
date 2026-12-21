@@ -364,3 +364,71 @@ Axis: spec and scope
 Reproduced. The honest answer to the question is no, the audit fails, and the person is not told to repeat the sign-in run. The rule is the spec's and D-190's. Whether Claude or ChatGPT ever does this is untested until T-009's live run.
 
 Verdict: pass (0 blockers, 0 gaps, 5 nits)
+
+# Round 6
+
+Reviewed: the change after round 5, `git diff 609ce1b 08216d5`, by two new reviewers in fresh context. The first real Cloudflare export showed that Workers Logs leaves out empty fields (D-193), and the printed export command left the Worker's name as a placeholder and saved to a relative path.
+
+Tests:
+- `npm test` â†’ 684 passed, 1 failed (spec reviewer). The failure was `export_keeps_exactly_what_it_ignores`, where git was refused `.git/config` in a temp folder. Run alone afterwards, its file gave 24 of 24. The diff does not touch the export.
+- `npx tsc --noEmit` â†’ passes (standards reviewer).
+
+Both reviewers found that the code does what D-193 says, and only that. A record that really lost a field it should have is still caught on Workers Logs, apart from the corners in the nits.
+
+## gap â€” No test holds that a missing field still breaks a record on Log Analytics
+Where: test/bench/audit.test.ts:98
+Axis: spec and scope
+D-193 says a field missing on Log Analytics is still a broken record. No test removes `request_text`, `inputs`, `conversation_objs` or `statements` from a Log Analytics row. If the empty values were filled in for every Host, the suite would still pass, and an Azure Deployment whose records lost those fields would pass the audit.
+
+## gap â€” The deploy record says a question was answered that the audit never asked
+Where: docs/slices/S-009/deploy.md:30
+Axis: spec and scope
+Both reviewers raised this. The Azure audit report has no unmatched record, so the check never asked whether any was someone else's use. The record contradicts the evidence it cites.
+
+## gap â€” The Cloudflare sign-in row says "passed" for Claude and ChatGPT on the person's word alone
+Where: docs/security-material/evidence.md:9
+Axis: standards and naming
+The sign-in report says each AI tool signed in by the person's word until the audit check finds its code. On PostgreSQL that check has not passed yet, so a Security reviewer would read a self-report as verified.
+
+## gap â€” "50 Audit records for 48 signed-in Tool calls" reads as a contradiction of "one Audit record"
+Where: docs/security-material/evidence.md:14
+Axis: standards and naming
+The two extra records are Claude's and ChatGPT's calls, which hold their codes. The run's own calls leave them out. A Security reviewer cannot open the report, so they would read the difference as duplicates or unexplained records.
+
+## nit â€” Records kept as one line of text also get the empty values
+Where: bench/src/audit-records.ts:96
+Axis: spec and scope
+Both reviewers raised this. Cloudflare drops fields only from a record it splits, so a field missing from a record kept as text is a real loss. D-193's evidence covers only the split form, and what this lets through is caught later.
+
+## nit â€” The workers.dev form of the printed command is not tested
+Where: test/bench/signin-run.test.ts:137
+Axis: spec and scope
+`workerName` is tested alone. A return to the placeholder would pass the suite, though its empty export fails the audit loudly.
+
+## nit â€” The deploy record's "Still to do" lists Cloudflare runs it records as done
+Where: docs/slices/S-009/deploy.md:44
+Axis: spec and scope
+Both reviewers raised this. It also does not yet name 08216d5 and D-193 as the fix.
+
+## nit â€” A test writes into the real `bench/.runs/`
+Where: test/bench/signin-run.test.ts:95
+Axis: standards and naming
+Every other test uses a temp folder. An interrupted run leaves a test folder beside run files that hold tokens.
+
+## nit â€” An unclear test comment
+Where: test/bench/signin-run.test.ts:94
+Axis: standards and naming
+It does not say that the folder is relative so the test can show the printed paths come out whole.
+
+Verdict: hold (0 blockers, 4 gaps, 5 nits)
+
+## Resolution of round 6
+
+- **A missing field on Log Analytics.** `audit_check_fails_split_or_cut_records` now removes each of the four fields from a Log Analytics row, and from a Workers Logs record kept as text, and expects a broken record each time.
+- **Records kept as text.** The empty values are filled in only for a record Workers Logs split into fields, and D-193 says so. The test above fails without this, and was recorded failing first.
+- **The printed workers.dev command.** `signin_run_marks_every_call_with_its_code` now checks the export steps given for a workers.dev address. It was recorded failing with the name rule removed from the command.
+- **The deploy record.** The sentence about a question never asked is gone, "Still to do" is current, and the fix is named.
+- **The evidence page.** The Cloudflare sign-in row says the AI tools rest on the tester's word until the audit check there finds their codes, and the Azure audit row says what the two extra records are.
+- **The test's folder.** It is under `node_modules/.cache`, which git ignores, away from real run files, and its comment says why it is relative.
+
+`audit_check_reads_workers_logs_events` changed too, so that its record kept as text is whole. It was recorded failing with the fill-in for split records removed. Read with the fix, the real Cloudflare export of 2026-12-20 still gives 50 whole records. After the fixes, `npm test` â†’ 685 passed, 0 failed.

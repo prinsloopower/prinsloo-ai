@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { RUNS_DIR, workerName } from "../../bench/src/run-file.js";
+import type { Server } from "../../bench/src/harness.js";
+import { RUNS_DIR, recordRun, runFileLeaver, workerName } from "../../bench/src/run-file.js";
 import { alterToken, type Started, type StartUnconfigured } from "../../bench/src/signin-run.js";
 import { Tokens } from "../../src/signin/tokens.js";
 import { SECRET } from "../signin/helpers.js";
@@ -91,9 +92,10 @@ describe("S-009 the sign-in run", () => {
 
   it("signin_run_marks_every_call_with_its_code", async () => {
     const w = signInWorld();
-    // Its folder named as the command names it, from where it runs: the commands it prints must work from anywhere.
-    mkdirSync(RUNS_DIR, { recursive: true });
-    w.runsDir = mkdtempSync(join(RUNS_DIR, "test-"));
+    // A folder given relative to where the command runs, as the real one is: the paths it prints must still be whole.
+    // It is under node_modules, which git ignores, rather than beside real run files.
+    mkdirSync(join("node_modules", ".cache"), { recursive: true });
+    w.runsDir = mkdtempSync(join("node_modules", ".cache", "signin-runs-"));
     onTestFinished(() => rmSync(w.runsDir, { recursive: true, force: true }));
     expect(await w.run(DEPLOYMENT)).toBe(0);
     const file = w.runFile();
@@ -138,6 +140,10 @@ describe("S-009 the sign-in run", () => {
     expect(w.log.join("\n")).toMatch(/<Worker name>[^\n]*inside -Body/);
     // On workers.dev the address gives the Worker's name, and the command needs no change there.
     expect(workerName("https://sql-mcp-server.example.workers.dev")).toBe("sql-mcp-server");
+    const server = { name: "sql-mcp-server", version: "0.3.1", tools: [{ name: "query", inputSchema: {} }], call: async () => ({ content: [] }) } as unknown as Server;
+    const steps = runFileLeaver(recordRun("sign-in", () => Date.parse("2026-12-19T12:00:00.000Z")), w.runsDir, { deploymentUrl: "https://sql-mcp-server.example.workers.dev", server, imageTag: undefined, tokens: () => [] })({ passed: true, incomplete: null }, "a-signin-postgres");
+    expect(JSON.parse(/-Body '([^']*)'/.exec(steps)![1]!).parameters.filters[0].value).toBe("sql-mcp-server");
+    expect(steps).not.toContain("<Worker name>");
     for (const other of [DEPLOYMENT, "https://example.workers.dev", "https://a.b.example.workers.dev"]) expect(workerName(other), other).toBeUndefined();
   });
 

@@ -27,7 +27,7 @@ The product owner applied `bench/visibility-mssql.sql` to `mcp-test` and ran bot
 - the visibility run passed: 0 Hidden object names received, 0 grant changes missed ([report](../../../bench/reports/2026-12-20T22-10-58Z-visibility-mssql.md));
 - the sign-in run passed: Claude and ChatGPT each signed in and answered ([report](../../../bench/reports/2026-12-20T22-13-05Z-signin-mssql.md)).
 
-The records of 22:08:55 to 22:24:48 UTC were exported from the workspace with the run's own query, sent through `az rest` to the Log Analytics API because `az monitor log-analytics query` needs an extension this machine did not have. The audit check over both runs passed: 50 Audit records for 48 signed-in Tool calls, all 11 checks ([report](../../../bench/reports/2026-12-20T22-40-48Z-audit-mssql.md)). The product owner confirmed the Identity provider the records name is the Deployment's, and answered no when asked whether the records that matched no call were someone else's use.
+The records of 22:08:55 to 22:24:48 UTC were exported from the workspace with the run's own query, sent through `az rest` to the Log Analytics API because `az monitor log-analytics query` needs an extension this machine did not have. The audit check over both runs passed: 50 Audit records for 48 signed-in Tool calls, all 11 checks ([report](../../../bench/reports/2026-12-20T22-40-48Z-audit-mssql.md)). The product owner confirmed the Identity provider the records name is the Deployment's. No record was left unmatched, so the check asked nothing about other people's use.
 
 ## Live runs on the Cloudflare Worker, 2026-12-20
 
@@ -37,10 +37,12 @@ The product owner applied `bench/visibility-postgres.sql` and ran both runs from
 
 The audit check failed twice, and neither failure is the Deployment's:
 1. **An empty export.** The printed export command leaves the Worker's name as a placeholder inside its JSON body. It was missed, so Cloudflare was asked for a Worker named `<Worker name>` and returned no event. The command also saves to a relative path, which failed in a window opened elsewhere. That report was set aside.
-2. **Every record "not whole".** The second export, with the name and both runs' span, held all 50 Audit records. Workers Logs leaves out every field whose value is `null`, `{}` or `[]`. So `conversation_objs` was missing from all 50, `inputs` from 44, `statements` from 43 and `request_text` from 1, and the check counted each record as broken. This is the case the spec left to T-004's first real export. The test files had assumed Cloudflare keeps empty fields.
+2. **Every record "not whole".** The second export, with the name and both runs' span, held all 50 Audit records. Workers Logs leaves out every field whose value is `null`, `{}` or `[]`. So `conversation_objs` was missing from all 50, `inputs` from 44, `statements` from 43 and `request_text` from 1, and the check counted each record as broken. This is the case the spec left to T-004's first real export. The test files had assumed Cloudflare keeps empty fields. Both failed reports were set aside, out of `bench/reports`.
+
+Commit 08216d5 fixed both, and review round 6 then asked for more tests and plainer wording, which followed. The check now reads a missing `request_text`, `inputs`, `conversation_objs` or `statements` as empty in a record Workers Logs split into fields, and only there (D-193). Read so, the same export gives 50 whole records. The printed export command gives whole paths and, on a workers.dev address, the Worker's name.
 
 ## Still to do
 
-The live sign-in and visibility runs on the Cloudflare Worker, its record export and the audit check over them (T-009), the two settings sheets and the answer key (T-010), and the walkthrough (T-011, T-012).
+The audit check on the Cloudflare Worker, run again on the same export and run files (T-009), the two settings sheets and the answer key (T-010), and the walkthrough (T-011, T-012).
 
 Rollback: on Azure, set `imageTag` back to `0c2f321fe4848dacc2348aa4d1fbd9e4dcf8a49b` in `sql-mcp-test.app.bicepparam` and run stage 2. On Cloudflare, `npx wrangler rollback 7c008cb2-4f92-4b27-b7a2-8c677b27994f`. The Server keeps no data, so neither touches a database. Audit records already written stay on their Host.

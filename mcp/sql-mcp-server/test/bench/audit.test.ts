@@ -61,7 +61,8 @@ describe("S-009 the audit check reads each Host's records", () => {
 
   it("audit_check_reads_workers_logs_events", async () => {
     const run = await aRun({ engine: "PostgreSQL" });
-    const reply = JSON.parse(workersLogs([...recordsOf(run), { type: "op", event: "server_fault", ts: "2026-12-19T12:00:00.000Z" }]));
+    const records = recordsOf(run);
+    const reply = JSON.parse(workersLogs([...records, { type: "op", event: "server_fault", ts: "2026-12-19T12:00:00.000Z" }]));
     // Cloudflare's own event for each request is no line of the Server's.
     reply.result.events.events.push({ $metadata: { type: "cf-worker-event" }, $workers: {}, source: { message: "POST https://sql-mcp.example.com/mcp" }, timestamp: NOW });
     const whole = await auditRun(JSON.stringify(reply), [saved(run)]);
@@ -69,9 +70,9 @@ describe("S-009 the audit check reads each Host's records", () => {
     expect(whole.report()).toMatchObject({ passed: true, records: 8, engine: "PostgreSQL" });
     // Workers Logs leaves out an empty field, so a missing one is read as empty.
     expect(reply.result.events.events.filter((e: AnyRecord) => e.source.type === "audit" && !("conversation_objs" in e.source))).toHaveLength(8);
-    // The events alone, and a record kept as one line of text, read the same.
+    // The events alone, and a whole record kept as one line of text, which Workers Logs did not split, read the same.
     const events = reply.result.events.events as AnyRecord[];
-    events[0]!.source = JSON.stringify(events[0]!.source);
+    events[0]!.source = JSON.stringify(records[0]);
     expect((await auditRun(JSON.stringify(events), [saved(run)])).code).toBe(0);
 
     for (const other of ["not JSON", "{}", '[{"message":"hello"}]']) {
@@ -93,6 +94,22 @@ describe("S-009 the audit check reads each Host's records", () => {
       expect(r.code, what).toBe(1);
       expect(r.report().checks[0], what).toMatchObject({ name: "Every line is a whole Audit record", passed: false });
       expect(r.report().checks[0]!.failures, what).toHaveLength(broken);
+    }
+
+    // A field Workers Logs drops when it is empty is still lost when it is missing anywhere else: from a Log Analytics
+    // row, or from a record Workers Logs kept as one line of text, which it did not split.
+    for (const field of ["request_text", "inputs", "conversation_objs", "statements"]) {
+      const records = recordsOf(run);
+      const lostOne = { ...records[1]! };
+      delete lostOne[field];
+      const rows = JSON.parse(logAnalytics(records)) as { Log_s: string }[];
+      rows[1]!.Log_s = JSON.stringify(lostOne);
+      const events = JSON.parse(workersLogs(records));
+      events.result.events.events[1].source = JSON.stringify(lostOne);
+      for (const [host, exported] of [["Log Analytics", rows], ["Workers Logs as text", events]] as const) {
+        const r = await auditRun(JSON.stringify(exported), [saved(run)]);
+        expect(r.report().checks[0]!.failures, `${field}, ${host}`).toEqual([expect.stringMatching(new RegExp(`missing or malformed .*${field}`))]);
+      }
     }
 
     // Workers Logs: one the Host says it cut, one that lost a field, and one with a field of the wrong kind.
