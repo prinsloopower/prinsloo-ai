@@ -125,7 +125,7 @@ describe("S-009 the sign-in run", () => {
     // no export of its own span, which would leave out the other run's records.
     const said = w.log.join("\n");
     expect(said).toContain(`Run file: ${resolve(w.runPath())}. It holds tokens, so do not share it.`);
-    expect(said).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Make the visibility run next");
+    expect(said).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Next, make a visibility run that passes");
     expect(said).not.toContain("npm run audit");
     expect(said).not.toContain("Invoke-WebRequest");
     // On workers.dev the address gives the Worker's name.
@@ -154,27 +154,41 @@ describe("S-009 the sign-in run", () => {
     };
     const body = (steps: string) => JSON.parse(/-Body '([^']*)'/.exec(steps)![1]!);
 
-    // A visibility run that passed long before, and one that failed just before the one that passes.
+    // A visibility run that passed long before, a sign-in run that stopped, and a visibility run that failed just
+    // before the one that passes.
     const old = leave("visibility", "2026-12-19T10:00:00.000Z", "2026-12-19T10:05:00.000Z");
+    const early = leave("sign-in", "2026-12-19T11:40:00.000Z", "2026-12-19T11:46:00.000Z", { outcome: "stopped" });
     const failed = leave("visibility", "2026-12-19T11:50:00.000Z", "2026-12-19T11:57:00.000Z", { outcome: "failed" });
+    // Which runs its records are checked with is known only once the run that passes prints its check.
+    expect(failed.steps).toContain("Keep this file until the run that passes prints its check, and delete it if that check does not name it.");
     const visibility = leave("visibility", "2026-12-19T12:00:00.000Z", "2026-12-19T12:05:00.000Z");
-    // With no sign-in run of its release beside it, it says to make one next.
+    // With no sign-in run that passed of its release beside it, it says to make one next.
     for (const { steps } of [old, visibility]) {
-      expect(steps).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Make the sign-in run next");
+      expect(steps).toContain("The audit check needs a sign-in run and a visibility run that passed, of this Deployment and release. Next, make a sign-in run that passes");
       expect(steps).not.toContain("npm run audit");
     }
     // A run of another release or another Deployment is never counted.
     const stopped = leave("sign-in", "2026-12-19T12:10:00.000Z", "2026-12-19T12:11:00.000Z", { outcome: "stopped" });
-    expect(leave("sign-in", "2026-12-19T12:12:00.000Z", "2026-12-19T12:13:00.000Z", { version: "0.3.0" }).steps).toContain("Make the visibility run next");
-    expect(leave("sign-in", "2026-12-19T12:14:00.000Z", "2026-12-19T12:15:00.000Z", { deploymentUrl: "https://other.example.workers.dev" }).steps).toContain("Make the visibility run next");
+    expect(leave("sign-in", "2026-12-19T12:12:00.000Z", "2026-12-19T12:13:00.000Z", { version: "0.3.0" }).steps).toContain("Next, make a visibility run that passes");
+    expect(leave("sign-in", "2026-12-19T12:14:00.000Z", "2026-12-19T12:15:00.000Z", { deploymentUrl: "https://other.example.workers.dev" }).steps).toContain("Next, make a visibility run that passes");
+    // A visibility run that failed after the one that passed is not the latest that passed.
+    const late = leave("visibility", "2026-12-19T12:16:00.000Z", "2026-12-19T12:18:00.000Z", { outcome: "failed" });
+    // A file that cannot be read as a run file is named, except the records file, which is never one.
+    writeFileSync(join(dir, "broken.json"), "oops");
+    writeFileSync(join(dir, "records.json"), "[]");
 
-    // Once the other kind has passed, the run prints one export and one check over the latest of each kind, and over
-    // every run of the release whose records fall in that span, also one that failed or stopped.
+    // Once the other kind has passed, the run prints one export and one check over the latest that passed of each
+    // kind, and over every run of the release whose records fall in that span, also one that failed or stopped. Each
+    // run taken widens the span, so the run that stopped at 11:46 is taken only once the failed run at 11:50 is.
     const signIn = leave("sign-in", "2026-12-19T12:20:00.000Z", "2026-12-19T12:25:00.000Z");
     const records = resolve(dir, "records.json");
-    expect(signIn.steps).toContain(`npm run audit -- "${records}" "${failed.path}" "${visibility.path}" "${stopped.path}" "${signIn.path}"`);
-    expect(signIn.steps).toContain("from 2026-12-19T11:48:00.000Z to 2026-12-19T12:27:00.000Z");
+    expect(signIn.steps).toContain(`npm run audit -- "${records}" "${early.path}" "${failed.path}" "${visibility.path}" "${stopped.path}" "${late.path}" "${signIn.path}"`);
+    expect(signIn.steps).toContain("from 2026-12-19T11:38:00.000Z to 2026-12-19T12:27:00.000Z");
     expect(signIn.steps).toContain(`the visibility run of 2026-12-19T11:50:00.000Z, which failed`);
+    expect(signIn.steps).toContain(`Not read as a run file, so left out: ${resolve(dir, "broken.json")}`);
+    expect(signIn.steps).not.toContain(`left out: ${records}`);
+    // A run file of the release that the check leaves out holds tokens and is not needed again.
+    expect(signIn.steps).toContain(`Run files of this release that this check leaves out, which hold tokens and are not needed: delete them: ${old.path}`);
     // The Cloudflare export is a whole command: the request, the span and where to save the reply.
     const command = signIn.steps.split("\n").find((l) => l.includes("Invoke-WebRequest"))!;
     expect(command).toContain("https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query");
@@ -182,7 +196,7 @@ describe("S-009 the sign-in run", () => {
     expect(command).toContain(`-OutFile "${records}"`);
     expect(body(command)).toMatchObject({
       view: "events",
-      timeframe: { from: Date.parse("2026-12-19T11:48:00.000Z"), to: Date.parse("2026-12-19T12:27:00.000Z") },
+      timeframe: { from: Date.parse("2026-12-19T11:38:00.000Z"), to: Date.parse("2026-12-19T12:27:00.000Z") },
       parameters: { filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "sql-mcp-server" }] },
     });
     expect(signIn.steps).not.toContain("<Worker name>");
@@ -191,7 +205,7 @@ describe("S-009 the sign-in run", () => {
     const turned = mkdtempSync(join("node_modules", ".cache", "run-steps-"));
     onTestFinished(() => rmSync(turned, { recursive: true, force: true }));
     const first = leave("sign-in", "2026-12-19T13:00:00.000Z", "2026-12-19T13:04:00.000Z", { folder: turned, deploymentUrl: DEPLOYMENT });
-    expect(first.steps).toContain("Make the visibility run next");
+    expect(first.steps).toContain("Next, make a visibility run that passes");
     const second = leave("visibility", "2026-12-19T13:06:00.000Z", "2026-12-19T13:09:00.000Z", { folder: turned, deploymentUrl: DEPLOYMENT });
     expect(second.steps).toContain(`npm run audit -- "${resolve(turned, "records.json")}" "${first.path}" "${second.path}"`);
     expect(body(second.steps).timeframe).toEqual({ from: Date.parse("2026-12-19T12:58:00.000Z"), to: Date.parse("2026-12-19T13:11:00.000Z") });

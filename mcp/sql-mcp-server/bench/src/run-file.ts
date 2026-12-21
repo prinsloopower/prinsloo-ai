@@ -48,6 +48,8 @@ export type RunFile = {
 
 /** A run file holds tokens, so git ignores this folder, and the audit check deletes the files it was given after a pass. */
 export const RUNS_DIR = "bench/.runs";
+/** The exported records go beside the run files, where git ignores them, because they name the Staff member. */
+const RECORDS_FILE = "records.json";
 /** A shorter value turns up in a record by chance. */
 export const RECEIVED_MIN = 6;
 
@@ -149,26 +151,38 @@ export function asRunFile(value: unknown): RunFile | undefined {
   return whole ? (f as RunFile) : undefined;
 }
 
-/** Whether two runs are of one Deployment and one release, deployed once, as one audit check needs. */
-const sameRelease = (a: RunFile, b: RunFile) => a.deploymentUrl === b.deploymentUrl && a.engine === b.engine && a.server.version === b.server.version && a.imageTag === b.imageTag;
+/**
+ * One audit check is of one Deployment and one release, deployed once. The run uses these to choose the files its
+ * check names, and the check to refuse files that differ, so the two never disagree.
+ */
+export const sameDeployment = (a: RunFile, b: RunFile) => a.deploymentUrl === b.deploymentUrl && a.engine === b.engine;
+/** The release a run was made on, as the check names it. A Worker deployed again has a new version. */
+export const releaseOf = (f: RunFile) => f.server.version + (f.imageTag === undefined ? "" : `, image ${f.imageTag}`);
+const sameRelease = (a: RunFile, b: RunFile) => sameDeployment(a, b) && releaseOf(a) === releaseOf(b);
 
 type Placed = { path: string; file: RunFile };
-/** The other run files in the folder of `path` that are of the same Deployment and release. */
-function runsBeside(placed: Placed): Placed[] {
+/**
+ * The other run files in the folder of `placed` that are of the same Deployment and release, and every other
+ * `.json` file there that could not be read as a run file. The records file is never one, so it is not named.
+ */
+function runsBeside(placed: Placed): { runs: Placed[]; unread: string[] } {
   const dir = dirname(placed.path);
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(".json"))
-    .map((name) => join(dir, name))
-    .filter((path) => path !== placed.path)
-    .flatMap((path) => {
-      let file: RunFile | undefined;
-      try {
-        file = asRunFile(JSON.parse(readFileSync(path, "utf8")));
-      } catch {
-        return [];
-      }
-      return file && sameRelease(file, placed.file) ? [{ path, file }] : [];
-    });
+  const runs: Placed[] = [];
+  const unread: string[] = [];
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".json") && n !== RECORDS_FILE)) {
+    const path = join(dir, name);
+    if (path === placed.path) continue;
+    let file: RunFile | undefined;
+    try {
+      file = asRunFile(JSON.parse(readFileSync(path, "utf8")));
+    } catch {
+      // The parser's own message can quote the file, which holds tokens, so only its name is given.
+      file = undefined;
+    }
+    if (!file) unread.push(path);
+    else if (sameRelease(file, placed.file)) runs.push({ path, file });
+  }
+  return { runs, unread };
 }
 
 export const engineSuffix = (engine: Engine) => (engine === "PostgreSQL" ? "postgres" : "mssql");
@@ -209,11 +223,12 @@ function exportSteps(file: RunFile, path: string): string {
   if (file.outcome !== "passed") {
     return [
       `This run did not ${file.outcome === "failed" ? "pass" : "finish"}, so it is evidence of nothing. It left Audit records from ${spanText(file.engine, spanOf(file))}, and its run file explains them: ${path}`,
-      "Once the cause is fixed, run it again. The run that passes names this file in the check it prints when these records fall in the time to export; when they do not, delete it. It holds tokens, so do not share it.",
+      "Once the cause is fixed, run it again. Keep this file until the run that passes prints its check, and delete it if that check does not name it. It holds tokens, so do not share it.",
     ].join("\n");
   }
   const placed = { path, file };
-  const beside = runsBeside(placed);
+  const { runs: beside, unread } = runsBeside(placed);
+  const unreadLine = unread.length > 0 ? [`Not read as a run file, so left out: ${unread.join(", ")}`] : [];
   const latest = (kind: RunKind) => beside.filter((b) => b.file.run === kind && b.file.outcome === "passed").sort((a, b) => b.file.startedAt.localeCompare(a.file.startedAt))[0];
   const others = REQUIRED_KINDS.filter((k) => k !== file.run);
   const needs = `The audit check needs ${REQUIRED_KINDS.map((k) => `a ${k} run`).join(" and ")} that passed, of this Deployment and release.`;
@@ -221,7 +236,8 @@ function exportSteps(file: RunFile, path: string): string {
   if (notMade.length > 0) {
     return [
       `Run file: ${path}. It holds tokens, so do not share it.`,
-      `${needs} Make the ${notMade.join(" and the ")} run next: it finds this file, and prints how to export the records of every run and the command that checks them.`,
+      `${needs} Next, make a ${notMade.join(" and a ")} run that passes: it finds this file, and prints how to export the records of every run the check needs and the command that checks them.`,
+      ...unreadLine,
     ].join("\n");
   }
   const chosen = [placed, ...others.map((k) => latest(k)!)];
@@ -233,8 +249,8 @@ function exportSteps(file: RunFile, path: string): string {
     chosen.push(...more);
   }
   chosen.sort((a, b) => a.file.startedAt.localeCompare(b.file.startedAt));
-  // Beside the run file, where git ignores it: the records name the Staff member.
-  const records = join(dirname(path), "records.json");
+  const leftOut = beside.filter((b) => !chosen.includes(b)).map((b) => b.path);
+  const records = join(dirname(path), RECORDS_FILE);
   const how =
     file.engine === "MS SQL Server"
       ? [
@@ -252,6 +268,9 @@ function exportSteps(file: RunFile, path: string): string {
     `Next, export every Audit record from ${spanText(file.engine, { from, to })}.`,
     ...how,
     `Then: npm run audit -- "${records}" ${chosen.map((c) => `"${c.path}"`).join(" ")}`,
+    // Older than every run the check takes, so no later check needs them.
+    ...(leftOut.length > 0 ? [`Run files of this release that this check leaves out, which hold tokens and are not needed: delete them: ${leftOut.join(", ")}`] : []),
+    ...unreadLine,
   ].join("\n");
 }
 

@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { type AuditResult, checkAudit } from "./audit-check.js";
 import { decode, readRecords } from "./audit-records.js";
 import { checkLines, fileTime, redact, writeFiles } from "./report.js";
-import { asRunFile, engineSuffix, REQUIRED_KINDS, type RunFile } from "./run-file.js";
+import { asRunFile, engineSuffix, releaseOf, REQUIRED_KINDS, type RunFile, sameDeployment } from "./run-file.js";
 import { type Ask, type CommandDeps, type Engine, messageOf, UsageError } from "./startup.js";
 
 const USAGE = "Usage: npm run audit -- <records file> <run file> [<run file> …]";
@@ -27,8 +27,8 @@ export async function auditCommand(args: string[], deps: AuditCommandDeps): Prom
     if (!recordsPath || runPaths.length === 0) throw new UsageError("Give the exported records file, then each run file.");
     const runs = runPaths.map(readRun);
     const [first] = runs as [RunFile];
-    if (runs.some((r) => r.deploymentUrl !== first.deploymentUrl || r.engine !== first.engine)) throw new UsageError("The run files are of different Deployments. Check each Deployment on its own.");
-    const releases = [...new Set(runs.map((r) => r.server.version + (r.imageTag === undefined ? "" : `, image ${r.imageTag}`)))];
+    if (runs.some((r) => !sameDeployment(r, first))) throw new UsageError("The run files are of different Deployments. Check each Deployment on its own.");
+    const releases = [...new Set(runs.map(releaseOf))];
     if (releases.length > 1) throw new UsageError(`The run files are of different releases, or of one release deployed more than once: ${releases.join(" and ")}. Check each on its own.`);
     const { records, broken } = readRecords(decode(readFileSync(recordsPath)));
 
@@ -54,7 +54,7 @@ export async function auditCommand(args: string[], deps: AuditCommandDeps): Prom
     const after = report.passed
       ? `The run files are deleted. Delete the records file too, because it names the Staff member: ${recordsPath}`
       : unpassed.length > 0
-        ? `Keep the run files, which are still needed: make a ${unpassed.join(" and a ")} run that passes. If another check failed too, find its cause first. The run that passes prints how to export the records of every run beside it, and the check over all of them. The run files hold tokens, so do not share them. The records file names the Staff member, and the new export replaces it: ${recordsPath}`
+        ? `Keep the run files, which are still needed: make a ${unpassed.join(" and a ")} run that passes. If another check failed too, find its cause first. The run that passes finds these files, if they are in its folder, and prints how to export the records of the runs the check needs and the check over them. The run files hold tokens, so do not share them. The records file names the Staff member, and the new export replaces it: ${recordsPath}`
         : `The run files hold tokens, and the records file names the Staff member. Once the failure is understood, delete them: ${[...runPaths, recordsPath].join(", ")}`;
     deps.log(`${verdict(report)}\nReport: ${md}\n${after}`);
     return report.passed ? 0 : 1;
