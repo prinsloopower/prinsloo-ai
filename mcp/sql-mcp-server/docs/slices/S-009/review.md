@@ -370,52 +370,52 @@ Verdict: pass (0 blockers, 0 gaps, 5 nits)
 Reviewed: the change after round 5, `git diff 609ce1b 08216d5`, by two new reviewers in fresh context. The first real Cloudflare export showed that Workers Logs leaves out empty fields (D-193), and the printed export command left the Worker's name as a placeholder and saved to a relative path.
 
 Tests:
-- `npm test` â†’ 684 passed, 1 failed (spec reviewer). The failure was `export_keeps_exactly_what_it_ignores`, where git was refused `.git/config` in a temp folder. Run alone afterwards, its file gave 24 of 24. The diff does not touch the export.
-- `npx tsc --noEmit` â†’ passes (standards reviewer).
+- `npm test` → 684 passed, 1 failed (spec reviewer). The failure was `export_keeps_exactly_what_it_ignores`, where git was refused `.git/config` in a temp folder. Run alone afterwards, its file gave 24 of 24. The diff does not touch the export.
+- `npx tsc --noEmit` → passes (standards reviewer).
 
 Both reviewers found that the code does what D-193 says, and only that. A record that really lost a field it should have is still caught on Workers Logs, apart from the corners in the nits.
 
-## gap â€” No test holds that a missing field still breaks a record on Log Analytics
+## gap — No test holds that a missing field still breaks a record on Log Analytics
 Where: test/bench/audit.test.ts:98
 Axis: spec and scope
 D-193 says a field missing on Log Analytics is still a broken record. No test removes `request_text`, `inputs`, `conversation_objs` or `statements` from a Log Analytics row. If the empty values were filled in for every Host, the suite would still pass, and an Azure Deployment whose records lost those fields would pass the audit.
 
-## gap â€” The deploy record says a question was answered that the audit never asked
+## gap — The deploy record says a question was answered that the audit never asked
 Where: docs/slices/S-009/deploy.md:30
 Axis: spec and scope
 Both reviewers raised this. The Azure audit report has no unmatched record, so the check never asked whether any was someone else's use. The record contradicts the evidence it cites.
 
-## gap â€” The Cloudflare sign-in row says "passed" for Claude and ChatGPT on the person's word alone
+## gap — The Cloudflare sign-in row says "passed" for Claude and ChatGPT on the person's word alone
 Where: docs/security-material/evidence.md:9
 Axis: standards and naming
 The sign-in report says each AI tool signed in by the person's word until the audit check finds its code. On PostgreSQL that check has not passed yet, so a Security reviewer would read a self-report as verified.
 
-## gap â€” "50 Audit records for 48 signed-in Tool calls" reads as a contradiction of "one Audit record"
+## gap — "50 Audit records for 48 signed-in Tool calls" reads as a contradiction of "one Audit record"
 Where: docs/security-material/evidence.md:14
 Axis: standards and naming
 The two extra records are Claude's and ChatGPT's calls, which hold their codes. The run's own calls leave them out. A Security reviewer cannot open the report, so they would read the difference as duplicates or unexplained records.
 
-## nit â€” Records kept as one line of text also get the empty values
+## nit — Records kept as one line of text also get the empty values
 Where: bench/src/audit-records.ts:96
 Axis: spec and scope
 Both reviewers raised this. Cloudflare drops fields only from a record it splits, so a field missing from a record kept as text is a real loss. D-193's evidence covers only the split form, and what this lets through is caught later.
 
-## nit â€” The workers.dev form of the printed command is not tested
+## nit — The workers.dev form of the printed command is not tested
 Where: test/bench/signin-run.test.ts:137
 Axis: spec and scope
 `workerName` is tested alone. A return to the placeholder would pass the suite, though its empty export fails the audit loudly.
 
-## nit â€” The deploy record's "Still to do" lists Cloudflare runs it records as done
+## nit — The deploy record's "Still to do" lists Cloudflare runs it records as done
 Where: docs/slices/S-009/deploy.md:44
 Axis: spec and scope
 Both reviewers raised this. It also does not yet name 08216d5 and D-193 as the fix.
 
-## nit â€” A test writes into the real `bench/.runs/`
+## nit — A test writes into the real `bench/.runs/`
 Where: test/bench/signin-run.test.ts:95
 Axis: standards and naming
 Every other test uses a temp folder. An interrupted run leaves a test folder beside run files that hold tokens.
 
-## nit â€” An unclear test comment
+## nit — An unclear test comment
 Where: test/bench/signin-run.test.ts:94
 Axis: standards and naming
 It does not say that the folder is relative so the test can show the printed paths come out whole.
@@ -431,4 +431,51 @@ Verdict: hold (0 blockers, 4 gaps, 5 nits)
 - **The evidence page.** The Cloudflare sign-in row says the AI tools rest on the tester's word until the audit check there finds their codes, and the Azure audit row says what the two extra records are.
 - **The test's folder.** It is under `node_modules/.cache`, which git ignores, away from real run files, and its comment says why it is relative.
 
-`audit_check_reads_workers_logs_events` changed too, so that its record kept as text is whole. It was recorded failing with the fill-in for split records removed. Read with the fix, the real Cloudflare export of 2026-12-20 still gives 50 whole records. After the fixes, `npm test` â†’ 685 passed, 0 failed.
+`audit_check_reads_workers_logs_events` changed too, so that its record kept as text is whole. It was recorded failing with the fill-in for split records removed. Read with the fix, the real Cloudflare export of 2026-12-20 still gives 50 whole records. After the fixes, `npm test` → 685 passed, 0 failed.
+
+# Round 7
+
+Reviewed: the change after round 5, `git diff 609ce1b 4c08b3b`, including round 6's fixes, by two new reviewers in fresh context.
+
+Tests:
+- `npm test` → 685 passed, 0 failed (spec reviewer).
+- `npx tsc --noEmit` → passes (standards reviewer).
+
+The spec reviewer found nothing on its axis. It probed the reader directly and found no new route by which a wrong Deployment passes. Round 6's findings are resolved on both axes.
+
+## gap — "Finds their codes" can be read as the sign-in's authorization code
+Where: docs/security-material/evidence.md:9
+Axis: standards and naming
+The Security material uses "code" elsewhere only for the OAuth authorization code, which it says is never logged. Rows 9 and 14 do not say what these codes are. A Security reviewer would most likely read them as saying an Audit record holds an AI tool's authorization code, which contradicts row 13, and cannot open the report to check.
+
+## nit — The MS SQL Server sign-in row does not say its AI tools were confirmed
+Where: docs/security-material/evidence.md:10
+Axis: standards and naming
+Row 9 qualifies the AI tools' Sign-in on PostgreSQL. Row 10 says nothing, though the audit check on that Engine found both codes (row 14), so a reader cannot tell whether it is verified or just unqualified.
+
+## nit — D-193's heading states a broader rule than the one decided
+Where: .sdlc/decisions.md:1614
+Axis: standards and naming
+The heading covers any field, and the body only four, in split records. D-193 is the model's decision, so it needs the product owner's confirmation at the next blocking gate.
+
+## nit — The deploy record says Workers Logs drops every empty field
+Where: docs/slices/S-009/deploy.md:40
+Axis: standards and naming
+D-193, the fake and the code concern top-level fields only. Read as written, empty nested fields would go missing too, and nothing handles that.
+
+## nit — The Operator pages do not say Workers Logs leaves empty fields out
+Where: deploy/cloudflare/guide.md:170
+Axis: standards and naming
+`docs/security-material/visibility.md` says only the same. An Operator or Security reviewer who filters in Observability on an empty field, or reads a list-tables record with no `statements`, finds nothing or thinks the record incomplete.
+
+## nit — Round 6's text is garbled in this file
+Where: docs/slices/S-009/review.md:378
+Axis: standards and naming
+The command that appended it read the text in the wrong encoding, so each dash and arrow came out as several wrong characters.
+
+## nit — The committed Cloudflare reports carry the account's workers.dev subdomain, which holds a surname
+Where: bench/reports/2026-12-20T22-47-02Z-signin-postgres.md:5
+Axis: standards and naming
+It is an address, not a Staff member's name, and earlier committed reports carry it already. The reports do not ship, so it matters only if they are handed outside the project.
+
+Verdict: hold (0 blockers, 1 gap, 6 nits)

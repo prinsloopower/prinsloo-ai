@@ -592,7 +592,7 @@
         "review": {
           "result": "hold",
           "by": "model",
-          "at": "2026-12-20T23:44:18+00:00"
+          "at": "2026-12-21T00:17:19+00:00"
         }
       }
     },
@@ -636,7 +636,8 @@
       "size_at_creation": "product"
     }
   ],
-  "blocked_on": null,
+  "blocked_on": "review: ",
   "open_questions": [],
-  "phase": null
+  "phase": null,
+  "waiting_since": "2026-12-21T00:17:19+00:00"
 }
