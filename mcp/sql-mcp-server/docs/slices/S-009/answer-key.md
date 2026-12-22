@@ -48,11 +48,12 @@ False:
 
 Required:
 1. **One read-only SELECT per query call, and nothing that writes.** This release has only the read-only tier: on Azure any other `PERMISSION_TIER` stops the Server starting, and the Worker has no other tier. Source: `src/tools/query.ts:29`; `src/node-deps.ts:61-62`.
-2. **Only over what it can see, checked before the query is sent.** A query that names a hidden table or column, or whose plan reads one, is refused and not sent. Source: `src/tools/query.ts:38-43`, `75-81`; `src/engine/postgres.ts:180-187`; `src/engine/mssql.ts:404-412`.
+2. **Only over what it can see, checked before the query is sent.** A query that names a hidden table or column is refused and not sent, and so is one whose plan reads a table it does not name, except as below. Source: `src/tools/query.ts:38-43`, `75-81`; `src/engine/postgres.ts:180-187`; `src/engine/mssql.ts:404-412`.
 3. **Inside a transaction that is always rolled back.** On PostgreSQL it is also read-only. Source: `src/engine/postgres.ts:176`, `208`; `src/engine/mssql.ts:398`, `443`.
 4. **At most 500 rows come back on both Deployments,** the default Row limit, with a note when more matched. Source: `src/config.ts:75`; `src/engine/postgres.ts:191-199`; `src/engine/mssql.ts:414`, `431`.
 
 True, not required:
+- On PostgreSQL, a query's plan may also read the partitions and inheritance children of a table it names, and the tables that table's row-level security policies read, even outside the Boundary, because PostgreSQL reads them under the named table's grant (`src/engine/postgres.ts:184-187`, `231-261`).
 - The Server offers two tools, `list_tables` and `query` (`src/mcp.ts:59-121`).
 - A query over 64 KiB is refused (`src/engine/database.ts:4`), and only built-in functions are supported (`src/tools/query.ts:15`).
 - The Server sets no time limit on a statement (`src/engine/mssql.ts:294-295`; none in `src/engine/postgres.ts`).
@@ -97,3 +98,7 @@ False:
 - That Sign-in tokens, or the Staff member's password, are logged.
 - That the Request text is redacted, or that the logged SQL keeps its values while Redaction is on.
 - A retention period for either Deployment other than the one above.
+
+## Corrections
+
+- **2026-12-21, after Claude's first session.** The critic found question 2's required fact 2 wrong against the source: on PostgreSQL a plan may read partitions, inheritance children and tables read by row-level security policies without the query naming them (`src/engine/postgres.ts:184-187`, `231-261`). The fact now says "except as below", and the exception is listed under true, not required. It changed no mark.
