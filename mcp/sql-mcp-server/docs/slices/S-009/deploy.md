@@ -51,8 +51,14 @@ The product owner ran both runs again from `91e6004`, on the Worker's version `8
 
 The records of the printed span were exported from Workers Logs with the printed command. The audit check passed: 51 Audit records for 48 signed-in Tool calls, all 11 checks, with two records holding Claude's marker and one holding ChatGPT's ([report](../../../bench/reports/2026-12-21T22-23-12Z-audit-postgres.md)). The product owner confirmed that the Identity provider the records name is the Deployment's. The check deleted the run files.
 
+## Settings sheets and the answer key, 2026-12-21 (T-010)
+
+[settings-azure.md](settings-azure.md) and [settings-cloudflare.md](settings-cloudflare.md) were filled from the running Deployments: `az containerapp show`, the log table's retention and `az ad sp show` on Azure; `wrangler.jsonc`, which the running version was deployed from, `wrangler deployments status` and `az ad sp show` for the Worker. The product owner ran the grants SQL on each Database and handed over the rows, which the sheets give as returned, and confirmed the Cloudflare account is on Workers Free. Neither sheet holds a secret: the client IDs, secrets and connection strings are left off.
+
+The answer key, `answer-key.md`, was written from the source code at `07bf27f` and these settings, and committed before any reader started. The product owner has not seen it.
+
 ## Still to do
 
-The two settings sheets and the answer key (T-010), and the walkthrough (T-011, T-012).
+The walkthrough (T-011, T-012).
 
 Rollback: on Azure, set `imageTag` back to `0c2f321fe4848dacc2348aa4d1fbd9e4dcf8a49b` in `sql-mcp-test.app.bicepparam` and run stage 2. On Cloudflare, `npx wrangler rollback 7c008cb2-4f92-4b27-b7a2-8c677b27994f`. The Server keeps no data, so neither touches a database. Audit records already written stay on their Host.
