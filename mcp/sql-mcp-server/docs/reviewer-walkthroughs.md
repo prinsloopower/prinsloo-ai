@@ -39,6 +39,32 @@ Decisions Claude gave (not marked): Azure approve with conditions in every sessi
 
 Result: 4 of 4 on each Deployment, in session 4. T-011 is met.
 
+The product owner confirmed these marks on 2026-12-23.
+
 ### The product owner (T-012)
 
-To come.
+Reader: the product owner, who owns the project. Their result does not meet the PRD's metric, which needs a reviewer outside the project; that stays owed for the release (Q-039).
+
+- **Date:** 2026-12-23.
+- **Material at:** `a6bdc9d`, the same as Claude's fourth session, in a folder holding only the Security material, `deploy/azure/operating.md`, the blank settings sheet and `settings-azure.md`.
+- **Deployment:** Azure, `sql-mcp-test`.
+- **Answers, as given:** `docs/slices/S-009/walkthrough-owner-1.md`. They had not seen the key or any marks. They had pasted Claude's replies into the session, and were asked not to read them closely. Their answers to questions 3 and 4 are worded almost as Claude's fourth session's; asked whether they took the wording from it, they did not say.
+- **Marks:** `docs/slices/S-009/marks-owner-1.md`. 0 of 4, confirmed by the product owner on 2026-12-23. These are their first marks and they stand.
+
+| Q1 | Q2 | Q3 | Q4 | total |
+|---|---|---|---|---|
+| miss | miss | miss | miss | 0 of 4 |
+
+Misses: nothing stated was false. Each answer was one line and left out required facts:
+- **Question 1:** that only what the account is granted is shown; the Boundary and the `sqlmcp_vis_outside` grant it hides; that nothing sent widens it and the grants are read on every call.
+- **Question 2:** that only what is visible can be queried, checked before sending; the transaction always rolled back; the 500-row limit.
+- **Question 3:** that a call without a Sign-in is refused and leaves no Audit record.
+- **Question 4:** what the record holds; that it never holds rows or tokens; Redaction on with the Request text unredacted; 30 days in `ContainerAppConsoleLogs_CL`.
+
+What was changed: nothing (D-195). The misses came from the answers' length, not from anything the material leaves unclear, and Claude's fourth session had already scored 4 of 4 on each Deployment from the same material. No further Claude session ran.
+
+Decision: **approve `sql-mcp-test`, with conditions.** The reasons the product owner gave with their answers: no destructive actions are allowed, only signed-in users can call it, and it logs the tool calls for audit. The critic noted that "only authorized users" holds only in the sense of anyone the Entra tenant lets sign in, members and guests alike, because user assignment is not required. The product owner did not list the conditions; the one the walkthrough surfaced, and every Claude session set, is to require user assignment in Entra ID.
+
+## Result
+
+The walkthrough is closed (D-194, D-195). Claude scored 4 of 4 on each Deployment in its fourth session. The product owner scored 0 of 4 by omission, with nothing false, and approved the reference Deployment with conditions. A reviewer outside the project is still owed (Q-039).
