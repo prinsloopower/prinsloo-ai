@@ -2,6 +2,8 @@
 
 S-009 ships the Security material, the sign-in run and the audit check. The Server is unchanged since 0.3.1. Its targets are the two test Deployments, which had been on 0.3.0 and now run 0.3.1, with the product owner's approval of 2026-12-20.
 
+Verified by: docker run --rm -i node:24-slim node - https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io < scripts/smoke.mjs && docker run --rm -i node:24-slim node - https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io < scripts/smoke-signin.mjs && docker run --rm -i node:24-slim node - https://sql-mcp-server.prinsloopower.workers.dev < scripts/smoke.mjs && docker run --rm -i node:24-slim node - https://sql-mcp-server.prinsloopower.workers.dev < scripts/smoke-signin.mjs
+
 Review round 5 passed commit 609ce1b. Commit 37dc29e added the round 5 record and three wording fixes, to `deploy/cloudflare/guide.md`, `docs/security-material/README.md` and `.sdlc/questions.md`. No file under `src/`, and neither `package.json` nor `wrangler.jsonc`, changed between the two. `npm test` at 37dc29e: 685 passed, 0 failed.
 
 ## The redeploys, 2026-12-20
