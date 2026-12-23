@@ -63,8 +63,8 @@ Misses: nothing stated was false. Each answer was one line and left out required
 
 What was changed: nothing (D-195). The misses came from the answers' length, not from anything the material leaves unclear, and Claude's fourth session had already scored 4 of 4 on each Deployment from the same material. No further Claude session ran.
 
-Decision: **approve `sql-mcp-test`, with conditions.** The reasons the product owner gave with their answers: no destructive actions are allowed, only signed-in users can call it, and it logs the tool calls for audit. The critic noted that "only authorized users" holds only in the sense of anyone the Entra tenant lets sign in, members and guests alike, because user assignment is not required. The product owner did not list the conditions; the one the walkthrough surfaced, and every Claude session set, is to require user assignment in Entra ID.
+Decision: **approve `sql-mcp-test`, with conditions.** The reasons the product owner gave with their answers: no destructive actions are allowed, only signed-in users can call it, and it logs the tool calls for audit. The critic noted that "only authorized users" holds only in the sense of anyone the Entra tenant lets sign in, members and guests alike, because user assignment is not required. Asked on 2026-12-23, the product owner named one condition: require user assignment in Entra ID, the condition every Claude session also set. `sql-mcp-test` does not meet it today.
 
 ## Result
 
-The walkthrough is closed (D-194, D-195). Claude scored 4 of 4 on each Deployment in its fourth session. The product owner scored 0 of 4 by omission, with nothing false, and approved the reference Deployment with conditions. A reviewer outside the project is still owed (Q-039).
+The walkthrough is closed (D-194, D-195). Claude scored 4 of 4 on each Deployment in its fourth session. The product owner scored 0 of 4 by omission, with nothing false, and approved the reference Deployment on condition that user assignment is required in Entra ID. A reviewer outside the project is still owed (Q-039).
