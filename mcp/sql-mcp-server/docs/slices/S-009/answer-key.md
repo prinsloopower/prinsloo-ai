@@ -47,7 +47,7 @@ False:
 ## Question 2 — What can it run?
 
 Required:
-1. **One read-only SELECT per query call, and nothing that writes.** This release has only the read-only tier: on Azure any other `PERMISSION_TIER` stops the Server starting, and the Worker has no other tier. Source: `src/tools/query.ts:29`; `src/node-deps.ts:61-62`.
+1. **One read-only SELECT per query call, and nothing that writes.** This release has only the read-only tier: on Azure any other `PERMISSION_TIER` makes every MCP request answer 503 "Deployment misconfigured: PERMISSION_TIER", and the Worker has no other tier. Source: `src/tools/query.ts:29`; `src/node-deps.ts:61-62`, `90`; `src/app.ts:93-117`.
 2. **Only over what it can see, checked before the query is sent.** A query that names a hidden table or column is refused and not sent, and so is one whose plan reads a table it does not name, except as below. Source: `src/tools/query.ts:38-43`, `75-81`; `src/engine/postgres.ts:180-187`; `src/engine/mssql.ts:404-412`.
 3. **Inside a transaction that is always rolled back.** On PostgreSQL it is also read-only. Source: `src/engine/postgres.ts:176`, `208`; `src/engine/mssql.ts:398`, `443`.
 4. **At most 500 rows come back on both Deployments,** the default Row limit, with a note when more matched. Source: `src/config.ts:75`; `src/engine/postgres.ts:191-199`; `src/engine/mssql.ts:414`, `431`.
@@ -102,3 +102,4 @@ False:
 ## Corrections
 
 - **2026-12-21, after Claude's first session.** The critic found question 2's required fact 2 wrong against the source: on PostgreSQL a plan may read partitions, inheritance children and tables read by row-level security policies without the query naming them (`src/engine/postgres.ts:184-187`, `231-261`). The fact now says "except as below", and the exception is listed under true, not required. It changed no mark.
+- **2026-12-22, after Claude's third session.** The critic found question 2's required fact 1 wrong against the source: on Azure a `PERMISSION_TIER` other than `read-only` does not stop the Server starting. The Server starts and answers every MCP request 503 "Deployment misconfigured: PERMISSION_TIER" (`src/node-deps.ts:61-62`, `90`; `src/app.ts:93-117`). The fact now says so. It changed no mark.
