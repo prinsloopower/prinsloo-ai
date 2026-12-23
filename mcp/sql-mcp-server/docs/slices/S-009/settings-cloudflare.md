@@ -19,6 +19,8 @@ Filled in by: the Operator, with the grants as the Database administrator's SQL 
 
 ## What the Database account is granted
 
+The Agent sees these columns, less any the Boundary leaves out. It never sees a view. On PostgreSQL, it never sees a partition on its own or a table the account owns either, so the SQL leaves those out. Nothing a Staff member or an AI tool sends can widen this list, and the Server reads the grants again on every question, so a grant or a revoke takes effect on the next one.
+
 The account is `sqlmcp_reader`. The Database administrator ran the PostgreSQL SQL in the Database the Deployment reads, and it returned these 34 rows:
 
 | schema_name | table_name | column_name |

@@ -19,6 +19,8 @@ Filled in by: the Operator, with the grants as the Database administrator's SQL 
 
 ## What the Database account is granted
 
+The Agent sees these columns, less any the Boundary leaves out. It never sees a view. Nothing a Staff member or an AI tool sends can widen this list, and the Server reads the grants again on every question, so a grant or a revoke takes effect on the next one.
+
 The account is `sqlmcp_reader`. The Database administrator ran the MS SQL Server SQL in the Database the Deployment reads, and it returned these 27 rows:
 
 | schema_name | table_name | column_name |

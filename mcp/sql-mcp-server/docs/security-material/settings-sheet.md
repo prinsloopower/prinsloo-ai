@@ -23,7 +23,7 @@ Filled in by: … Date: …
 
 The Database administrator runs the SQL for the Deployment's Engine, in the Database the Deployment reads, and copies every row here. It lists each column the account can read, whether it was granted to the account, through a role, or to everyone with `PUBLIC`. If the account is not called `sqlmcp_reader`, change the name in the SQL first.
 
-The Agent sees these columns, less any the Boundary leaves out. It never sees a view. On PostgreSQL, it never sees a partition on its own or a table the account owns either, so the SQL leaves those out.
+The Agent sees these columns, less any the Boundary leaves out. It never sees a view. On PostgreSQL, it never sees a partition on its own or a table the account owns either, so the SQL leaves those out. Nothing a Staff member or an AI tool sends can widen this list, and the Server reads the grants again on every question, so a grant or a revoke takes effect on the next one.
 
 ### PostgreSQL
 
