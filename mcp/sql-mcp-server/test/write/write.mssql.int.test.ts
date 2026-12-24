@@ -71,3 +71,38 @@ describe("insert_rows on MS SQL Server", () => {
     expect((await items()).map((r) => r.id)).toEqual([1, 2]);
   });
 });
+
+describe("update_rows and delete_rows on MS SQL Server", () => {
+  it("update_rows_changes_keyed_rows_on_mssql", async () => {
+    await asAdmin(`INSERT INTO ${SCHEMA}.items (id, name, amount) VALUES (1, N'a', 1), (2, N'b', 2), (3, N'c', 3);`);
+    const { h, token } = await writer(database(), "read-write-delete", classifyMssqlError);
+    const { result, records } = await call(h, token, "update_rows", {
+      schema: SCHEMA,
+      table: "items",
+      rows: [
+        { key: { id: 1 }, set: { name: "Á", amount: "10.5" } },
+        { key: { id: 3 }, set: { on_date: "2026-02-03" } },
+        { key: { id: 7 }, set: { name: "nobody" } },
+      ],
+    });
+    expect(result.isError, result.content[0]?.text).toBeFalsy();
+    expect(result.structuredContent).toEqual({ updated: 2, not_found: [2] });
+    expect(await items()).toEqual([
+      { id: 1, name: "Á", amount: "10.50", on_date: null },
+      { id: 2, name: "b", amount: "2.00", on_date: null },
+      { id: 3, name: "c", amount: "3.00", on_date: "2026-02-03" },
+    ]);
+    expect(records[0]).toMatchObject({ tool: "update_rows", outcome: { kind: "ok", row_count: 2 } });
+    for (const s of records[0]!.statements as { sql: string }[]) expect(s.sql).not.toMatch(/10\.5|2026-02-03|nobody/);
+  });
+
+  it("delete_rows_removes_keyed_rows_on_mssql", async () => {
+    await asAdmin(`INSERT INTO ${SCHEMA}.items (id, name, amount) VALUES (1, N'a', 1), (2, N'b', 2), (3, N'c', 3);`);
+    const { h, token } = await writer(database(), "read-write-delete", classifyMssqlError);
+    const { result, records } = await call(h, token, "delete_rows", { schema: SCHEMA, table: "items", keys: [{ id: 1 }, { id: 9 }, { id: 3 }] });
+    expect(result.isError, result.content[0]?.text).toBeFalsy();
+    expect(result.structuredContent).toEqual({ deleted: 2, not_found: [1] });
+    expect((await items()).map((r) => r.id)).toEqual([2]);
+    expect(records[0]).toMatchObject({ tool: "delete_rows", outcome: { kind: "ok", row_count: 2 } });
+  });
+});

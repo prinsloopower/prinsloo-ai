@@ -47,6 +47,9 @@ const refused = (why: string) => ({ ok: false as const, sentence: `The request w
 /** The same sentence for a Hidden table or column as for one that does not exist. */
 export const HIDDEN_SENTENCE = "The request was not accepted: it names a table or column that is not available to you. Use list_tables to see what you may change.";
 
+/** One sentence for a table without a primary key and for one whose key has a column the Agent cannot see. */
+export const NO_KEY_SENTENCE = "This table has no key the tool can use.";
+
 const isName = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= NAME_MAX;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -99,6 +102,17 @@ export function validateWrite(tool: WriteTool, args: Record<string, unknown>): V
       const set = columnsOf(item, where);
       if (!set.ok) return set;
       rows.push({ set: set.pairs, key: [] });
+    } else if (tool === UPDATE_ROWS) {
+      if (!isObject(item) || Object.keys(item).sort().join() !== "key,set") return refused(`${where} must be an object with exactly key and set.`);
+      const key = columnsOf(item.key, `${where}.key`);
+      if (!key.ok) return key;
+      const set = columnsOf(item.set, `${where}.set`);
+      if (!set.ok) return set;
+      rows.push({ set: set.pairs, key: key.pairs });
+    } else {
+      const key = columnsOf(item, where);
+      if (!key.ok) return key;
+      rows.push({ set: [], key: key.pairs });
     }
   }
   return { ok: true, change: { kind: KIND[tool], schema, table, rows } };
@@ -122,10 +136,22 @@ export async function answerWrite(tool: WriteTool, change: Change, catalog: Cata
       if (!column.readable) return answerRefusal("invalid_input", "This column cannot be written through this tool.", ctx.id);
     }
   }
+  if (tool !== INSERT_ROWS) {
+    // The same sentence for a table with no primary key as for one whose key has a Hidden column.
+    if (!visible.key) return answerRefusal("invalid_input", NO_KEY_SENTENCE, ctx.id);
+    const wanted = [...visible.key].sort().join("\u0000");
+    for (const row of change.rows) {
+      if (row.key.map(([c]) => c).sort().join("\u0000") !== wanted) {
+        return answerRefusal("invalid_input", `The request was not accepted: each key must name exactly the table's key columns: ${visible.key.join(", ")}.`, ctx.id);
+      }
+    }
+  }
   const outcome = await ctx.database.change(change);
   if (outcome.kind === "error") return { ...answerDatabaseError(ctx.classify(outcome.error), ctx.id), statements: outcome.statements };
   const changed = outcome.counts.reduce((a, b) => a + b, 0);
-  const body = { inserted: changed };
+  // A key that matched no row is not an error: its index is listed.
+  const notFound = outcome.counts.flatMap((n, i) => (n === 0 ? [i] : []));
+  const body = tool === INSERT_ROWS ? { inserted: changed } : tool === UPDATE_ROWS ? { updated: changed, not_found: notFound } : { deleted: changed, not_found: notFound };
   return {
     result: { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body },
     outcome: { kind: "ok", row_count: changed, cut_short: false },

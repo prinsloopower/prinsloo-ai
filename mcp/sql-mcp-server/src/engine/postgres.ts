@@ -53,6 +53,7 @@ const CATALOG_SQL = `
            CASE WHEN ty.typnamespace = 'pg_catalog'::regnamespace
                 THEN format_type(a.atttypid, a.atttypmod) ELSE 'user-defined' END AS column_type,
            has_column_privilege(c.oid, a.attnum, 'SELECT') AS granted,
+           EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey)) AS is_key,
            a.atttypid,
            a.attnum
     FROM pg_class c
@@ -90,7 +91,7 @@ const CATALOG_SQL = `
            ('regclass', 'regtype', 'regproc', 'regprocedure', 'regoper', 'regoperator', 'regnamespace', 'regrole', 'regconfig', 'regdictionary', 'regcollation'))
   )
   SELECT me.superuser, me.bypass_rls, me.read_all_data, me.write_all_data, me.create_role,
-         t.schema_name, t.table_name, t.column_name, t.column_type, t.granted,
+         t.schema_name, t.table_name, t.column_name, t.column_type, t.granted, t.is_key,
          t.atttypid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM unreadable u WHERE u.root = t.atttypid) AS readable
   FROM me
   LEFT JOIN cols t ON true
@@ -111,6 +112,7 @@ interface CatalogQueryRow extends FlagsRow {
   column_type: string | null;
   granted: boolean | null;
   readable: boolean | null;
+  is_key: boolean | null;
 }
 
 const flagsOf = (r: FlagsRow): AccountFlags => ({
@@ -157,7 +159,7 @@ export class PostgresDatabase implements Database {
       flags: flagsOf(first),
       rows: rows
         .filter((r) => r.schema_name !== null)
-        .map((r) => ({ schema: r.schema_name!, table: r.table_name!, column: r.column_name!, type: r.column_type!, granted: r.granted === true, readable: r.readable === true })),
+        .map((r) => ({ schema: r.schema_name!, table: r.table_name!, column: r.column_name!, type: r.column_type!, granted: r.granted === true, readable: r.readable === true, key: r.is_key === true })),
     };
   }
 

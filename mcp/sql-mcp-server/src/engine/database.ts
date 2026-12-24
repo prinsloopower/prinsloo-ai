@@ -29,6 +29,8 @@ export interface CatalogRow {
   granted: boolean;
   /** False when the type reaches a `reg*` type or a composite at any depth. */
   readable: boolean;
+  /** Part of the table's primary key, which the tools that change rows find rows by. */
+  key?: boolean;
 }
 
 export interface Catalog {

@@ -9,10 +9,10 @@ export class FakeDatabase implements Database {
   /** Runs inside each catalog read, before it answers; lets a test move the clock. */
   onRead?: () => void;
 
-  /** Adds a table; each column is [name, type] (granted), [name, type, false], or [name, type, granted, readable]. */
-  table(schema: string, table: string, columns: [string, string, boolean?, boolean?][]): this {
-    for (const [column, type, granted, readable] of columns) {
-      this.rows.push({ schema, table, column, type, granted: granted ?? true, readable: readable ?? true });
+  /** Adds a table; each column is [name, type] (granted), [name, type, false], or [name, type, granted, readable, key]. */
+  table(schema: string, table: string, columns: [string, string, boolean?, boolean?, boolean?][]): this {
+    for (const [column, type, granted, readable, key] of columns) {
+      this.rows.push({ schema, table, column, type, granted: granted ?? true, readable: readable ?? true, ...(key ? { key } : {}) });
     }
     return this;
   }

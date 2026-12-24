@@ -178,6 +178,7 @@ interface CatalogQueryRow {
   column_type: string;
   granted: number | null;
   readable: number;
+  is_key: number;
 }
 
 /**
@@ -199,7 +200,9 @@ SELECT s.name AS schema_name, t.name AS table_name, c.name AS column_name,
     ELSE ty.name
   END AS column_type,
   HAS_PERMS_BY_NAME(QUOTENAME(s.name) + N'.' + QUOTENAME(t.name), N'OBJECT', N'SELECT', c.name, N'COLUMN') AS granted,
-  CASE WHEN c.system_type_id IN (${[...READABLE_TYPE_IDS].join(", ")}) THEN 1 ELSE 0 END AS readable
+  CASE WHEN c.system_type_id IN (${[...READABLE_TYPE_IDS].join(", ")}) THEN 1 ELSE 0 END AS readable,
+  CASE WHEN EXISTS (SELECT 1 FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+    WHERE i.object_id = t.object_id AND i.is_primary_key = 1 AND ic.column_id = c.column_id) THEN 1 ELSE 0 END AS is_key
 FROM sys.tables t
 JOIN sys.schemas s ON s.schema_id = t.schema_id
 JOIN sys.columns c ON c.object_id = t.object_id
@@ -357,7 +360,7 @@ export class MssqlDatabase implements Database {
     const [check, rows] = result.recordsets as unknown as [{ unlisted: boolean }[], CatalogQueryRow[]];
     return {
       flags: flagsOf(check[0]?.unlisted !== false),
-      rows: rows.map((r) => ({ schema: r.schema_name, table: r.table_name, column: r.column_name, type: r.column_type, granted: r.granted === 1, readable: r.readable === 1 })),
+      rows: rows.map((r) => ({ schema: r.schema_name, table: r.table_name, column: r.column_name, type: r.column_type, granted: r.granted === 1, readable: r.readable === 1, key: r.is_key === 1 })),
     };
   }
 
