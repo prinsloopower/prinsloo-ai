@@ -1664,3 +1664,10 @@ Rationale: the spec leaves these to the build. Each is the smallest reading that
 - **The settings sheet's PostgreSQL SQL counts a column grant of `INSERT` or `UPDATE`,** with `has_any_column_privilege`. On MS SQL Server, `HAS_PERMS_BY_NAME` counts table and schema grants but not a column's `UPDATE`, so the sheet says to grant changes on whole tables. Both statements were run on Docker to check this.
 - **The Azure guide says that a later `apply` plans to revoke the write grants,** since setup grants `SELECT` and `SHOWPLAN` only (Q-058).
 Alternatives rejected: as given in each item.
+
+## D-198 — The sign-in run's questions take a typed word, not Enter
+Decided by: model | Date: 2026-12-24 | Phase: build (S-010, T-012)
+Rationale: in T-012's live check on the Worker, three sign-in runs in a row ended as "not tried", because each closing question was answered with Enter before the person had used Claude and ChatGPT. The question was printed with a line break at its end and wrapped in a narrow Windows terminal, so the terminal redrew it over the instructions above it and the person could not read what to do.
+- **Enter alone answers nothing: the question is asked again.** The person types yes, no or skip; skip, or any other word, still counts as not tried. S-009's `signin_run_needs_both_ai_tools` now tries "skip" where it tried an empty answer. Its name stays, and it was recorded failing again against its break.
+- **The question is one short line with no line break,** and the instructions above it say what to type. A question of several lines, like the audit check's, keeps its line break.
+Alternatives rejected: leaving the question as it was and telling the person to wait, which three runs showed is not enough; reading the answers from the command line, which loses the point at which the person says Claude and ChatGPT were used.

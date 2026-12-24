@@ -234,7 +234,7 @@ describe("S-009 the sign-in run", () => {
       expect(no.report(), name).toMatchObject({ passed: false, incomplete: null });
       expect(no.report().checks[2], name).toMatchObject({ passed: false, failures: [`${name} did not complete Sign-in and answer`] });
 
-      for (const answer of ["", "don't know", "not yet"]) {
+      for (const answer of ["skip", "don't know", "not yet"]) {
         const untried = says(answer);
         expect(await untried.run(DEPLOYMENT), `${name}: "${answer}"`).toBe(1);
         expect(untried.report(), name).toMatchObject({ passed: false, incomplete: `${name} not tried` });
@@ -422,5 +422,31 @@ describe("S-009 the sign-in run with no Identity provider", () => {
     expect(stopping.report().incomplete).toBe("interrupted");
     expect(stopping.started).toMatchObject({ launches: 1, stopped: 1 });
     expect(stopping.log.join("\n")).not.toContain("could not be stopped");
+  });
+});
+
+describe("S-010 the sign-in run's questions", () => {
+  it("signin_run_asks_again_after_a_blank_answer", async () => {
+    // A stray Enter, or one typed before the instructions were read, answers nothing: the question is asked again.
+    const answers: Record<string, string[]> = { Claude: ["", "  ", "yes"], ChatGPT: ["", "yes"] };
+    const world = signInWorld({ say: (q) => answers[q.includes("ChatGPT") ? "ChatGPT" : "Claude"]!.shift()! });
+    expect(await world.run(DEPLOYMENT), world.errors.join("\n")).toBe(0);
+    expect(world.report()).toMatchObject({ passed: true, incomplete: null });
+    expect(world.report().aiTools.map((t) => [t.name, t.signedInAndAnswered])).toEqual([["Claude", true], ["ChatGPT", true]]);
+    expect(world.asked.filter((q) => q.includes("Claude"))).toHaveLength(3);
+    expect(world.asked.filter((q) => q.includes("ChatGPT"))).toHaveLength(2);
+
+    // Each question is one short line, so a narrow terminal does not wrap it and print it over the instructions.
+    for (const q of world.asked) {
+      expect(q).not.toContain("\n");
+      expect(q.length, q).toBeLessThanOrEqual(70);
+    }
+    // The instructions say what to type, since Enter alone no longer answers.
+    for (const name of ["Claude", "ChatGPT"]) expect(world.log.join("\n")).toMatch(new RegExp(`${name}:[\\s\\S]*type yes, no or skip`));
+
+    // A tool not tried is said so in a word.
+    const skipped = signInWorld({ say: (q) => (q.includes("ChatGPT") ? "skip" : "yes") });
+    expect(await skipped.run(DEPLOYMENT)).toBe(1);
+    expect(skipped.report()).toMatchObject({ passed: false, incomplete: "ChatGPT not tried" });
   });
 });

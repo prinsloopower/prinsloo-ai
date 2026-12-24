@@ -152,9 +152,12 @@ export async function runSignIn(
     for (const name of AI_TOOLS) {
       const code = recorder.aiTool(name);
       deps.log(
-        `\n${name}: remove this Deployment's connector if it is there, add it again at ${deploymentUrl}/mcp, and sign in. Then ask, in a new chat:\n  Which tables can I query? Include this code in the request text: ${code}`,
+        `\n${name}: remove this Deployment's connector if it is there, add it again at ${deploymentUrl}/mcp, and sign in. Then ask, in a new chat:\n  Which tables can I query? Include this code in the request text: ${code}\nThen come back here and type yes, no or skip: yes if Sign-in completed and the question was answered, skip if you did not try it.`,
       );
-      const signedInAndAnswered = yesNo(await deps.ask(`Did Sign-in complete in ${name}, and was the question answered? (yes, no, or Enter if you did not try it)`));
+      // Enter alone answers nothing, so a stray one cannot end the run as not tried.
+      let answer = "";
+      while (answer.trim() === "") answer = await deps.ask(`${name}: signed in and answered? (yes, no or skip) `);
+      const signedInAndAnswered = yesNo(answer);
       aiTools.push({ name, code, signedInAndAnswered });
       if (signedInAndAnswered === null) untried.push(name);
       if (signedInAndAnswered === false) tools.failures.push(`${name} did not complete Sign-in and answer`);

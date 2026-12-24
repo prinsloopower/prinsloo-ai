@@ -18,7 +18,8 @@ export const terminalAsk = (interrupt?: () => void) => async (question: string):
   if (interrupt) terminal.once("SIGINT", interrupt);
   const closed = new Promise<never>((_, reject) => terminal.once("close", () => reject(new Error("there is no terminal to answer in"))));
   try {
-    return await Promise.race([terminal.question(`${question}\n`), closed]);
+    // A question that ends in a line break makes the terminal redraw over the lines above it.
+    return await Promise.race([terminal.question(question.includes("\n") ? `${question}\n` : question), closed]);
   } finally {
     closed.catch(() => {});
     terminal.close();
