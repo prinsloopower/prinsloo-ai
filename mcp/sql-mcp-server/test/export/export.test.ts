@@ -363,7 +363,7 @@ describe("the clean copy's export", () => {
     for (const name of ["DATABASE_URL", "PUBLIC_URL"]) expect(row(name), name).toContain("required by the container");
     expect(row("PORT")).toMatch(/port the container listens on.*`8080` \(default\)/);
     expect(settings).toContain("the container reads them once, at process start");
-    expect(settings).toContain("On MS SQL Server, `read-only` is the only Permission tier");
+    expect(settings).toContain("On MS SQL Server, the Database account check allows each tier's grants and no more");
     // A missing or invalid container setting answers the same 503, and a bad PORT ends the process.
     expect(settings).toMatch(/The container also requires `ENGINE=mssql`, a `DATABASE_URL` [^.]*, and `PUBLIC_URL`, and answers the same 503/);
     expect(settings).toMatch(/A `PORT` that is not an integer from 1 to 65535 [^.]*exits/);

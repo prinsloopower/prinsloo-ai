@@ -55,3 +55,50 @@ WHERE t.is_ms_shipped = 0
 ORDER BY s.name, t.name, c.column_id;
 REVERT;
 ```
+
+## What the Database account may change
+
+The Database administrator runs this SQL too, and copies every row here. It lists each table the account may add rows to, change or delete from. At the `read-only` Permission tier nothing is changed whatever it lists, and on MS SQL Server the Server refuses an account that holds any of them at `read-only`. At a higher tier, these are the tables a Staff member's AI tool can change, and the triggers and cascades on them can reach further ([writes.md](writes.md)). If the account is not called `sqlmcp_reader`, change the name in the SQL first.
+
+### PostgreSQL
+
+```sql
+SELECT n.nspname AS schema_name, c.relname AS table_name,
+  has_any_column_privilege('sqlmcp_reader', c.oid, 'INSERT') AS can_insert,
+  has_any_column_privilege('sqlmcp_reader', c.oid, 'UPDATE') AS can_update,
+  has_table_privilege('sqlmcp_reader', c.oid, 'DELETE') AS can_delete
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p')
+  AND NOT c.relispartition
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+  AND n.nspname NOT LIKE 'pg\_%'
+  AND has_schema_privilege('sqlmcp_reader', n.oid, 'USAGE')
+  AND NOT pg_has_role('sqlmcp_reader', c.relowner, 'MEMBER')
+  AND (has_any_column_privilege('sqlmcp_reader', c.oid, 'INSERT')
+    OR has_any_column_privilege('sqlmcp_reader', c.oid, 'UPDATE')
+    OR has_table_privilege('sqlmcp_reader', c.oid, 'DELETE'))
+ORDER BY 1, 2;
+```
+
+A column that is filled from a sequence also needs `USAGE` on that sequence for an insert to work. This lists none of them.
+
+### MS SQL Server
+
+```sql
+EXECUTE AS USER = 'sqlmcp_reader';
+SELECT s.name AS schema_name, t.name AS table_name,
+  HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'INSERT') AS can_insert,
+  HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'UPDATE') AS can_update,
+  HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'DELETE') AS can_delete
+FROM sys.tables t
+JOIN sys.schemas s ON s.schema_id = t.schema_id
+WHERE t.is_ms_shipped = 0
+  AND (HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'INSERT') = 1
+    OR HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'UPDATE') = 1
+    OR HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'DELETE') = 1)
+ORDER BY s.name, t.name;
+REVERT;
+```
+
+This counts a grant on the whole table or its schema. An `UPDATE` granted on some columns only is not listed, so grant changes on whole tables.

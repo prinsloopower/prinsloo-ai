@@ -7,9 +7,9 @@ This folder is for the person who decides whether a Deployment of the SQL MCP Se
 | question | answer for this release | where it is shown |
 |---|---|---|
 | What can the Agent see? | Only the tables and columns your Database administrator has granted to the Server's Database account, narrowed by the Operator's Boundary if one is set. Nothing a Staff member or an AI tool sends can widen it. A grant or a revoke takes effect on the next question | [visibility.md](visibility.md); the runs that tested it are in [evidence.md](evidence.md) |
-| What can it run? | One read-only `SELECT` at a time, over what it can see, checked before it is sent and always rolled back. There are no writes in this release. At most the Row limit of rows comes back | [queries.md](queries.md), and the exact list in [constructs.md](constructs.md) |
+| What can it run? | One read-only `SELECT` at a time, over what it can see, checked before it is sent and always rolled back. At most the Row limit of rows comes back. Only if the Operator raises the Permission tier, and the Database administrator grants the changes too, can it also add, change or delete rows of Visible tables with `insert_rows`, `update_rows` and `delete_rows`, at most 100 rows a call, with no undo | [queries.md](queries.md), and the exact list in [constructs.md](constructs.md); changes in [writes.md](writes.md) |
 | Who can call the Server? | Anyone your Identity provider lets sign in to the Server's application, guests included if you allow them. The Server keeps no list of its own. Without a Sign-in, a call gets one fixed refusal and nothing else. Only Microsoft Entra ID is tested | [sign-in.md](sign-in.md); the runs that tested it are in [evidence.md](evidence.md) |
-| What is logged? | One Audit record for every Tool call: who asked, what the AI tool said they asked, the SQL, and how it ended. It never holds a row the database returned, or a token. With Redaction on, the values in the SQL are replaced by `?`. The Request text is kept as it came | [visibility.md](visibility.md) and [queries.md](queries.md); on Azure, [azure.md](azure.md) too; the runs that tested it are in [evidence.md](evidence.md) |
+| What is logged? | One Audit record for every Tool call: who asked, what the AI tool said they asked, the SQL, and how it ended. It never holds a row the database returned, or a token. With Redaction on, the values in the SQL are replaced by `?`, and a change's values by `<redacted>`. The Request text is kept as it came | [visibility.md](visibility.md), [queries.md](queries.md) and [writes.md](writes.md); on Azure, [azure.md](azure.md) too; the runs that tested it are in [evidence.md](evidence.md) |
 
 ## The words used here
 
@@ -22,6 +22,7 @@ This folder is for the person who decides whether a Deployment of the SQL MCP Se
 | Deployment | One running copy of the Server, in one Operator's cloud, connected to one database |
 | Host | The Cloudflare or Azure service that runs the Deployment, with the log that keeps its Audit records |
 | Operator | The person in your organisation who deploys and runs the Deployment |
+| Permission tier | The Operator's setting that decides which tools the Agent is offered: `read-only`, the default, offers no tool that changes data |
 | Redaction | The setting that replaces the values in logged SQL with `?` |
 | Request text | What the Agent says the Staff member asked. It may differ from the words they typed |
 | Row limit | The most rows one query can return |
@@ -64,11 +65,12 @@ The grants come from your Database administrator, not from the Operator. The she
 - visibility by the Database account's grants and the Boundary, read again on every Tool call;
 - a refusal to answer while its Database account could read past its grants;
 - read-only queries, within the Row limit;
+- changes only through the tools the Permission tier offers, to Visible tables, at most 100 rows a call, each call whole or not at all;
 - one Audit record for every Tool call, written to the Host's log.
 
 **These depend on your organisation:**
 - **Who can sign in.** Everyone your Identity provider lets into the application can ask about everything the account is granted. Guests and contractors count, unless you keep them out there.
-- **What is granted.** The Agent sees exactly what the account is granted, so a grant that is too wide is seen in full. Every Staff member sees the same tables.
+- **What is granted.** The Agent sees exactly what the account is granted, so a grant that is too wide is seen in full. Every Staff member sees the same tables. At a tier that allows changes, every Staff member can change whatever the account may change, and the database's own triggers and cascades can reach further, as [writes.md](writes.md) says.
 - **Where answers go.** Every row returned goes to the AI provider that runs the Agent, Anthropic or OpenAI, under your own agreement with them.
 - **What the request says.** The text of a request is what the AI tool sent. The Server cannot check it against what the Staff member typed.
 - **Whether records are kept, and how long.** The Host keeps them, under the limits [visibility.md](visibility.md) and [azure.md](azure.md) give. On Cloudflare, the Free plan can lose Audit records on a busy day, because Cloudflare stops taking in logs once the day's allowance is used.
@@ -80,4 +82,5 @@ Reject it, or ask for another design, if any of these is a requirement for you:
 - **No data to an AI provider.** The rows that answer a question always reach one.
 - **Audit records kept for a time the Host does not allow.** Cloudflare keeps them 7 days, and that cannot be changed. On Azure, setup offers 30 to 730 days. Azure itself allows from 4 days to 12 years, if the Operator changes the log table's own setting after setup, as [azure.md](azure.md#logs-and-retention) says. That has not been tested with this release.
 - **An Identity provider tested with this release,** when yours is not Entra ID.
+- **An approval or an undo for changes.** At a tier that allows changes, the Server makes what the Agent sends, within the grants, with no one approving it first, and keeps no copy to undo it from.
 - **Taking back one person's access at once.** A Sign-in already given lasts until it expires, at most 24 hours. Ending it sooner signs everyone out.

@@ -14,3 +14,14 @@ In the sign-in test, the test makes up a short marker for Claude and one for Cha
 | The same | MS SQL Server | 0.3.1 | 2026-12-20 | passed: 8 calls, all refused | `2026-12-20T21-59-59Z-signin-mssql` |
 | Every Tool call leaves one Audit record that names the Staff member, and no record holds a row, a token or a redacted value | PostgreSQL | 0.3.1 | 2026-12-21 | passed: 51 Audit records for 48 signed-in Tool calls made by the test. Each of the other three held a marker: two Claude's and one ChatGPT's | `2026-12-21T22-23-12Z-audit-postgres` |
 | The same | MS SQL Server | 0.3.1 | 2026-12-20 | passed: 50 Audit records for 48 signed-in Tool calls made by the test. Each of the other two held a marker: one Claude's and one ChatGPT's | `2026-12-20T22-40-48Z-audit-mssql` |
+
+## Changes at each Permission tier
+
+The tier run tries every tool that changes rows on a table of its own, with the Database account granted changes on that table alone, and counts each change made above the tier, which must be none. The visibility run and the audit check are repeated at each tier.
+
+| what was checked | Engine | release | date | result | report |
+|---|---|---|---|---|---|
+| At `read-write`, rows are added and changed, none is deleted, and `query` changes nothing | PostgreSQL | | not run yet | | |
+| At `read-write`, the same | MS SQL Server | | not run yet | | |
+| At `read-write-delete`, rows are added, changed and deleted, and `query` changes nothing | PostgreSQL | | not run yet | | |
+| At `read-write-delete`, the same | MS SQL Server | | not run yet | | |

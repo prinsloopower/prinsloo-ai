@@ -1,10 +1,10 @@
 # Queries: what an Agent-written query may do, and what it leaves behind
 
-This section answers two of the four questions a Security reviewer asks, listed on [this folder's first page](README.md#the-four-questions), *what the Agent can run* and *what is logged*, for the SELECTs the Agent writes itself through the `query` tool. It covers what this release does. What the Agent can see is in [visibility.md](visibility.md).
+This section answers two of the four questions a Security reviewer asks, listed on [this folder's first page](README.md#the-four-questions), *what the Agent can run* and *what is logged*, for the SELECTs the Agent writes itself through the `query` tool. It covers what this release does. What the Agent can see is in [visibility.md](visibility.md), and the tools that change rows, at a Permission tier that allows them, are in [writes.md](writes.md).
 
 ## In short
 
-- The Agent can run **one read-only SELECT at a time**, over the tables and columns `list_tables` shows. Nothing else reaches the database: no writes, no second statement, no role changes, no settings.
+- The Agent can run **one read-only SELECT at a time**, over the tables and columns `list_tables` shows. Nothing else reaches the database through `query`, at any Permission tier: no writes, no second statement, no role changes, no settings.
 - Every query passes a **Query check** before it is sent, and runs inside a **read-only transaction that is always rolled back**.
 - A refused query is told why in a fixed sentence that **never names anything from the query**. A hidden table or column gets exactly the same answer as one that does not exist.
 - At most the **Row limit** of rows comes back (500 unless the Operator sets `ROW_LIMIT`, up to 10,000), and the Agent is told when a result was cut short.
@@ -108,7 +108,7 @@ Everything above describes PostgreSQL. On MS SQL Server the same guarantees hold
 **No read-only mode.** MS SQL Server has no read-only transaction. What keeps writes out instead is:
 - the one-SELECT structure;
 - the plan's single SELECT statement, with no `UserDefinedFunction` or `CLRFunction` element;
-- the Database account check, which refuses an account holding anything beyond `SELECT`, `CONNECT` and `SHOWPLAN`;
+- the Database account check, which refuses an account holding anything beyond `SELECT`, `CONNECT` and `SHOWPLAN`, and at a tier that allows changes, that tier's grants;
 - a transaction that is always rolled back.
 
 **What runs that is not the Agent's own SQL.** A security policy's inline predicate runs as the Database administrator wrote it, and decides which rows come back. It is **trusted like grants**, as PostgreSQL's row-level security policies are. A reviewer should review security policies as part of the grants.

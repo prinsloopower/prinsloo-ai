@@ -1,6 +1,6 @@
  # Deploying sql-mcp-server on Cloudflare
 
-This guide takes you from a fresh clone to a Deployment that Staff members use from Claude or ChatGPT. It serves PostgreSQL on Supabase, through a Cloudflare Worker and Hyperdrive. It is public and read-only.
+This guide takes you from a fresh clone to a Deployment that Staff members use from Claude or ChatGPT. It serves PostgreSQL on Supabase, through a Cloudflare Worker and Hyperdrive. It is public, and read-only unless you raise its Permission tier (section 6).
 
 Sections 1 to 4 are the part that should take under an hour: the Deployment is deployed, connects to your Database and answers on the internet, and refuses every Tool call until Sign-in is set up. Sections 5 to 7 set up Sign-in, make data visible and connect Staff members. Section 8 is for running the Deployment afterwards, and section 9 for when something fails.
 
@@ -136,6 +136,33 @@ REVOKE SELECT ON sales.orders FROM sqlmcp_reader;                      -- and ba
 
 Grant only what Staff members should reach through an Agent. Leave out columns such as salaries or personal details unless they are needed. The Server cannot tell a grant made by mistake from one made on purpose.
 
+**Allowing changes.** By default the Deployment is `read-only`: the Agent can list tables and query them, and nothing else. A higher Permission tier, `PERMISSION_TIER`, offers it tools that change rows:
+
+| tier | adds | grants it needs, besides `SELECT` |
+|---|---|---|
+| `read-write` | `insert_rows` and `update_rows` | `INSERT` and `UPDATE` |
+| `read-write-delete` | `delete_rows` as well | `INSERT`, `UPDATE` and `DELETE` |
+| `full` | the same as `read-write-delete` in this release | the same |
+
+The tier decides which tools are offered, and the grants decide what they can change. Grant changes on the tables Staff members should change, and on no others:
+
+```
+GRANT INSERT, UPDATE ON sales.orders TO sqlmcp_reader;       -- read-write
+GRANT DELETE ON sales.orders TO sqlmcp_reader;               -- read-write-delete, too
+GRANT USAGE ON SEQUENCE sales.orders_id_seq TO sqlmcp_reader; -- for an id a sequence fills
+REVOKE INSERT, UPDATE, DELETE ON sales.orders FROM sqlmcp_reader;
+```
+
+To raise or lower the tier, set `PERMISSION_TIER` in `vars` and run `npm run setup -- deploy` (section 8). On PostgreSQL, the grants and the redeploy can come in either order: a grant beyond the tier changes nothing, because the tool that would use it is not offered. To lower the tier and take the changes back, revoke the grants too.
+
+Before you raise it, know what a change can do:
+- `update_rows` and `delete_rows` work only on a table with a primary key whose columns are all granted, because each row is named by its key;
+- a call changes at most 100 rows, all in one transaction;
+- there is no undo, and no approval step in the Server: what the Agent sends, within the tier and the grants, is made, and recorded with the Staff member's name;
+- the database's own triggers and cascades run as usual, and can change tables the account is not granted.
+
+Tell Staff members which kinds of change they can ask for. [staff.md](staff.md) tells them how to check a change before and after.
+
 ## 7. Connecting Staff members
 
 Send Staff members [staff.md](staff.md), with the address `https://<worker>.<subdomain>.workers.dev/mcp`.
@@ -146,7 +173,7 @@ Send Staff members [staff.md](staff.md), with the address `https://<worker>.<sub
 - `ROW_LIMIT`, the Row limit;
 - `BOUNDARY`, the Boundary. To exclude a table within a schema, use the `exclude` form, as in `{"schemas":["sales"],"exclude":[["sales","payroll"]]}`;
 - `REDACTION`, Redaction, `on` unless set to `off`;
-- `PERMISSION_TIER`, the Permission tier. Leave it unset: this release has only `read-only`;
+- `PERMISSION_TIER`, the Permission tier: `read-only` unless set to `read-write`, `read-write-delete` or `full`, with the grants section 6 gives;
 - `PUBLIC_URL`. Leave it unset on Cloudflare, which uses the request's own origin.
 
 `ENGINE` (`postgres`) and the `HYPERDRIVE` binding come from the shared settings. Do not set them in your file.

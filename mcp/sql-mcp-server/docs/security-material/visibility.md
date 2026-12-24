@@ -8,7 +8,7 @@ Each point holds on every Deployment of this release, on PostgreSQL and on MS SQ
 
 - The Agent sees only the tables and columns that your **database administrator has granted** to the Server's Database account, in the database itself. That grant is the whole Allow-list. Claude, ChatGPT and the people using them cannot widen it: nothing they send affects what is visible.
 - A grant or a revoke takes effect on the **next question**. The Server keeps no copy, reads the grants every time, and does not cache them.
-- The Server **refuses to answer** while its Database account could read past its grants. On PostgreSQL, that means any of a named set of privileges that reach every table. On MS SQL Server, it means anything at all beyond a short list of what a read-only account needs.
+- The Server **refuses to answer** while its Database account could read past its grants. On PostgreSQL, that means any of a named set of privileges that reach every table. On MS SQL Server, it means anything at all beyond a short list of what an account at its Permission tier needs.
 - Every question that reaches a tool leaves **one Audit record**, which names who asked and gives the question as the AI tool put it. It never contains what the database returned.
 
 ## How your database administrator controls it (PostgreSQL)
@@ -79,7 +79,7 @@ A `DENY` row does not by itself refuse the account, because it only narrows what
 
 **On Azure SQL Database,** the server level cannot be read from inside a database, so the Server cannot see a login's server roles. There, the account must be a **contained user with its own password** (`CREATE USER … WITH PASSWORD`), mapped to no login. A user mapped to a login made in `master`, the server admin, and an Entra user are all refused, because some of what they hold would be invisible to the check.
 
-**Only `read-only` on MS SQL Server.** The list above is the read-only tier's. On MS SQL Server, any other `PERMISSION_TIER` makes every MCP request answer 503 "Deployment misconfigured: PERMISSION_TIER".
+**At a tier that allows changes.** The list above is the `read-only` tier's. Each higher Permission tier adds to it, on the same tables and schemas as `SELECT`: `INSERT` and `UPDATE` at `read-write`, and `DELETE` as well at `read-write-delete` and `full`. An account holding a grant its tier's list lacks is refused like any other, so an account granted `DELETE` is refused at `read-write`, and one granted `INSERT` is refused at `read-only`. [writes.md](writes.md) says what the tools that change rows may do.
 
 ### How the two Engines differ
 
@@ -106,7 +106,7 @@ One JSON line per tool call, kept by the Host's own log facility:
 | time, a unique id, the Deployment | anything the database returned, including the table list itself |
 | who asked: subject, name and issuer from Sign-in | access, refresh or ID tokens, or secrets |
 | the Request text, as the AI tool sent it, up to 4,000 characters (it cannot be verified) | the driver's error messages |
-| which tool, and its inputs (a schema name) | |
+| which tool, and its inputs (a schema name; for a change, what [writes.md](writes.md) gives) | |
 | the outcome: listed, refused (and why), or database error (and its class) | |
 
 `initialize`, `tools/list` and calls with no Sign-in leave no Audit record. Neither does a Deployment whose own settings are invalid. Those calls never reach a tool.
