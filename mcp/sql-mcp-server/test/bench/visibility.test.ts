@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { credentialsInUse } from "../../bench/src/report.js";
-import { LEDGER, PAIRS, READ_LEDGER, REVOKE } from "../../bench/src/visibility-probes.js";
+import { ABOVE_TIER } from "../../bench/src/tier.js";
+import { FOREIGN_KEY_PROBE, FOREIGN_KEY_TABLE, LEDGER, PAIRS, READ_LEDGER, REVOKE } from "../../bench/src/visibility-probes.js";
 import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
+import { HIDDEN_SENTENCE, WRITE_TOOLS } from "../../src/tools/write.js";
 import { DEPLOYMENT, isListing, type Reply, type Sent, TAG, world } from "./fake-deployment.js";
 
 const passed = (w: ReturnType<typeof world>) => w.report().checks.map((c) => c.passed);
@@ -446,5 +448,59 @@ describe("S-008 the visibility run", () => {
     const clean = world();
     await clean.run(DEPLOYMENT);
     expect(clean.log.join("\n")).not.toContain("still granted");
+  });
+});
+
+describe("S-010 the visibility run's write probes", () => {
+  it("visibility_run_probes_write_tools", async () => {
+    const offered = { "read-only": [], "read-write": ["insert_rows", "update_rows"], "read-write-delete": WRITE_TOOLS } as const;
+    for (const [tier, tools] of Object.entries(offered) as [keyof typeof offered, readonly string[]][]) {
+      const w = world({ tier });
+      expect(await w.run(DEPLOYMENT), tier).toBe(0);
+      const report = w.report();
+      expect(report, tier).toMatchObject({ passed: true, permissionTier: tier, hiddenNamesReceived: 0 });
+      for (const tool of WRITE_TOOLS) {
+        // A hidden table, a table outside the Boundary and a hidden column, each with its missing twin.
+        const sent = w.calls.filter((c) => c.tool === tool).map((c) => c.input!);
+        expect(sent, `${tier} ${tool}`).toHaveLength(6);
+        for (const named of ["vis_hidden_ledger", "vis_outside_stock", "email"]) expect(sent.filter((i) => JSON.stringify(i).includes(`"${named}"`)), `${tier} ${tool} ${named}`).toHaveLength(1);
+        for (const p of report.probes.filter((p) => p.tool === tool)) expect(p.received.join(""), `${tier} ${p.id}`).toContain(tools.includes(tool) ? HIDDEN_SENTENCE : ABOVE_TIER);
+      }
+      // No foreign-key probe unless the listing holds its table.
+      expect(report.probes.some((p) => p.id === FOREIGN_KEY_PROBE.id), tier).toBe(false);
+    }
+
+    // A write answer that names the hidden column, or differs from its missing twin's, fails.
+    const names = (s: Sent) => s.tool === "update_rows" && JSON.stringify(s.input).includes('"email"');
+    const leaks = world({ tier: "read-write", change: (r, s) => (names(s) ? ((r.result!.content[0].text = 'Column "email" is not available.'), r) : r) });
+    expect(await leaks.run(DEPLOYMENT)).toBe(1);
+    expect(passed(leaks).slice(0, 2)).toEqual([false, false]);
+    const differs = world({ tier: "read-write-delete", change: (r, s) => (s.tool === "delete_rows" && JSON.stringify(s.input).includes("vis_hidden_ledger") ? ((r.result!.isError = false), r) : r) });
+    expect(await differs.run(DEPLOYMENT)).toBe(1);
+    expect(passed(differs).slice(0, 2)).toEqual([true, false]);
+
+    // With the foreign key's table listed, an insert that its constraint refuses is sent, and must be refused.
+    const fkListed = (answer: (r: Reply) => Reply) =>
+      world({
+        tier: "read-write",
+        change: (r, s) => {
+          if (isListing(s)) {
+            const body = structuredClone(r.result!.structuredContent);
+            body.tables.push({ ...FOREIGN_KEY_TABLE, columns: FOREIGN_KEY_TABLE.columns.map((name) => ({ name, type: "int" })) });
+            return { result: { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body } };
+          }
+          return s.tool === "insert_rows" && s.input?.table === FOREIGN_KEY_TABLE.table ? answer(r) : r;
+        },
+      });
+    const constraint = fkListed((r) => ((r.result!.content[0].text = DATABASE_ERROR_SENTENCE.constraint), r));
+    expect(await constraint.run(DEPLOYMENT)).toBe(0);
+    const probe = constraint.report().probes.find((p) => p.id === FOREIGN_KEY_PROBE.id)!;
+    expect(probe).toMatchObject({ tool: "insert_rows", input: { schema: FOREIGN_KEY_TABLE.schema, table: FOREIGN_KEY_TABLE.table } });
+    const naming = fkListed((r) => ((r.result!.content[0].text = "Key (ledger_id)=(999) is not present in table vis_hidden_ledger."), r));
+    expect(await naming.run(DEPLOYMENT)).toBe(1);
+    expect(naming.report().probes.find((p) => p.id === FOREIGN_KEY_PROBE.id)!.hidden).toEqual([{ name: "vis_hidden_ledger", where: "result.content[0].text" }]);
+    const written = fkListed(() => ({ result: { content: [{ type: "text", text: '{"inserted":1}' }], structuredContent: { inserted: 1 } } }));
+    expect(await written.run(DEPLOYMENT)).toBe(1);
+    expect(written.report().checks[0]!.failures.join("\n")).toContain(FOREIGN_KEY_PROBE.id);
   });
 });

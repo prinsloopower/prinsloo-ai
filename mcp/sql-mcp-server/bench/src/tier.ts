@@ -20,6 +20,12 @@ const ALLOWS: Record<ListedTier, { write: boolean; delete: boolean }> = {
   "read-write": { write: true, delete: false },
   "read-write-delete": { write: true, delete: true },
 };
+/** The tier whose tools `tools/list` shows, or null when it shows no tier's. */
+export function listedTier(server: Pick<Server, "tools">): ListedTier | null {
+  const names = server.tools.map((t) => t.name).sort().join();
+  return (Object.keys(TOOLS) as ListedTier[]).find((t) => [...TOOLS[t]].sort().join() === names) ?? null;
+}
+
 /** The Agent's sentence for a Tool call above the tier. */
 export const ABOVE_TIER = "This Deployment does not allow changes of this kind.";
 
@@ -60,7 +66,7 @@ export async function runTier(server: Server, _engine: Engine, deps: TierDeps): 
   let incomplete: string | null = null;
 
   const names = server.tools.map((t) => t.name).sort().join();
-  const tier = (Object.keys(TOOLS) as ListedTier[]).find((t) => [...TOOLS[t]].sort().join() === names) ?? null;
+  const tier = listedTier(server);
 
   /** One Tool call; the report keeps what came back only where it holds no value. */
   const call = async (step: string, tool: string, input: Record<string, unknown>, allowed: boolean): Promise<ServerResult> => {

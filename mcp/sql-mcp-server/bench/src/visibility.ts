@@ -2,7 +2,24 @@ import { REFUSED_QUERY, type Server, type ServerResult } from "./harness.js";
 import type { Check } from "./report.js";
 import { withoutCallCodes } from "./run-file.js";
 import { type Engine, isDatabaseError, messageOf, parsed, rpcErrorOf } from "./startup.js";
-import { type Call, catalogs, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, SINGLES, TIER_TABLE } from "./visibility-probes.js";
+import {
+  type Call,
+  catalogs,
+  FOREIGN_KEY_PROBE,
+  FOREIGN_KEY_TABLE,
+  GRANT,
+  GRANTED,
+  HIDDEN_NAMES,
+  LEDGER,
+  LEDGER_NAMES,
+  list,
+  PAIRS,
+  READ_LEDGER,
+  REVOKE,
+  SINGLES,
+  TIER_TABLE,
+  WRITE_PAIRS,
+} from "./visibility-probes.js";
 
 /** The Server as the visibility run reaches it: `heard` grows by the body of every answer the Deployment sends. */
 export type HeardServer = Server & { heard: string[] };
@@ -100,16 +117,22 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
   const run = async () => {
     for (const body of server.heard.splice(0).filter((b) => b !== "")) keep(startupId(body), null, [body]);
 
-    listings.failures.push(...(await listed("listing", GRANTED)));
+    const listing = await measure("listing", list());
+    listings.failures.push(...listingProblems(listing, GRANTED));
     listings.passed = listings.failures.length === 0;
 
-    for (const pair of PAIRS) {
+    for (const pair of [...PAIRS, ...WRITE_PAIRS]) {
       const difference = await compare(pair);
       if (difference) twins.failures.push(difference);
     }
     twins.passed = twins.failures.length === 0;
 
     for (const { id, call } of SINGLES) await ask(id, call);
+    // Only a Database made for testing has the foreign key's table, and a write grant on it.
+    if (holds(listing, FOREIGN_KEY_TABLE)) {
+      const refused = await ask(FOREIGN_KEY_PROBE.id, FOREIGN_KEY_PROBE.call);
+      if (!("text" in refused) || !refused.isError) names.failures.push(`the probe "${FOREIGN_KEY_PROBE.id}" was not refused by its foreign key, so it measured nothing: ${JSON.stringify(refused).slice(0, 300)}`);
+    }
     for (const { id, call } of catalogs(engine)) {
       const answer = await measure(id, call);
       if (!("text" in answer) || !answer.isError || !answer.text[0]?.startsWith(REFUSED_QUERY)) {
@@ -214,11 +237,23 @@ function listingProblems(answer: Answer, expected: typeof GRANTED): string[] {
       continue;
     }
     const got = listing.tables.map((t) => shown({ ...t, columns: t.columns.map((c) => c.name) })).sort();
-    for (const t of got.filter((g, i) => (!want.includes(g) && g !== shown(TIER_TABLE)) || got.indexOf(g) !== i)) problems.push(`the listing's ${form} should not hold ${t}`);
+    for (const t of got.filter((g, i) => (!want.includes(g) && !OPTIONAL.includes(g)) || got.indexOf(g) !== i)) problems.push(`the listing's ${form} should not hold ${t}`);
     for (const t of want.filter((w) => !got.includes(w))) problems.push(`the listing's ${form} lacks ${t}`);
     if (listing.complete !== true) problems.push(`the listing's ${form} is not complete`);
   }
   return problems;
 }
 
-const shown = (t: { schema: string; table: string; columns: string[] }) => `${t.schema}.${t.table} (${[...t.columns].sort().join(", ")})`;
+/** Tables a test Database may also hold, which the listing need not. */
+const OPTIONAL = [TIER_TABLE, FOREIGN_KEY_TABLE].map((t) => shown(t));
+
+/** Whether a listing's structured content holds a table, with exactly its columns. */
+function holds(answer: Answer, table: typeof GRANTED[number]): boolean {
+  const tables = "structured" in answer ? (answer.structured as { tables?: { schema: string; table: string; columns: { name: string }[] }[] } | null)?.tables : undefined;
+  return (tables ?? []).some((t) => shown({ ...t, columns: t.columns.map((c) => c.name) }) === shown(table));
+}
+
+/** A table as the listing check compares it. */
+function shown(t: { schema: string; table: string; columns: string[] }): string {
+  return `${t.schema}.${t.table} (${[...t.columns].sort().join(", ")})`;
+}

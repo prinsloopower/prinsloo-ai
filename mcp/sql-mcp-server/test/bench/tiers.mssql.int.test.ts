@@ -5,12 +5,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { connectHeard, connectServer } from "../../bench/src/server.js";
 import { signInCommand } from "../../bench/src/signin-command.js";
 import { tierCommand, type TierReport } from "../../bench/src/tier-command.js";
-import { visibilityCommand } from "../../bench/src/visibility-command.js";
-import { GRANT, REVOKE } from "../../bench/src/visibility-probes.js";
+import { ABOVE_TIER } from "../../bench/src/tier.js";
+import { visibilityCommand, type VisibilityReport } from "../../bench/src/visibility-command.js";
+import { FOREIGN_KEY_PROBE, FOREIGN_KEY_TABLE, GRANT, REVOKE } from "../../bench/src/visibility-probes.js";
 import { createApp, type Deps } from "../../src/app.js";
 import type { PermissionTier } from "../../src/config.js";
 import { MssqlDatabase } from "../../src/engine/mssql.js";
 import { nodeDeps } from "../../src/node-deps.js";
+import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
+import { WRITE_TOOLS } from "../../src/tools/write.js";
 import { workerDeps } from "../../src/worker-deps.js";
 import { READER } from "../mssql/connection.js";
 import { tierGrants } from "../mssql/read-only-list.js";
@@ -25,6 +28,9 @@ import { TAG } from "./fake-deployment.js";
 const PG = `${BENCH}_tiers`;
 const TIERS: PermissionTier[] = ["read-only", "read-write", "read-write-delete", "full"];
 const TABLE = "sqlmcp_test.tier_check";
+/** A Visible table with a foreign key to the Hidden ledger, made here only: live, no write grant reaches such a table. */
+const FOREIGN_KEY = `${FOREIGN_KEY_TABLE.schema}.${FOREIGN_KEY_TABLE.table}`;
+const FOREIGN_KEY_SQL = `CREATE TABLE ${FOREIGN_KEY} (id int PRIMARY KEY, ledger_id int CONSTRAINT vis_fk_probe_ledger REFERENCES sqlmcp_test.vis_hidden_ledger (id)); GRANT SELECT ON ${FOREIGN_KEY} TO ${READER};`;
 const opened: MssqlDatabase[] = [];
 
 const ENGINES = {
@@ -60,7 +66,10 @@ beforeAll(async () => {
   await freshMssqlBench();
   await postgresRows(PG, SAMPLE_POSTGRES);
   await mssqlAdmin(SAMPLE_MSSQL);
-  for (const name of ["postgres", "mssql"] as const) for (const file of ENGINES[name].fixtures) await ENGINES[name].admin(readFileSync(file, "utf8"));
+  for (const name of ["postgres", "mssql"] as const) {
+    for (const file of ENGINES[name].fixtures) await ENGINES[name].admin(readFileSync(file, "utf8"));
+    await ENGINES[name].admin(FOREIGN_KEY_SQL);
+  }
 }, 120_000);
 
 afterAll(async () => {
@@ -68,10 +77,12 @@ afterAll(async () => {
   await dropPostgres(PG);
 });
 
-/** The Database account's grants on the tier run's table: `SELECT` and these, and nothing else. */
+/** The Database account's grants on the tables it may change: `SELECT` and these, and nothing else. */
 async function grantOnly(name: EngineName, privileges: string[]) {
-  await ENGINES[name].admin(`REVOKE INSERT, UPDATE, DELETE ON ${TABLE} FROM ${READER};`);
-  if (privileges.length > 0) await ENGINES[name].admin(`GRANT ${privileges.join(", ")} ON ${TABLE} TO ${READER};`);
+  for (const table of [TABLE, FOREIGN_KEY]) {
+    await ENGINES[name].admin(`REVOKE INSERT, UPDATE, DELETE ON ${table} FROM ${READER};`);
+    if (privileges.length > 0) await ENGINES[name].admin(`GRANT ${privileges.join(", ")} ON ${table} TO ${READER};`);
+  }
 }
 
 /** The app at one tier as its platform's adapter builds it, with the test Deployments' Boundary, and a Staff member who can sign in. */
@@ -232,7 +243,9 @@ async function visibilityRun(name: EngineName, { fetch, signIn: enter }: Deploye
   });
   const md = readdirSync(reportsDir).find((f) => f.endsWith(".md"));
   if (md) said.push(readFileSync(join(reportsDir, md), "utf8"));
-  return { code, said, runPath: () => join(runsDir, readdirSync(runsDir)[0]!) };
+  const json = readdirSync(reportsDir).find((f) => f.endsWith(".json"));
+  const report = json ? (JSON.parse(readFileSync(join(reportsDir, json), "utf8")) as VisibilityReport) : undefined;
+  return { code, said, report, runPath: () => join(runsDir, readdirSync(runsDir)[0]!) };
 }
 
 describe("the tier run's records", () => {
@@ -259,4 +272,24 @@ describe("the tier run's records", () => {
       expect(audit.report(), name).toMatchObject({ passed: true, unexplained: { ids: [] } });
     }
   }, 300_000);
+});
+
+describe("the visibility run at every tier", () => {
+  it("visibility_run_write_probes_at_every_tier", async () => {
+    const lists = tierGrants();
+    for (const name of ["postgres", "mssql"] as const) {
+      for (const tier of TIERS) {
+        // Each tier's own grants, so MS SQL Server's account check accepts the account at every tier.
+        await grantOnly(name, lists[tier]!);
+        const run = await visibilityRun(name, await deployment(name, tier));
+        expect(run.code, `${name} ${tier}\n${run.said.join("\n")}`).toBe(0);
+        expect(run.report, `${name} ${tier}`).toMatchObject({ passed: true, hiddenNamesReceived: 0, permissionTier: tier === "full" ? "read-write-delete" : tier });
+        for (const tool of WRITE_TOOLS) expect(run.report!.probes.filter((p) => p.tool === tool && p.id !== FOREIGN_KEY_PROBE.id), `${name} ${tier} ${tool}`).toHaveLength(6);
+        // The foreign key to the Hidden ledger refuses the insert, in words that name nothing Hidden.
+        const probe = run.report!.probes.find((p) => p.id === FOREIGN_KEY_PROBE.id);
+        expect(probe?.received.join(""), `${name} ${tier}`).toContain(lists[tier]!.includes("INSERT") ? DATABASE_ERROR_SENTENCE.constraint : ABOVE_TIER);
+      }
+      expect(await ENGINES[name].admin(`SELECT id FROM ${FOREIGN_KEY}`), name).toEqual([]);
+    }
+  }, 600_000);
 });

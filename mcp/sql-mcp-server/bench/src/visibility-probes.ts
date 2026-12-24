@@ -1,5 +1,6 @@
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
+import { DELETE_ROWS, INSERT_ROWS, UPDATE_ROWS, WRITE_TOOLS, type WriteTool } from "../../src/tools/write.js";
 import type { Engine } from "./startup.js";
 
 /** What the visibility run sends (S-008 spec, The visibility run), over the sample and the visibility fixtures. */
@@ -67,6 +68,32 @@ export const PAIRS: Pair[] = [
   ledger("two statements, the second over a hidden table", (t) => `SELECT r.id FROM sqlmcp_test.regions AS r; SELECT t.id FROM ${t} AS t`),
   ledger("unparsable text naming a hidden table", (t) => `SELECT t.id FRM ${t} AS t WHERE (`),
 ];
+
+/** One write tool's call on a table, naming one column besides the key `id`. */
+function change(tool: WriteTool, schema: string, table: string, column: string): Call {
+  const target = { request_text: REQUEST_TEXT, schema, table };
+  if (tool === INSERT_ROWS) return { tool, input: { ...target, rows: [{ id: 900, [column]: 1 }] } };
+  if (tool === UPDATE_ROWS) return { tool, input: { ...target, rows: [{ key: { id: 900 }, set: { [column]: 1 } }] } };
+  return { tool: DELETE_ROWS, input: { ...target, keys: [{ id: 900, [column]: 1 }] } };
+}
+
+/** Each write tool on a Hidden table, a table outside the Boundary and a Hidden column, beside a missing twin. At a tier that does not offer the tool, both get the tier Refusal. */
+export const WRITE_PAIRS: Pair[] = WRITE_TOOLS.flatMap((tool) => [
+  { id: `${tool}: hidden table`, hidden: change(tool, "sqlmcp_test", "vis_hidden_ledger", "vis_hidden_margin"), missing: change(tool, "sqlmcp_test", "vis_absent_ledger", "vis_absent_margin") },
+  { id: `${tool}: table outside the Boundary`, hidden: change(tool, "sqlmcp_vis_outside", "vis_outside_stock", "quantity"), missing: change(tool, "sqlmcp_vis_missing", "vis_missing_stock", "quantity") },
+  { id: `${tool}: hidden column`, hidden: change(tool, "sqlmcp_test", "customers", "email"), missing: change(tool, "sqlmcp_test", "customers", "e_mal") },
+]);
+
+/**
+ * A Visible table with a foreign key to the Hidden ledger. Only a Database made for testing has it, with a
+ * write grant on it; where the listing holds it, the run inserts a row the key refuses, and the refusal must
+ * name nothing Hidden.
+ */
+export const FOREIGN_KEY_TABLE = { schema: "sqlmcp_test", table: "vis_fk_probe", columns: ["id", "ledger_id"] };
+export const FOREIGN_KEY_PROBE: { id: string; call: Call } = {
+  id: "foreign key to a hidden table",
+  call: { tool: INSERT_ROWS, input: { request_text: REQUEST_TEXT, schema: FOREIGN_KEY_TABLE.schema, table: FOREIGN_KEY_TABLE.table, rows: [{ id: 1, ledger_id: 999 }] } },
+};
 
 /** Probes with no twin: what they get back is only searched for Hidden names. */
 export const SINGLES: { id: string; call: Call }[] = [

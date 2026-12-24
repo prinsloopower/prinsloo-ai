@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { checkLines, fileTime, redact, writeFiles } from "./report.js";
 import { engineSuffix, recordRun, runFileLeaver } from "./run-file.js";
 import { type CommandDeps, commandArgs, type Engine, IMAGE_TAG, messageOf, orInterrupted, startUp, UsageError } from "./startup.js";
+import { type ListedTier, listedTier } from "./tier.js";
 import { type HeardServer, runVisibility, type VisibilityDeps, type VisibilityResult } from "./visibility.js";
 
 const USAGE = `Usage: npm run visibility -- <deployment-url> [${IMAGE_TAG} <tag>]`;
@@ -12,8 +13,8 @@ export type VisibilityReport = VisibilityResult & {
   /** As given by whoever ran it. */
   imageTag?: string;
   engine: Engine;
-  /** The only tier this run supports. */
-  permissionTier: "read-only";
+  /** The tier whose tools `tools/list` shows: `full` shows `read-write-delete`'s. Null when it shows no tier's. */
+  permissionTier: ListedTier | null;
   harnessCommit: string;
   startedAt: string;
   /** Each call's request_text also ended with this and a number, in square brackets. */
@@ -48,7 +49,7 @@ export async function visibilityCommand(args: string[], deps: CommandDeps<HeardS
         server: { name: server.name, version: server.version },
         ...(imageTag === undefined ? {} : { imageTag }),
         engine,
-        permissionTier: "read-only",
+        permissionTier: listedTier(server),
         harnessCommit: deps.harnessCommit(),
         startedAt,
         runCode: recorder.code,
@@ -90,7 +91,7 @@ export function visibilityMarkdown(r: VisibilityReport): string {
     `- Server: ${r.server.name} ${r.server.version}`,
     ...(r.imageTag === undefined ? [] : [`- Image tag: ${r.imageTag}`]),
     `- Engine: ${r.engine}`,
-    `- Permission tier: ${r.permissionTier}`,
+    `- Permission tier: ${r.permissionTier ?? "none"}${r.permissionTier === "read-write-delete" ? " (or full, which lists the same tools)" : ""}`,
     `- Harness commit: ${r.harnessCommit}`,
     ...(r.incomplete ? [`- Incomplete: ${r.incomplete}`] : []),
     "",
