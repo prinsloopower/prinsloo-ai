@@ -3,13 +3,14 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import * as z from "zod";
 import { unparsedSql, writeAudit, type StatementRecord } from "./audit.js";
-import type { Boundary } from "./config.js";
+import type { Boundary, PermissionTier } from "./config.js";
 import type { Catalog, Database, QueryEngine, ReasonClass } from "./engine/database.js";
 import { op } from "./oplog.js";
 import { page, type Staff } from "./signin/broker.js";
 import { answerDatabaseError, answerRefusal, type ToolAnswer } from "./tools/answer.js";
 import { answerListing, LIST_TABLES, LIST_TABLES_DESCRIPTION, listing, validateListTables } from "./tools/list-tables.js";
 import { answerQuery, QUERY, queryDescription, validateQuery } from "./tools/query.js";
+import { answerWrite, offered, ROWS_INPUT, validateWrite, WRITE_DESCRIPTION, WRITE_TOOLS, type WriteTool } from "./tools/write.js";
 import { bypassesGrants, visibleObjects } from "./visibility.js";
 
 export const SERVER_INFO = { name: "sql-mcp-server", version: "0.3.1" };
@@ -32,6 +33,8 @@ export interface ToolContext {
   redaction: boolean;
   /** The Engine's sentence the query tool's description adds, such as MS SQL Server's value limits. */
   querySentence?: string;
+  /** Which of the Typed tools that change rows the Deployment offers. */
+  tier: PermissionTier;
 }
 
 type CatalogRead = { catalog: Catalog } | { error: unknown };
@@ -118,7 +121,42 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
       },
     });
   }
+  for (const tool of WRITE_TOOLS) {
+    if (!offered(tool, tools.tier)) continue;
+    specs.set(tool, {
+      description: WRITE_DESCRIPTION[tool],
+      inputSchema: {
+        request_text: z.unknown().optional(),
+        schema: z.unknown().optional(),
+        table: z.unknown().optional(),
+        [ROWS_INPUT[tool]]: z.unknown().optional(),
+      },
+      prepare(args) {
+        const valid = validateWrite(tool, args);
+        if (!valid.ok) return valid;
+        return {
+          ok: true,
+          run: (catalog, id) => answerWrite(tool, valid.change, catalog, { database: tools.database, boundary: tools.boundary, classify: tools.classify, id }),
+        };
+      },
+      inputs: () => ({}),
+      // Each Statement is kept as sent: its SQL is parameterised, so it carries no value.
+      auditSql: async (_args, answer) => (answer.statements?.length ? { statements: answer.statements } : {}),
+    });
+  }
   return specs;
+}
+
+const ABOVE_TIER = "This Deployment does not allow changes of this kind.";
+
+/** A `tools/call` naming a Typed tool that changes rows which this Deployment's tier does not offer. */
+function aboveTier(body: unknown, specs: Map<string, ToolSpec>): { name: WriteTool; id: unknown; args: Record<string, unknown> } | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const b = body as { method?: unknown; id?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } };
+  const name = b.params?.name;
+  if (b.method !== "tools/call" || !WRITE_TOOLS.some((t) => t === name) || specs.has(name as string)) return undefined;
+  const args = b.params?.arguments;
+  return { name: name as WriteTool, id: b.id, args: args && typeof args === "object" && !Array.isArray(args) ? args : {} };
 }
 
 /** The Tool a `tools/call` names, when it is one this Deployment offers. */
@@ -161,6 +199,17 @@ export async function handleMcp(request: Request, staff?: Staff, tools?: ToolCon
         id, started, ended: tools.now(), deployment: tools.deployment, staff, requestText: args.request_text, tool: name,
         inputs: spec.inputs(args), outcome: answer.outcome, ...(spec.auditSql ? await spec.auditSql(args, answer, faulted, id) : {}),
       });
+
+    // A write or delete tool above the tier is still a Tool call: it is refused and recorded here,
+    // before anything reads the Database, though `tools/list` never offers it.
+    const above = aboveTier(body, specs);
+    if (above) {
+      const id = crypto.randomUUID();
+      const started = tools.now();
+      const answer = answerRefusal("tier", ABOVE_TIER, id);
+      await writeAudit({ id, started, ended: tools.now(), deployment: tools.deployment, staff, requestText: above.args.request_text, tool: above.name, inputs: {}, outcome: answer.outcome });
+      return Response.json({ jsonrpc: "2.0", id: above.id ?? null, result: answer.result });
+    }
 
     // The account check needs the catalog, and an unsafe account must answer with an HTTP 503,
     // which a tool handler cannot set. So a Tool call with valid inputs reads the catalog here,

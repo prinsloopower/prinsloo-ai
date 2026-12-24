@@ -28,6 +28,16 @@ export interface Config {
   rowLimit: number;
   /** Whether literals in logged SQL are replaced; on when unset. */
   redaction: boolean;
+  /** Which Typed tools the Deployment offers; `full` acts as `read-write-delete`. */
+  tier: PermissionTier;
+}
+
+export const PERMISSION_TIERS = ["read-only", "read-write", "read-write-delete", "full"] as const;
+export type PermissionTier = (typeof PERMISSION_TIERS)[number];
+
+/** Whether a tier allows a change of this kind. */
+export function tierAllows(tier: PermissionTier, change: "write" | "delete"): boolean {
+  return change === "write" ? tier !== "read-only" : tier === "read-write-delete" || tier === "full";
 }
 
 export type ConfigResult = { ok: true; config: Config } | { ok: false; variable: string };
@@ -77,6 +87,10 @@ export function readConfig(env: RuntimeVariables): ConfigResult {
   if (!(rowLimit >= 1 && rowLimit <= ROW_LIMIT_MAX)) return { ok: false, variable: "ROW_LIMIT" };
   const redactionText = value(env, "REDACTION") ?? "on";
   if (redactionText !== "on" && redactionText !== "off") return { ok: false, variable: "REDACTION" };
+  // Matched exactly, case included, after trimming; any other value is a misconfiguration.
+  const tierText = value(env, "PERMISSION_TIER") ?? "read-only";
+  const tier = PERMISSION_TIERS.find((t) => t === tierText);
+  if (!tier) return { ok: false, variable: "PERMISSION_TIER" };
 
   const issuer = value(env, "IDP_ISSUER");
   if (issuer && !isUrl(issuer, ["https:"])) return { ok: false, variable: "IDP_ISSUER" };
@@ -95,7 +109,7 @@ export function readConfig(env: RuntimeVariables): ConfigResult {
 
   return {
     ok: true,
-    config: { secret, previousSecret, identityProvider, publicUrl: publicUrl?.replace(/\/+$/, ""), boundary, rowLimit, redaction: redactionText === "on" },
+    config: { secret, previousSecret, identityProvider, publicUrl: publicUrl?.replace(/\/+$/, ""), boundary, rowLimit, redaction: redactionText === "on", tier },
   };
 }
 

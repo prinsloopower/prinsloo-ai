@@ -1,4 +1,4 @@
-import type { AccountFlags, Catalog, CatalogRow, Database, NamedTable, QueryOutcome } from "../../src/engine/database.js";
+import type { AccountFlags, Catalog, CatalogRow, Change, ChangeOutcome, Database, NamedTable, QueryOutcome } from "../../src/engine/database.js";
 
 /** A Database whose catalog the test writes by hand; counts how often it is read. */
 export class FakeDatabase implements Database {
@@ -40,6 +40,15 @@ export class FakeDatabase implements Database {
   async query(sql: string, named: NamedTable[], rowLimit: number): Promise<QueryOutcome> {
     this.queries.push({ sql, named, rowLimit });
     return this.queryOutcome;
+  }
+
+  /** Every change sent to the Engine adapter; each row changes one row unless a test sets `changeOutcome`. */
+  changes: Change[] = [];
+  changeOutcome?: ChangeOutcome;
+
+  async change(change: Change): Promise<ChangeOutcome> {
+    this.changes.push(change);
+    return this.changeOutcome ?? { kind: "ok", counts: change.rows.map(() => 1), statements: change.rows.map(() => ({ sql: "", rows: 1, ms: 0 })) };
   }
 }
 

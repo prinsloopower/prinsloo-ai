@@ -1,5 +1,9 @@
 import mssql from "mssql";
-import type { AccountFlags, Catalog, Database, NamedTable, QueryOutcome, ReasonClass } from "./database.js";
+import { tierAllows, type PermissionTier } from "../config.js";
+import { changeStatements, type AccountFlags, type Catalog, type Change, type ChangeOutcome, type ChangeStatement, type Database, type NamedTable, type QueryOutcome, type ReasonClass } from "./database.js";
+
+/** An identifier as MS SQL Server quotes it. */
+const quoteMssql = (name: string) => `[${name.replace(/]/g, "]]")}]`;
 
 /** The Database connect limit: the pool gives up after this, whatever `Connect Timeout` says. */
 export const CONNECT_MS = 5_000;
@@ -225,11 +229,15 @@ function ownedBy(view: string, principals: string): string {
 
 /**
  * The MS SQL Server Database account check: `unlisted` is 1 when the account holds anything outside
- * the read-only tier's closed list. The account's principals are its session tokens, so roles at any depth
+ * its tier's closed list. The account's principals are its session tokens, so roles at any depth
  * and groups count. On Azure SQL Database (`azure`), which cannot read the server level, the account
  * must instead be a contained SQL-authenticated user. DENY rows only narrow, so they never refuse.
  */
-export function accountCheckSql(azure: boolean): string {
+export function accountCheckSql(azure: boolean, tier: PermissionTier = "read-only"): string {
+  // Each higher tier's list adds its changes, on the same securables as SELECT.
+  const onObjects = ["SELECT", ...(tierAllows(tier, "write") ? ["INSERT", "UPDATE"] : []), ...(tierAllows(tier, "delete") ? ["DELETE"] : [])]
+    .map((p) => `N'${p}'`)
+    .join(", ");
   const database = [
     "DECLARE @unlisted bit = 0;",
     "DECLARE @db TABLE (principal_id int);",
@@ -241,7 +249,7 @@ export function accountCheckSql(azure: boolean): string {
     `IF EXISTS (SELECT 1 FROM sys.database_permissions g
   WHERE g.grantee_principal_id IN (SELECT principal_id FROM @db) AND g.state IN ('G', 'W')
     AND NOT ((g.class = 0 AND g.permission_name IN (N'CONNECT', N'SHOWPLAN', N'VIEW ANY COLUMN ENCRYPTION KEY DEFINITION', N'VIEW ANY COLUMN MASTER KEY DEFINITION'))
-      OR (g.class IN (1, 3) AND g.permission_name = N'SELECT')
+      OR (g.class IN (1, 3) AND g.permission_name IN (${onObjects}))
       OR (g.grantee_principal_id = 0 AND g.class = 1 AND g.major_id < 0)))
   SET @unlisted = 1;`,
   ];
@@ -277,6 +285,8 @@ export class MssqlDatabase implements Database {
   constructor(
     private readonly connection: mssql.config,
     private readonly makePool: (config: mssql.config) => mssql.ConnectionPool = MssqlDatabase.defaultPool,
+    /** The Deployment's tier, whose closed list the account check holds the account to. */
+    private readonly tier: PermissionTier = "read-only",
   ) {}
 
   static defaultPool(config: mssql.config): mssql.ConnectionPool {
@@ -313,7 +323,7 @@ export class MssqlDatabase implements Database {
     this.check ??= pool
       .request()
       .query<{ edition: number | null }>("SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS edition")
-      .then((r) => accountCheckSql(r.recordset[0]?.edition === 5))
+      .then((r) => accountCheckSql(r.recordset[0]?.edition === 5, this.tier))
       .catch((e: unknown) => {
         this.check = undefined;
         throw e;
@@ -433,6 +443,53 @@ export class MssqlDatabase implements Database {
       kind: "ok",
       run: { columns: meta.map((c) => ({ name: c.name, type: typeName(c) })), rows: cutShort ? all.slice(0, rowLimit) : all, cutShort, ms },
     };
+  }
+
+  /**
+   * A write tool's Statements on one connection of the pool, in one transaction: committed whole, or
+   * rolled back whole when the session is restored. Each Statement's own row count is read with it, so
+   * rows a trigger changes are not counted.
+   */
+  async change(change: Change): Promise<ChangeOutcome> {
+    let pool: mssql.ConnectionPool;
+    let connection: PooledConnection;
+    try {
+      pool = await this.connect();
+      connection = (await internals(pool).acquire(this)) as PooledConnection;
+    } catch (error) {
+      return { kind: "error", error, statements: [] };
+    }
+    const on = pinned(pool, connection);
+    const statements: ChangeStatement[] = [];
+    try {
+      await on().batch("BEGIN TRANSACTION");
+      const counts: number[] = [];
+      for (const s of changeStatements(change, quoteMssql, (n) => `@p${n}`)) {
+        const request = on();
+        s.values.forEach((v, i) => request.input(`p${i + 1}`, v));
+        const started = performance.now();
+        try {
+          const r = await request.query<{ n: number }>(`${s.sql}; SELECT @@ROWCOUNT AS n;`);
+          const n = r.recordset[0]?.n ?? 0;
+          counts.push(n);
+          statements.push({ sql: s.sql, rows: n, ms: Math.round(performance.now() - started) });
+        } catch (error) {
+          statements.push({ sql: s.sql, rows: 0, ms: Math.round(performance.now() - started) });
+          throw error;
+        }
+      }
+      await on().batch("COMMIT TRANSACTION");
+      return { kind: "ok", counts, statements };
+    } catch (error) {
+      return { kind: "error", error, statements: statements.map((s) => ({ ...s, rows: 0 })) };
+    } finally {
+      try {
+        await this.restoreSession(connection);
+      } catch {
+        await closed(connection);
+      }
+      internals(pool).release(connection);
+    }
   }
 
   /** Turns SHOWPLAN off, rolls back and lifts the row cap, each in its own batch, since SHOWPLAN on would only plan the rest. */

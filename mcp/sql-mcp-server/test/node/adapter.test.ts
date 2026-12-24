@@ -65,13 +65,14 @@ describe("the Node adapter's settings", () => {
   });
 
   it("node_adapter_refuses_tier_above_read_only", async () => {
-    for (const tier of ["read-write", "read-write-delete", "full", "READ-ONLY"]) {
+    // The write tiers now start, held to their own account check (mssql_write_tier_no_longer_refused_at_start);
+    // only a value that is no tier is still refused.
+    for (const tier of ["READ-ONLY", "write"]) {
       const r = await misconfigured({ PERMISSION_TIER: tier });
       expect(r.status, tier).toBe(503);
       expect(r.text).toBe("Deployment misconfigured: PERMISSION_TIER");
     }
-    expect(variableOf(nodeEnv({ PERMISSION_TIER: "read-only" }))).toBeUndefined();
-    expect(variableOf(nodeEnv({ PERMISSION_TIER: undefined }))).toBeUndefined();
+    for (const tier of ["read-only", undefined, "read-write", "read-write-delete", "full"]) expect(variableOf(nodeEnv({ PERMISSION_TIER: tier })), String(tier)).toBeUndefined();
   });
 
   it("node_adapter_trims_database_url", () => {

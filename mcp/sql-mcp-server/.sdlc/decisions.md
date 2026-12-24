@@ -1643,3 +1643,12 @@ Rationale: the system spec and the earlier decisions leave these open for the wr
 - **Azure's split of lines over about 16 KB (D-167) is stated for write records, not fixed here.** The operator guide and the Security material say so, and the tier run keeps each record under 16 KB. Rejected: fixing D-167 in this slice, which is its own change to every record.
 - **The visibility run probes the write tools at every tier,** in Docker at all four and live at `read-write` and `read-write-delete`, because the PRD counts Hidden names at every tier. Its foreign-key probe runs in Docker only, since live grants cover `tier_check` alone.
 Alternatives rejected: as given in each item.
+## D-197 — Choices made building S-010
+Decided by: model | Date: 2026-12-24 | Phase: build (S-010)
+Rationale: the spec leaves these to the build. Each is the smallest reading that keeps its task's test true.
+- **A call above the tier is answered by the Server before the MCP SDK sees it,** as a JSON-RPC result with the `tier` Refusal, and its Audit record is written there. The SDK answers only tools it lists, so a tool left out of `tools/list` could not otherwise leave a record. Rejected: listing every tool and hiding the higher ones from `tools/list` by hand, which would let the SDK's own checks run on a tool the tier does not offer.
+- **S-006's `node_adapter_refuses_tier_above_read_only` now asserts only that a value that is no tier is refused.** S-010 ends the start-up refusal it checked. Its name stays, so S-006's spec still finds the test; `mssql_write_tier_no_longer_refused_at_start` proves the new behaviour.
+- **On MS SQL Server, each Statement's row count is read with `@@ROWCOUNT` in the same batch,** so rows a trigger changes are not counted. PostgreSQL's row count already counts only the Statement's own rows.
+- **A Statement that a rolled-back change sent is recorded with 0 rows,** since it changed nothing.
+- **Values go to each driver untyped,** and the Database converts them to the column's type: `pg` sends text, and `mssql` infers `nvarchar`, `int`, `bigint`, `float` or `bit` from the JSON value.
+Alternatives rejected: as given in each item.

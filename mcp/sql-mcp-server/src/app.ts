@@ -166,6 +166,7 @@ export function createApp(deps: Deps) {
             : {}),
           rowLimit: config.rowLimit,
           redaction: config.redaction,
+          tier: config.tier,
           ...(deps.querySentence ? { querySentence: deps.querySentence } : {}),
         }
       : undefined;

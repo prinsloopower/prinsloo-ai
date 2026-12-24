@@ -1,6 +1,9 @@
 import pg from "pg";
 import { visibleKey } from "../visibility.js";
-import type { AccountFlags, Catalog, Database, NamedTable, QueryOutcome, ReasonClass } from "./database.js";
+import { changeStatements, type AccountFlags, type Catalog, type Change, type ChangeOutcome, type ChangeStatement, type Database, type NamedTable, type QueryOutcome, type ReasonClass } from "./database.js";
+
+/** An identifier as PostgreSQL quotes it. */
+const quoteIdentifier = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 /** Connecting gives up after this long. */
 const CONNECT_MS = 5000;
@@ -206,6 +209,36 @@ export class PostgresDatabase implements Database {
       // Best effort: the transaction is read-only and ends with the connection anyway, and a failure
       // here must not replace the outcome already decided.
       await client.query("ROLLBACK").catch(() => {});
+      await client.end().catch(() => {});
+    }
+  }
+
+  /** A write tool's Statements on one connection, in one transaction: committed whole, or rolled back whole. */
+  async change(change: Change): Promise<ChangeOutcome> {
+    const client = new pg.Client({ connectionString: this.connectionString, connectionTimeoutMillis: CONNECT_MS });
+    const statements: ChangeStatement[] = [];
+    try {
+      await client.connect();
+      await client.query("BEGIN");
+      const counts: number[] = [];
+      for (const s of changeStatements(change, quoteIdentifier, (n) => `$${n}`)) {
+        const started = this.now();
+        try {
+          const r = await client.query({ text: s.sql, values: s.values });
+          counts.push(r.rowCount ?? 0);
+          statements.push({ sql: s.sql, rows: r.rowCount ?? 0, ms: this.now() - started });
+        } catch (error) {
+          statements.push({ sql: s.sql, rows: 0, ms: this.now() - started });
+          throw error;
+        }
+      }
+      await client.query("COMMIT");
+      return { kind: "ok", counts, statements };
+    } catch (error) {
+      // Rolled back, so no Statement changed anything.
+      await client.query("ROLLBACK").catch(() => {});
+      return { kind: "error", error, statements: statements.map((s) => ({ ...s, rows: 0 })) };
+    } finally {
       await client.end().catch(() => {});
     }
   }

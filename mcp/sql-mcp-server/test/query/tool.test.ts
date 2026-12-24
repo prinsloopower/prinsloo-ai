@@ -14,7 +14,8 @@ async function toolsOf(env: Record<string, string> = {}, db = queryDatabase()) {
 
 describe("the query tool", () => {
   it("tools_list_has_query_and_list_tables", async () => {
-    for (const tier of ["read-only", "read-write", "read-write-delete", "full"]) {
+    // The write tiers add their own tools: tier_tools_listed_per_tier.
+    for (const tier of ["read-only", ""]) {
       const tools = await toolsOf({ PERMISSION_TIER: tier });
       expect(tools.map((t) => t.name)).toEqual(["list_tables", "query"]);
       for (const t of tools) for (const name of OBJECT_NAMES) expect(t.description.toLowerCase(), `${t.name}: ${name}`).not.toContain(name);

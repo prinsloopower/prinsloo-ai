@@ -98,7 +98,65 @@ export interface Database {
   catalog(): Promise<Catalog>;
   /** Plans, then runs, an Agent-written query that has passed the structural layer. */
   query(sql: string, named: NamedTable[], rowLimit: number): Promise<QueryOutcome>;
+  /** Sends a write tool's Statements, one per row, in one transaction that commits or rolls back whole. */
+  change(change: Change): Promise<ChangeOutcome>;
 }
 
 /** Database error classes. */
 export type ReasonClass = "connection" | "timeout" | "permission" | "constraint" | "other";
+
+/**
+ * One row of a change a write tool asks for: `set` holds the columns to insert or update with
+ * their values, `key` the key columns that find the row for an update or delete.
+ */
+export interface ChangeRow {
+  set: [string, unknown][];
+  key: [string, unknown][];
+}
+
+/** The rows one write Tool call changes in one Visible table, after its names were checked. */
+export interface Change {
+  kind: "insert" | "update" | "delete";
+  schema: string;
+  table: string;
+  rows: ChangeRow[];
+}
+
+/** A Statement a change sent: its parameterised SQL, which carries no value, the rows it changed, and its time. */
+export interface ChangeStatement {
+  sql: string;
+  rows: number;
+  ms: number;
+}
+
+/**
+ * How a change ended: `ok`, committed, with the rows each Statement changed; or `error`, rolled
+ * back whole, with every Statement sent before and including the one that failed.
+ */
+export type ChangeOutcome = { kind: "ok"; counts: number[]; statements: ChangeStatement[] } | { kind: "error"; error: unknown; statements: ChangeStatement[] };
+
+/**
+ * One Statement per row, the Engine quoting each identifier and naming each parameter its own way.
+ * Values are never part of the text.
+ */
+export function changeStatements(change: Change, quote: (name: string) => string, param: (n: number) => string): { sql: string; values: unknown[] }[] {
+  const target = `${quote(change.schema)}.${quote(change.table)}`;
+  return change.rows.map((row) => {
+    const values: unknown[] = [];
+    const next = (v: unknown) => {
+      values.push(v);
+      return param(values.length);
+    };
+    const where = () => row.key.map(([c, v]) => `${quote(c)} = ${next(v)}`).join(" AND ");
+    if (change.kind === "insert") {
+      const columns = row.set.map(([c]) => quote(c)).join(", ");
+      const params = row.set.map(([, v]) => next(v)).join(", ");
+      return { sql: `INSERT INTO ${target} (${columns}) VALUES (${params})`, values };
+    }
+    if (change.kind === "update") {
+      const set = row.set.map(([c, v]) => `${quote(c)} = ${next(v)}`).join(", ");
+      return { sql: `UPDATE ${target} SET ${set} WHERE ${where()}`, values };
+    }
+    return { sql: `DELETE FROM ${target} WHERE ${where()}`, values };
+  });
+}
