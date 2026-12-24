@@ -610,7 +610,7 @@
     {
       "id": "S-010",
       "title": "Changing a record",
-      "status": "planned",
+      "status": "specified",
       "traces": [
         "J-005",
         "J-009",
@@ -619,7 +619,16 @@
         "R-007",
         "R-008"
       ],
-      "size_at_creation": "product"
+      "size_at_creation": "product",
+      "rework": {},
+      "gates": {
+        "slice-spec": {
+          "result": "pass",
+          "by": "human",
+          "at": "2026-12-24T03:10:43+00:00",
+          "quote": "yes"
+        }
+      }
     },
     {
       "id": "S-011",
