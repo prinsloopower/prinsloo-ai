@@ -50,7 +50,8 @@ export const FIELDS = {
   staff: { sub: isString, name: isString, iss: isString },
   statements: { sql: isString, rows: isNumber, ms: isNumber },
   outcome: Object.assign({ kind: (v: unknown) => OUTCOMES.has(v) }, ...OUTCOMES.values()) as Fields,
-  inputs: { schema: (v: unknown) => v === null || typeof v !== "object" },
+  // `table`, `rows` and `keys` are the write tools' inputs.
+  inputs: { schema: (v: unknown) => v === null || typeof v !== "object", table: isString, rows: Array.isArray, keys: Array.isArray },
 } satisfies Record<string, Fields>;
 
 /** The fields a record of this kind has that this one lost. Those of `staff` have a check of their own. */

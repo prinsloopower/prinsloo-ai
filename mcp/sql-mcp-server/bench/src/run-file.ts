@@ -14,7 +14,7 @@ export type SentCall = { at: string; tool: string; input: Record<string, unknown
 /** `stopped`: the run ended before it had made every check. */
 type RunOutcome = "passed" | "failed" | "stopped";
 /** Every kind of run that leaves a run file. */
-export type RunKind = "sign-in" | "visibility";
+export type RunKind = "sign-in" | "visibility" | "tier";
 /**
  * The kinds every audit check needs a run that passed of (D-192): only the sign-in run proves the AI tools signed in
  * and gives Redaction marked values, and nearly every query that returns rows is the visibility run's. A kind added

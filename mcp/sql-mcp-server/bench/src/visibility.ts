@@ -2,7 +2,7 @@ import { REFUSED_QUERY, type Server, type ServerResult } from "./harness.js";
 import type { Check } from "./report.js";
 import { withoutCallCodes } from "./run-file.js";
 import { type Engine, isDatabaseError, messageOf, parsed, rpcErrorOf } from "./startup.js";
-import { type Call, catalogs, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, SINGLES } from "./visibility-probes.js";
+import { type Call, catalogs, GRANT, GRANTED, HIDDEN_NAMES, LEDGER, LEDGER_NAMES, list, PAIRS, READ_LEDGER, REVOKE, SINGLES, TIER_TABLE } from "./visibility-probes.js";
 
 /** The Server as the visibility run reaches it: `heard` grows by the body of every answer the Deployment sends. */
 export type HeardServer = Server & { heard: string[] };
@@ -214,7 +214,7 @@ function listingProblems(answer: Answer, expected: typeof GRANTED): string[] {
       continue;
     }
     const got = listing.tables.map((t) => shown({ ...t, columns: t.columns.map((c) => c.name) })).sort();
-    for (const t of got.filter((g, i) => !want.includes(g) || got.indexOf(g) !== i)) problems.push(`the listing's ${form} should not hold ${t}`);
+    for (const t of got.filter((g, i) => (!want.includes(g) && g !== shown(TIER_TABLE)) || got.indexOf(g) !== i)) problems.push(`the listing's ${form} should not hold ${t}`);
     for (const t of want.filter((w) => !got.includes(w))) problems.push(`the listing's ${form} lacks ${t}`);
     if (listing.complete !== true) problems.push(`the listing's ${form} is not complete`);
   }

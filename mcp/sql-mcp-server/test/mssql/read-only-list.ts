@@ -19,6 +19,24 @@ function ownershipCatalogs(): { database: string[]; server: string[]; notOwners:
 
 export const OWNERSHIP_CATALOGS = ownershipCatalogs();
 
+/**
+ * The grants each Permission tier's list allows beyond `SELECT`, as security.md's "At higher tiers"
+ * paragraph states them: each tier adds to the one before it, or has the same list as the tier it names.
+ */
+export function tierGrants(): Record<string, string[]> {
+  const text = readFileSync("docs/system-spec/security.md", "utf8");
+  const block = text.slice(text.indexOf("**At higher tiers.**")).split("\n\n")[0]!;
+  const lists: Record<string, string[]> = { "read-only": [] };
+  let previous: string[] = [];
+  for (const line of block.split("\n").filter((l) => l.startsWith("- `"))) {
+    const [tier, ...named] = [...line.matchAll(/`([\w-]+)`/g)].map((m) => m[1]!);
+    const same = /same list as `([\w-]+)`/.exec(line)?.[1];
+    previous = same ? [...lists[same]!] : [...previous, ...named.filter((n) => /^[A-Z]+$/.test(n))];
+    lists[tier!] = previous;
+  }
+  return lists;
+}
+
 /** One permission row as the measurement reads it. */
 export interface PermissionRow {
   principal: string;

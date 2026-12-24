@@ -25,6 +25,7 @@
     "smoke": "node scripts/smoke.mjs",
     "benchmark": "tsx bench/run.ts",
     "visibility": "node --import tsx bench/visibility.ts",
+    "tiers": "node --import tsx bench/tiers.ts",
     "signin": "node --import tsx bench/signin.ts",
     "audit": "node --import tsx bench/audit.ts"
   },

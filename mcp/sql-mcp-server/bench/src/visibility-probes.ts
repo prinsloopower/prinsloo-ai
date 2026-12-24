@@ -27,6 +27,9 @@ export const GRANTED = [
   { schema: "sqlmcp_test", table: "targets", columns: ["region_id", "year", "quarter", "revenue_target"] },
 ];
 
+/** The tier run's own table: a test Database holds it once its administrator has made it, so the listing may hold it too. */
+export const TIER_TABLE = { schema: "sqlmcp_test", table: "tier_check", columns: ["id", "note", "changed_on"] };
+
 const REQUEST_TEXT = "What data can I see?";
 export const list = (schema?: string): Call => ({ tool: LIST_TABLES, input: { request_text: REQUEST_TEXT, ...(schema === undefined ? {} : { schema }) } });
 const query = (sql: string): Call => ({ tool: QUERY, input: { request_text: REQUEST_TEXT, sql } });
