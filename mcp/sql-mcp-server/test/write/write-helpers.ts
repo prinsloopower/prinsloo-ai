@@ -12,7 +12,7 @@ export interface WriteResult {
 }
 
 /** A signed-in Staff member on a Deployment at `tier`, over a real Database. */
-export async function writer(database: Database, tier: string, classify?: (e: unknown) => ReasonClass, env: Record<string, string> = {}) {
+export async function writer(database: Database, tier: string, classify?: (e: unknown) => ReasonClass, env: Record<string, string | undefined> = {}) {
   const h = await harness({ PERMISSION_TIER: tier, ...env }, { realMcp: true, database, queryEngine: nodeQueryEngine, ...(classify ? { classify } : {}) });
   const s = await signIn(h);
   return { h, token: s.access_token };
@@ -29,5 +29,5 @@ export async function call(h: Harness, token: string, tool: string, args: Record
   const records = lines
     .map((l) => { try { return JSON.parse(l) as Record<string, unknown>; } catch { return null; } })
     .filter((l): l is Record<string, unknown> => l?.type === "audit");
-  return { result: result!, records };
+  return { result: result!, records, lines };
 }

@@ -158,3 +158,28 @@ export async function answerWrite(tool: WriteTool, change: Change, catalog: Cata
     statements: outcome.statements,
   };
 }
+
+/** What Redaction writes in place of every value a write tool was given. */
+export const REDACTED = "<redacted>";
+
+/** How deep an Audit record follows a write tool's inputs: rows, then a row's key or set, then its columns. */
+const INPUT_DEPTH = 3;
+
+/**
+ * What a write Tool call's Audit record keeps of its inputs: the schema, the table and every column
+ * name as given, and each value, or `<redacted>` in its place when Redaction is on. A malformed input
+ * is kept the same way, so a refused call's values are redacted too.
+ */
+export function writeInputs(tool: WriteTool, args: Record<string, unknown>, redaction: boolean): Record<string, unknown> {
+  const walk = (v: unknown, depth: number): unknown => {
+    if (Array.isArray(v)) return depth < INPUT_DEPTH ? v.slice(0, ROWS_MAX + 1).map((x) => walk(x, depth + 1)) : REDACTED;
+    if (isObject(v)) return depth < INPUT_DEPTH ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, depth + 1)])) : REDACTED;
+    return redaction ? REDACTED : v;
+  };
+  const input = ROWS_INPUT[tool];
+  return {
+    ...(typeof args.schema === "string" ? { schema: args.schema } : {}),
+    ...(typeof args.table === "string" ? { table: args.table } : {}),
+    ...(input in args ? { [input]: walk(args[input], 0) } : {}),
+  };
+}

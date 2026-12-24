@@ -131,3 +131,66 @@ describe("update_rows and delete_rows on PostgreSQL", () => {
     expect((await items()).map((r) => r.id)).toEqual([1, 3]);
   });
 });
+
+describe("the write tools' Statements on PostgreSQL", () => {
+  it("write_audit_records_parameterised_statements", async () => {
+    await seed();
+    // With Redaction off as well: a Statement carries no value either way.
+    for (const env of [{}, { REDACTION: "off" }]) {
+      const { h, token } = await writer(new PostgresDatabase(as(ROLE)), "read-write-delete", undefined, env);
+      const inserted = await call(h, token, "insert_rows", { schema: SCHEMA, table: "items", rows: [{ id: 8101, name: "zq-literal-one", amount: "4.25" }] });
+      const updated = await call(h, token, "update_rows", { schema: SCHEMA, table: "items", rows: [{ key: { id: 8101 }, set: { name: "zq-literal-two" } }] });
+      const deleted = await call(h, token, "delete_rows", { schema: SCHEMA, table: "items", keys: [{ id: 8101 }] });
+      expect(inserted.records[0]!.statements).toEqual([{ sql: `INSERT INTO "it_w"."items" ("id", "name", "amount") VALUES ($1, $2, $3)`, rows: 1, ms: expect.any(Number) }]);
+      expect(updated.records[0]!.statements).toEqual([{ sql: `UPDATE "it_w"."items" SET "name" = $1 WHERE "id" = $2`, rows: 1, ms: expect.any(Number) }]);
+      expect(deleted.records[0]!.statements).toEqual([{ sql: `DELETE FROM "it_w"."items" WHERE "id" = $1`, rows: 1, ms: expect.any(Number) }]);
+    }
+  });
+});
+
+describe("Database errors from the write tools on PostgreSQL", () => {
+  it("write_constraint_error_names_no_hidden_object", async () => {
+    // A foreign key from a Visible table to one the account cannot see, and a check, both named after Hidden objects.
+    await admin(`
+      CREATE SCHEMA it_w_secret;
+      CREATE TABLE it_w_secret.salary_bands (id integer PRIMARY KEY);
+      INSERT INTO it_w_secret.salary_bands VALUES (1);
+      CREATE TABLE ${SCHEMA}.staff (id integer PRIMARY KEY, band integer CONSTRAINT staff_salary_bands_fk REFERENCES it_w_secret.salary_bands (id),
+        bonus integer CONSTRAINT bonus_under_secret_cap CHECK (bonus < 1000));
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ${SCHEMA}.staff TO ${ROLE};`);
+    try {
+      const { h, token } = await writer(new PostgresDatabase(as(ROLE)), "read-write-delete");
+      for (const rows of [[{ id: 1, band: 2 }], [{ id: 2, bonus: 5000 }], [{ id: 3, band: 1 }, { id: 3, band: 1 }]]) {
+        const { result, records } = await call(h, token, "insert_rows", { schema: SCHEMA, table: "staff", rows });
+        expect(result.isError).toBe(true);
+        const text = result.content[0]!.text;
+        expect(text).toMatch(/^The database refused the change because it breaks a rule on the data\. \(reference [0-9a-f-]{36}\)$/);
+        const record = JSON.stringify(records[0]);
+        for (const hidden of ["salary_bands", "it_w_secret", "staff_salary_bands_fk", "bonus_under_secret_cap", "staff_pkey", "violates", "Key ("]) {
+          expect(text, hidden).not.toContain(hidden);
+          expect(record, hidden).not.toContain(hidden);
+        }
+      }
+    } finally {
+      await admin("DROP TABLE IF EXISTS it_w.staff; DROP SCHEMA IF EXISTS it_w_secret CASCADE;");
+    }
+  });
+
+  it("write_without_grant_is_a_permission_error", async () => {
+    await admin(`CREATE TABLE ${SCHEMA}.read_only_here (id integer PRIMARY KEY, name text);
+      INSERT INTO ${SCHEMA}.read_only_here VALUES (1, 'kept');
+      GRANT SELECT ON ${SCHEMA}.read_only_here TO ${ROLE};`);
+    const { h, token } = await writer(new PostgresDatabase(as(ROLE)), "read-write-delete");
+    for (const [tool, args] of [
+      ["insert_rows", { rows: [{ id: 2, name: "new" }] }],
+      ["update_rows", { rows: [{ key: { id: 1 }, set: { name: "changed" } }] }],
+      ["delete_rows", { keys: [{ id: 1 }] }],
+    ] as const) {
+      const { result, records } = await call(h, token, tool, { schema: SCHEMA, table: "read_only_here", ...args });
+      expect(result.isError, tool).toBe(true);
+      expect(result.content[0]!.text).toMatch(/^The database refused this for lack of permission\. \(reference/);
+      expect(records[0]).toMatchObject({ outcome: { kind: "database_error", reason_class: "permission" } });
+    }
+    expect(await admin(`SELECT id, name FROM ${SCHEMA}.read_only_here`)).toEqual([{ id: 1, name: "kept" }]);
+  });
+});

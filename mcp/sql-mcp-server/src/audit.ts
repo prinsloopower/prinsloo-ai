@@ -59,14 +59,22 @@ export function writeAudit(record: AuditRecord): void {
     requestText = `${requestText.slice(0, REQUEST_TEXT_MAX)}…[cut]`;
     shortened = true;
   }
-  // Inputs as received: strings bounded, numbers and booleans as they are, anything else left out.
+  // Inputs as received: strings bounded, numbers and booleans as they are. A write tool's rows are
+  // kept whole, each name bounded; their values are cut only when the record is over the line cap.
+  const bound = (name: string) => {
+    shortened ||= name.length > INPUT_MAX;
+    return name.length > INPUT_MAX ? `${name.slice(0, INPUT_MAX)}…[cut]` : name;
+  };
+  const copy = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(copy) : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [bound(k), copy(x)])) : v;
   const inputs: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record.inputs)) {
     if (typeof value === "string") {
-      inputs[key] = value.length > INPUT_MAX ? `${value.slice(0, INPUT_MAX)}…[cut]` : value;
-      shortened ||= value.length > INPUT_MAX;
+      inputs[key] = bound(value);
     } else if (typeof value === "number" || typeof value === "boolean") {
       inputs[key] = value;
+    } else if (value !== null && typeof value === "object") {
+      inputs[key] = copy(value);
     }
   }
   const statements = (record.statements ?? []).map((s) => ({ ...s }));
@@ -89,10 +97,19 @@ export function writeAudit(record: AuditRecord): void {
       duration_ms: Math.max(0, record.ended - record.started),
       shortened,
     });
-  // Over the line cap, the longest SQL string is cut, again if need be, until the record fits.
+  // Over the line cap, the longest SQL string or input value is cut, again if need be, until the record fits.
+  const values: { text: string; set: (v: string) => void }[] = [];
+  const collect = (holder: Record<string, unknown> | unknown[], depth: number) => {
+    for (const [k, v] of Object.entries(holder)) {
+      if (typeof v === "string" && depth > 0) values.push({ text: v, set: (s: string) => ((holder as Record<string, unknown>)[k] = s) });
+      else if (v !== null && typeof v === "object") collect(v as Record<string, unknown>, depth + 1);
+    }
+  };
+  collect(inputs, 0);
   const sqlStrings = () => [
     ...statements.map((s) => ({ text: s.sql, set: (v: string) => (s.sql = v) })),
     ...(submittedSql === undefined ? [] : [{ text: submittedSql, set: (v: string) => (submittedSql = v) }]),
+    ...values.map((v) => ({ text: v.text, set: (s: string) => v.set((v.text = s)) })),
   ];
   let line = build();
   while (bytes(line) > LINE_MAX) {

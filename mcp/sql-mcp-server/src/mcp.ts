@@ -10,7 +10,7 @@ import { page, type Staff } from "./signin/broker.js";
 import { answerDatabaseError, answerRefusal, type ToolAnswer } from "./tools/answer.js";
 import { answerListing, LIST_TABLES, LIST_TABLES_DESCRIPTION, listing, validateListTables } from "./tools/list-tables.js";
 import { answerQuery, QUERY, queryDescription, validateQuery } from "./tools/query.js";
-import { answerWrite, offered, ROWS_INPUT, validateWrite, WRITE_DESCRIPTION, WRITE_TOOLS, type WriteTool } from "./tools/write.js";
+import { answerWrite, offered, ROWS_INPUT, validateWrite, WRITE_DESCRIPTION, WRITE_TOOLS, writeInputs, type WriteTool } from "./tools/write.js";
 import { bypassesGrants, visibleObjects } from "./visibility.js";
 
 export const SERVER_INFO = { name: "sql-mcp-server", version: "0.3.1" };
@@ -139,7 +139,7 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
           run: (catalog, id) => answerWrite(tool, valid.change, catalog, { database: tools.database, boundary: tools.boundary, classify: tools.classify, id }),
         };
       },
-      inputs: () => ({}),
+      inputs: (args) => writeInputs(tool, args, tools.redaction),
       // Each Statement is kept as sent: its SQL is parameterised, so it carries no value.
       auditSql: async (_args, answer) => (answer.statements?.length ? { statements: answer.statements } : {}),
     });
@@ -207,7 +207,7 @@ export async function handleMcp(request: Request, staff?: Staff, tools?: ToolCon
       const id = crypto.randomUUID();
       const started = tools.now();
       const answer = answerRefusal("tier", ABOVE_TIER, id);
-      await writeAudit({ id, started, ended: tools.now(), deployment: tools.deployment, staff, requestText: above.args.request_text, tool: above.name, inputs: {}, outcome: answer.outcome });
+      await writeAudit({ id, started, ended: tools.now(), deployment: tools.deployment, staff, requestText: above.args.request_text, tool: above.name, inputs: writeInputs(above.name, above.args, tools.redaction), outcome: answer.outcome });
       return Response.json({ jsonrpc: "2.0", id: above.id ?? null, result: answer.result });
     }
 
