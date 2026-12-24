@@ -259,7 +259,10 @@ function exportSteps(file: RunFile, path: string): string {
           `  az monitor log-analytics query --workspace <workspace ID> -o json --analytics-query "ContainerAppConsoleLogs_CL | where ContainerAppName_s == '<app name>' | where TimeGenerated between (datetime(${new Date(from).toISOString()}) .. datetime(${new Date(to).toISOString()})) | project TimeGenerated, Log_s" > "${records}"`,
         ]
       : [
-          `Wait two minutes, because Workers Logs is late by up to one. In a PowerShell window, set $env:CLOUDFLARE_API_TOKEN to an API token with the Workers Observability Read permission. Then run this there, with the Deployment's own account ID${workerName(file.deploymentUrl) ? "" : ", and its Worker name in place of <Worker name> inside -Body"}:`,
+          "Wait two minutes, because Workers Logs is late by up to one. In a PowerShell window, set $env:CLOUDFLARE_API_TOKEN to an API token with the Workers Observability Read permission with this line. It asks for the token at a hidden prompt: paste it there with a right-click, since Ctrl+V types a character instead, and press Enter.",
+          // Only the characters a token is made of, so a line break or a Ctrl+V cannot reach the request's header.
+          "  $env:CLOUDFLARE_API_TOKEN = [Net.NetworkCredential]::new('', (Read-Host 'Cloudflare API token' -AsSecureString)).Password -replace '[^\\x21-\\x7E]', ''",
+          `Then run this there, with the Deployment's own account ID${workerName(file.deploymentUrl) ? "" : ", and its Worker name in place of <Worker name> inside -Body"}:`,
           `  Invoke-WebRequest -UseBasicParsing -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/<account ID>/workers/observability/telemetry/query" -Headers @{ Authorization = "Bearer $env:CLOUDFLARE_API_TOKEN" } -ContentType "application/json" -Body '${telemetryQuery(from, to, workerName(file.deploymentUrl) ?? "<Worker name>")}' -OutFile "${records}"`,
         ];
   const named = chosen.filter((c) => c !== placed).map((c) => `the ${c.file.run} run of ${c.file.startedAt}${c.file.outcome === "passed" ? "" : `, which ${c.file.outcome === "failed" ? "failed" : "stopped early"}`}`);

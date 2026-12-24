@@ -449,4 +449,39 @@ describe("S-010 the sign-in run's questions", () => {
     expect(await skipped.run(DEPLOYMENT)).toBe(1);
     expect(skipped.report()).toMatchObject({ passed: false, incomplete: "ChatGPT not tried" });
   });
+
+  it("run_steps_say_how_to_set_the_cloudflare_token", () => {
+    mkdirSync(join("node_modules", ".cache"), { recursive: true });
+    const dir = mkdtempSync(join("node_modules", ".cache", "run-steps-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const server = { name: "sql-mcp-server", version: "0.3.1", tools: [{ name: "query", inputSchema: {} }], call: async () => ({ content: [] }) } as unknown as Server;
+    const leave = (run: "sign-in" | "visibility", from: string, to: string) => {
+      let t = Date.parse(from);
+      const recorder = recordRun(run, () => t);
+      t = Date.parse(to);
+      const result = { passed: true, incomplete: null };
+      return runFileLeaver(recorder, dir, { deploymentUrl: "https://sql-mcp-server.example.workers.dev", server, imageTag: undefined, tokens: () => [] })(result, `a-${run}`);
+    };
+    leave("visibility", "2026-12-19T12:00:00.000Z", "2026-12-19T12:05:00.000Z");
+    const lines = leave("sign-in", "2026-12-19T12:10:00.000Z", "2026-12-19T12:15:00.000Z").split("\n");
+
+    // A line of its own sets the token, before the export uses it: at a hidden prompt, so it is never shown, and
+    // keeping only the characters a token is made of, so a line break or a pasted Ctrl+V cannot reach the header.
+    const set = lines.findIndex((l) => l.trim().startsWith("$env:CLOUDFLARE_API_TOKEN ="));
+    const exporting = lines.findIndex((l) => l.includes("Invoke-WebRequest"));
+    expect(set).toBeGreaterThan(-1);
+    expect(set).toBeLessThan(exporting);
+    const setting = lines[set]!;
+    expect(setting).toContain("-AsSecureString");
+    expect(setting).toContain("-replace '[^\\x21-\\x7E]', ''");
+    // Pasting into a hidden prompt takes a right-click: Ctrl+V types a character instead.
+    expect(lines.slice(0, set).join("\n")).toMatch(/right-click/i);
+
+    // The line works as given: PowerShell turns a pasted token with a line break and a Ctrl+V into the token alone.
+    const token = "AbC_def-123";
+    const ps = setting.trim().replace(/\(Read-Host [^)]*-AsSecureString\)/, `(ConvertTo-SecureString ("Ab\`r\`nC_def-123" + [char]0x16) -AsPlainText -Force)`);
+    const shell = process.platform === "win32" ? "powershell" : "pwsh";
+    const out = execFileSync(shell, ["-NoProfile", "-Command", `${ps}; Write-Output $env:CLOUDFLARE_API_TOKEN`], { encoding: "utf8" }).trim();
+    expect(out).toBe(token);
+  });
 });
