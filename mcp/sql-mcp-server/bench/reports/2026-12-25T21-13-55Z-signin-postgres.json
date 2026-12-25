@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "incomplete": null,
+  "checks": [
+    {
+      "name": "A call without a valid Sign-in gets the one refusal and nothing else",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "A signed-in Staff member's calls are answered",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Claude and ChatGPT each complete Sign-in and answer",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "unsignedRequests": 12,
+  "aiTools": [
+    {
+      "name": "Claude",
+      "code": "CHECK-68AE1980",
+      "signedInAndAnswered": true
+    },
+    {
+      "name": "ChatGPT",
+      "code": "CHECK-755F6478",
+      "signedInAndAnswered": true
+    }
+  ],
+  "deploymentUrl": "https://sql-mcp-server.prinsloopower.workers.dev",
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.1+1a23a86c-596c-4a6d-aa15-2db916e0711b"
+  },
+  "engine": "PostgreSQL",
+  "harnessCommit": "74fed0e",
+  "startedAt": "2026-12-25T21:13:55.051Z",
+  "runCode": "b1b8f847"
+}

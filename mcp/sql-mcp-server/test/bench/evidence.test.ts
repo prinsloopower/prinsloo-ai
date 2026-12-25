@@ -88,4 +88,44 @@ describe("the Security material's evidence", () => {
     ];
     for (const [what, given] of wrong) expect(() => compare([line], given), what).toThrow();
   });
+
+  it("security_evidence_matches_the_committed_tier_reports", () => {
+    const reports = new Map(
+      readdirSync(REPORTS)
+        .filter((f) => /-(visibility|signin|audit|tiers)-(postgres|mssql)\.json$/.test(f))
+        .map((f) => [f.replace(/\.json$/, ""), JSON.parse(readFileSync(`${REPORTS}/${f}`, "utf8")) as Report]),
+    );
+    const rows = table(readFileSync("docs/security-material/evidence.md", "utf8"), "## Changes at each Permission tier").filter((r) => r.length === 6);
+    const seen: string[] = [];
+    for (const [said, engine, release, date, result, named] of rows as [string, string, string, string, string, string][]) {
+      const tier = /`(read-write(?:-delete)?)`/.exec(said)?.[1];
+      const row = `${tier}, ${engine}`;
+      expect(tier, said).toBeDefined();
+      seen.push(row);
+      // Each line names the tier run that shows it and the audit check over that run, both here.
+      const files = [...named.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
+      expect(files, row).toHaveLength(2);
+      const [tierFile, auditFile] = files as [string, string];
+      expect([tierFile, auditFile].map((f) => /-(tiers|audit)-/.exec(f)?.[1]), row).toEqual(["tiers", "audit"]);
+      const [run, audit] = [reports.get(tierFile), reports.get(auditFile)];
+      expect([run, audit].map(Boolean), row).toEqual([true, true]);
+      for (const r of [run!, audit!]) expect([r.engine, r.passed, r.server?.version.split("+")[0]], row).toEqual([engine, true, release]);
+      expect([run!.startedAt.slice(0, 10), run!.tier, audit!.server.version], row).toEqual([date, tier, run!.server.version]);
+
+      // The audit check is over a tier run, a visibility run and a sign-in run that passed at that tier, of that release.
+      const runs = (audit!.runs as { run: string; code: string; report: string; outcome: string }[]).filter((r) => r.outcome === "passed");
+      expect(runs.map((r) => r.run).sort(), row).toEqual(["sign-in", "tier", "visibility"]);
+      for (const r of runs) {
+        const own = reports.get(r.report);
+        expect([own?.runCode, own?.passed, own?.engine, own?.server?.version], `${row}: the ${r.run} run`).toEqual([r.code, true, engine, run!.server.version]);
+      }
+      expect(runs.find((r) => r.run === "tier")!.report, row).toBe(tierFile);
+      expect(reports.get(runs.find((r) => r.run === "visibility")!.report)!.permissionTier, row).toBe(tier);
+
+      // The figures given are the changes made above the tier, then the audit check's records and calls.
+      expect(result, row).toMatch(/^passed: /);
+      expect([...result.matchAll(/\d+/g)].map((m) => Number(m[0])), row).toEqual([run!.changesAboveTier, audit!.records, audit!.calls]);
+    }
+    expect(seen.sort()).toEqual(["read-write, MS SQL Server", "read-write, PostgreSQL", "read-write-delete, MS SQL Server", "read-write-delete, PostgreSQL"]);
+  });
 });

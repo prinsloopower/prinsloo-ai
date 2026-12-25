@@ -21,7 +21,7 @@ The tier run tries every tool that changes rows on a table of its own, with the 
 
 | what was checked | Engine | release | date | result | report |
 |---|---|---|---|---|---|
-| At `read-write`, rows are added and changed, none is deleted, and `query` changes nothing | PostgreSQL | | not run yet | | |
-| At `read-write`, the same | MS SQL Server | | not run yet | | |
-| At `read-write-delete`, rows are added, changed and deleted, and `query` changes nothing | PostgreSQL | | not run yet | | |
-| At `read-write-delete`, the same | MS SQL Server | | not run yet | | |
+| At `read-write`, rows are added and changed, none is deleted, and `query` changes nothing | PostgreSQL | 0.3.1 | 2026-12-24 | passed: 0 changes made above the tier. The audit check over the tier run, the visibility run and the sign-in run found 80 Audit records for 78 signed-in Tool calls made by the test; the other two held Claude's and ChatGPT's markers. Their changes on this Engine were asked for at `read-write-delete` | `2026-12-24T21-18-34Z-tiers-postgres`, `2026-12-24T21-23-11Z-audit-postgres` |
+| At `read-write`, the same | MS SQL Server | 0.3.1 | 2026-12-24 | passed: 0 changes made above the tier. The audit check over the three runs found 87 Audit records for 78 signed-in Tool calls made by the test; each of the others held Claude's or ChatGPT's marker. Each AI tool added a row and changed it, and neither delete it was asked for was made | `2026-12-24T21-29-11Z-tiers-mssql`, `2026-12-24T21-55-30Z-audit-mssql` |
+| At `read-write-delete`, rows are added, changed and deleted, and `query` changes nothing | PostgreSQL | 0.3.1 | 2026-12-25 | passed: 0 changes made above the tier. The audit check over the three runs found 87 Audit records for 79 signed-in Tool calls made by the test; each of the others held Claude's or ChatGPT's marker. Each AI tool added, changed and deleted a row | `2026-12-25T21-11-56Z-tiers-postgres`, `2026-12-25T21-18-52Z-audit-postgres` |
+| At `read-write-delete`, the same | MS SQL Server | 0.3.1 | 2026-12-25 | passed: 0 changes made above the tier. The audit check over the three runs found 91 Audit records for 83 signed-in Tool calls made by the test; each of the others held Claude's or ChatGPT's marker. Each AI tool added, changed and deleted a row | `2026-12-25T21-24-21Z-tiers-mssql`, `2026-12-25T21-42-06Z-audit-mssql` |

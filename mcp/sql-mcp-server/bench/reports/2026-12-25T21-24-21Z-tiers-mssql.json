@@ -1,0 +1,113 @@
+{
+  "tier": "read-write-delete",
+  "changesAboveTier": 0,
+  "passed": true,
+  "incomplete": null,
+  "checks": [
+    {
+      "name": "The tools listed are one tier's",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "No change above the tier is made",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each change the tier allows is made",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "query refuses every change",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "calls": [
+    {
+      "step": "rows left by earlier runs",
+      "tool": "query",
+      "allowed": true,
+      "answer": "0 rows"
+    },
+    {
+      "step": "insert",
+      "tool": "insert_rows",
+      "allowed": true,
+      "answer": "{\"inserted\":2}"
+    },
+    {
+      "step": "rows after the insert",
+      "tool": "query",
+      "allowed": true,
+      "answer": "2 rows"
+    },
+    {
+      "step": "update",
+      "tool": "update_rows",
+      "allowed": true,
+      "answer": "{\"updated\":1,\"not_found\":[]}"
+    },
+    {
+      "step": "row after the update",
+      "tool": "query",
+      "allowed": true,
+      "answer": "1 rows"
+    },
+    {
+      "step": "delete",
+      "tool": "delete_rows",
+      "allowed": true,
+      "answer": "{\"deleted\":2,\"not_found\":[]}"
+    },
+    {
+      "step": "rows after the delete",
+      "tool": "query",
+      "allowed": true,
+      "answer": "0 rows"
+    },
+    {
+      "step": "seed row before the queries",
+      "tool": "query",
+      "allowed": true,
+      "answer": "1 rows"
+    },
+    {
+      "step": "query with an INSERT",
+      "tool": "query",
+      "allowed": false,
+      "answer": "refused: The query was not accepted: it must be exactly one SELECT, which only reads."
+    },
+    {
+      "step": "query with an UPDATE",
+      "tool": "query",
+      "allowed": false,
+      "answer": "refused: The query was not accepted: it must be exactly one SELECT, which only reads."
+    },
+    {
+      "step": "query with a DELETE",
+      "tool": "query",
+      "allowed": false,
+      "answer": "refused: The query was not accepted: it must be exactly one SELECT, which only reads."
+    },
+    {
+      "step": "seed row after the queries",
+      "tool": "query",
+      "allowed": true,
+      "answer": "1 rows"
+    }
+  ],
+  "leftRows": [],
+  "deploymentUrl": "https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io",
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.1"
+  },
+  "imageTag": "7eaebcc31ac9bacf96f36c9d22f9caadc4f957d8",
+  "engine": "MS SQL Server",
+  "harnessCommit": "74fed0e",
+  "startedAt": "2026-12-25T21:24:21.117Z",
+  "runCode": "dbce0478"
+}

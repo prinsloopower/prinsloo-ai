@@ -1,0 +1,113 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "Every line is a whole Audit record",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each kind of run passed",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each record is of this Deployment",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Every call is recorded once",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each AI tool is recorded",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Nothing is unexplained",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each record names a Staff member",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Blocked calls are not recorded",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "No result row is recorded",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Redaction holds",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "No credential is recorded",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "records": 80,
+  "calls": 78,
+  "aiTools": [
+    {
+      "name": "Claude",
+      "records": 1
+    },
+    {
+      "name": "ChatGPT",
+      "records": 1
+    }
+  ],
+  "unexplained": {
+    "ids": [],
+    "someoneElses": null
+  },
+  "deploymentUrl": "https://sql-mcp-server.prinsloopower.workers.dev",
+  "engine": "PostgreSQL",
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.1+7a1f8684-81d0-4c82-a1d9-1a24fdda3950"
+  },
+  "runs": [
+    {
+      "run": "visibility",
+      "code": "8e2ff504",
+      "report": "2026-12-24T21-15-46Z-visibility-postgres",
+      "outcome": "passed",
+      "startedAt": "2026-12-24T21:15:45.276Z",
+      "endedAt": "2026-12-24T21:18:17.184Z",
+      "calls": 59
+    },
+    {
+      "run": "tier",
+      "code": "a9c0e8e8",
+      "report": "2026-12-24T21-18-34Z-tiers-postgres",
+      "outcome": "passed",
+      "startedAt": "2026-12-24T21:18:34.064Z",
+      "endedAt": "2026-12-24T21:18:37.378Z",
+      "calls": 12
+    },
+    {
+      "run": "sign-in",
+      "code": "708e6270",
+      "report": "2026-12-24T21-18-55Z-signin-postgres",
+      "outcome": "passed",
+      "startedAt": "2026-12-24T21:18:55.371Z",
+      "endedAt": "2026-12-24T21:20:01.563Z",
+      "calls": 13
+    }
+  ],
+  "harnessCommit": "f8aac1f",
+  "startedAt": "2026-12-24T21:23:11.822Z"
+}

@@ -1,0 +1,114 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "Every line is a whole Audit record",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each kind of run passed",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each record is of this Deployment",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Every call is recorded once",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each AI tool is recorded",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Nothing is unexplained",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Each record names a Staff member",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Blocked calls are not recorded",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "No result row is recorded",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "Redaction holds",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "name": "No credential is recorded",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "records": 91,
+  "calls": 83,
+  "aiTools": [
+    {
+      "name": "Claude",
+      "records": 4
+    },
+    {
+      "name": "ChatGPT",
+      "records": 4
+    }
+  ],
+  "unexplained": {
+    "ids": [],
+    "someoneElses": null
+  },
+  "deploymentUrl": "https://sql-mcp-test.ashyglacier-9a108b5c.centralus.azurecontainerapps.io",
+  "engine": "MS SQL Server",
+  "server": {
+    "name": "sql-mcp-server",
+    "version": "0.3.1"
+  },
+  "imageTag": "7eaebcc31ac9bacf96f36c9d22f9caadc4f957d8",
+  "runs": [
+    {
+      "run": "visibility",
+      "code": "a980117c",
+      "report": "2026-12-25T21-22-42Z-visibility-mssql",
+      "outcome": "passed",
+      "startedAt": "2026-12-25T21:21:37.100Z",
+      "endedAt": "2026-12-25T21:24:02.109Z",
+      "calls": 63
+    },
+    {
+      "run": "tier",
+      "code": "dbce0478",
+      "report": "2026-12-25T21-24-21Z-tiers-mssql",
+      "outcome": "passed",
+      "startedAt": "2026-12-25T21:24:19.940Z",
+      "endedAt": "2026-12-25T21:24:22.312Z",
+      "calls": 13
+    },
+    {
+      "run": "sign-in",
+      "code": "3ffd6638",
+      "report": "2026-12-25T21-24-48Z-signin-mssql",
+      "outcome": "passed",
+      "startedAt": "2026-12-25T21:24:48.265Z",
+      "endedAt": "2026-12-25T21:26:38.572Z",
+      "calls": 13
+    }
+  ],
+  "harnessCommit": "74fed0e",
+  "startedAt": "2026-12-25T21:42:06.451Z"
+}
