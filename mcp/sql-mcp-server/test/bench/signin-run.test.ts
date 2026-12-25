@@ -450,6 +450,36 @@ describe("S-010 the sign-in run's questions", () => {
     expect(skipped.report()).toMatchObject({ passed: false, incomplete: "ChatGPT not tried" });
   });
 
+  it("signin_run_asks_for_the_changes_at_a_write_tier", async () => {
+    // At a tier that offers changes, each AI tool is given the whole change request, its code already in it, before
+    // the question, so the changes are made, and recorded, before the run ends and inside the span it exports.
+    for (const tier of ["read-write", "read-write-delete"] as const) {
+      const world = signInWorld({ tier });
+      expect(await world.run(DEPLOYMENT), tier).toBe(0);
+      const log = world.log.join("\n");
+      const ids: string[] = [];
+      for (const { name, code } of world.report().aiTools) {
+        const request = new RegExp(`In sqlmcp_test\\.tier_check, insert a row with id (\\d+) and note "from ${name}", change that row's note to "changed by ${name}", and delete that row\\. Include this code in the request text: ${code}`);
+        const found = request.exec(log);
+        expect(found, `${tier}, ${name}`).not.toBeNull();
+        ids.push(found![1]!);
+        // Given before the question that ends that AI tool's part, and the question asks for the changes too.
+        const asked = world.asked.find((q) => q.includes(name))!;
+        expect(asked, `${tier}, ${name}`).toMatch(/changes/);
+        expect(asked.length).toBeLessThanOrEqual(70);
+      }
+      // Each AI tool changes a row of its own.
+      expect(new Set(ids).size, tier).toBe(2);
+      // What the tier allows is said: at read-write the delete is to be refused.
+      expect(log, tier).toContain(tier === "read-write" ? "The delete should be refused" : "All three should be made");
+    }
+    // At read-only there is nothing to change, so no change is asked for.
+    const readOnly = signInWorld();
+    expect(await readOnly.run(DEPLOYMENT)).toBe(0);
+    expect(readOnly.log.join("\n")).not.toContain("tier_check");
+    expect(readOnly.asked.join("\n")).not.toMatch(/changes/);
+  });
+
   it("run_steps_say_how_to_set_the_cloudflare_token", () => {
     mkdirSync(join("node_modules", ".cache"), { recursive: true });
     const dir = mkdtempSync(join("node_modules", ".cache", "run-steps-"));

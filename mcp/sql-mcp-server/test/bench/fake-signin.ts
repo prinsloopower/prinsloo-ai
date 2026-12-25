@@ -44,9 +44,12 @@ export function signInWorld(
     change?: NonNullable<Parameters<typeof world>[0]>["change"];
     start?: StartUnconfigured;
     interrupted?: Promise<never>;
+    /** The tier whose tools the Deployment lists. */
+    tier?: NonNullable<Parameters<typeof world>[0]>["tier"];
   } = {},
 ) {
   const server = world({
+    ...(over.tier ? { tier: over.tier } : {}),
     change: (reply, sent, state) => {
       const changed = over.change?.(reply, sent, state);
       if (changed !== undefined && changed !== reply) return changed;

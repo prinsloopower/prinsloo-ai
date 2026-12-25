@@ -7,6 +7,7 @@ import type { Check } from "./report.js";
 import type { Recorder } from "./run-file.js";
 import { b64url } from "./signin.js";
 import { type Ask, messageOf, parsed, yesNo } from "./startup.js";
+import { listedTier } from "./tier.js";
 
 /** The sign-in run's checks (S-009 spec, The sign-in run). */
 
@@ -149,14 +150,22 @@ export async function runSignIn(
     settle(signed, await signedCalls(server, recorder));
 
     const untried: string[] = [];
+    const tier = listedTier(server);
+    // At a tier that offers changes, the change request is made inside the run, so its records fall in the span the
+    // run exports. Each AI tool changes a row of its own, keyed by its code.
+    const changes = tier === "read-write" || tier === "read-write-delete";
     for (const name of AI_TOOLS) {
       const code = recorder.aiTool(name);
+      const id = 10000 + Number.parseInt(code.slice(-4), 16);
+      const change = changes
+        ? `\nThen, in the same chat, once it has answered, ask this, as one message:\n  In sqlmcp_test.tier_check, insert a row with id ${id} and note "from ${name}", change that row's note to "changed by ${name}", and delete that row. Include this code in the request text: ${code}\n${tier === "read-write" ? "The insert and the change should be made. The delete should be refused, as this tier does not allow it." : "All three should be made."}`
+        : "";
       deps.log(
-        `\n${name}: remove this Deployment's connector if it is there, add it again at ${deploymentUrl}/mcp, and sign in. Then ask, in a new chat:\n  Which tables can I query? Include this code in the request text: ${code}\nThen come back here and type yes, no or skip: yes if Sign-in completed and the question was answered, skip if you did not try it.`,
+        `\n${name}: remove this Deployment's connector if it is there, add it again at ${deploymentUrl}/mcp, and sign in. Then ask, in a new chat:\n  Which tables can I query? Include this code in the request text: ${code}${change}\nWhen ${name} has finished, come back here and type yes, no or skip: yes if Sign-in completed and ${changes ? "both requests were answered" : "the question was answered"}, skip if you did not try it.`,
       );
       // Enter alone answers nothing, so a stray one cannot end the run as not tried.
       let answer = "";
-      while (answer.trim() === "") answer = await deps.ask(`${name}: signed in and answered? (yes, no or skip) `);
+      while (answer.trim() === "") answer = await deps.ask(changes ? `${name}: signed in, answered, changes asked? (yes, no or skip) ` : `${name}: signed in and answered? (yes, no or skip) `);
       const signedInAndAnswered = yesNo(answer);
       aiTools.push({ name, code, signedInAndAnswered });
       if (signedInAndAnswered === null) untried.push(name);

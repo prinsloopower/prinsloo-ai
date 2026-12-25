@@ -198,7 +198,7 @@ npm run signin -- https://sql-mcp-server.prinsloopower.workers.dev
 npm run signin -- <Azure Deployment's URL> --image-tag <40-character commit SHA>
 ```
 
-Near the end, it asks you to add the Deployment's connector in each AI tool, sign in and ask a question that holds a code. Answer yes only if you saw the answer. An AI tool you did not try leaves the run incomplete, which is never a pass.
+Near the end, it asks you to add the Deployment's connector in each AI tool, sign in and ask a question that holds a code. At `read-write` or `read-write-delete` it also gives a change request on `sqlmcp_test.tier_check`, its code already in it, to ask in the same chat, so the changes are recorded inside the span the run exports. Type yes only once the AI tool has finished; Enter alone answers nothing. Type skip for an AI tool you did not try: that leaves the run incomplete, which is never a pass.
 
 **With no Identity provider.** This starts the release on your own machine with none set, and checks that it refuses every call and records none. It needs Docker for an image, and nothing for the Worker:
 
