@@ -1,19 +1,18 @@
-import { tierAllows, type PermissionTier } from "../config.js";
+import { tierAllows, type Boundary, type PermissionTier } from "../config.js";
 import type { Catalog, Change, ChangeRow, Database, ReasonClass } from "../engine/database.js";
-import type { Boundary } from "../config.js";
-import { visibleObjects, visibleKey } from "../visibility.js";
+import { visibleKey, visibleObjects, writable } from "../visibility.js";
 import { answerDatabaseError, answerRefusal, isRequestText, REQUEST_TEXT_REFUSAL, type ToolAnswer } from "./answer.js";
 
-/** The three Typed tools that change rows, and the change each needs its tier to allow. */
+/** The three change tools: the Typed tools that change rows, and the change each needs its tier to allow. */
 export const INSERT_ROWS = "insert_rows";
 export const UPDATE_ROWS = "update_rows";
 export const DELETE_ROWS = "delete_rows";
 
-export type WriteTool = typeof INSERT_ROWS | typeof UPDATE_ROWS | typeof DELETE_ROWS;
+export type ChangeTool = typeof INSERT_ROWS | typeof UPDATE_ROWS | typeof DELETE_ROWS;
 
-export const WRITE_TOOLS: readonly WriteTool[] = [INSERT_ROWS, UPDATE_ROWS, DELETE_ROWS];
+export const CHANGE_TOOLS: readonly ChangeTool[] = [INSERT_ROWS, UPDATE_ROWS, DELETE_ROWS];
 
-const CHANGE: Record<WriteTool, "write" | "delete"> = { insert_rows: "write", update_rows: "write", delete_rows: "delete" };
+const TIER_CHANGE: Record<ChangeTool, "write" | "delete"> = { insert_rows: "write", update_rows: "write", delete_rows: "delete" };
 
 /** The most rows one Tool call may change. */
 export const ROWS_MAX = 100;
@@ -26,7 +25,7 @@ const SHARED =
   "All rows change together or none do. Nothing can be undone.";
 
 /** Static: names no Object, so the tool list can never reveal one. */
-export const WRITE_DESCRIPTION: Record<WriteTool, string> = {
+export const CHANGE_DESCRIPTION: Record<ChangeTool, string> = {
   insert_rows: `Adds rows to a table you may see. Pass rows: 1–${ROWS_MAX} objects, each mapping column names to values.` + SHARED,
   update_rows:
     `Changes rows found by their key, the columns list_tables marks "key": true. Pass rows: 1–${ROWS_MAX} objects {key, set}, ` +
@@ -35,12 +34,12 @@ export const WRITE_DESCRIPTION: Record<WriteTool, string> = {
 };
 
 /** The rows input each tool takes. */
-export const ROWS_INPUT: Record<WriteTool, "rows" | "keys"> = { insert_rows: "rows", update_rows: "rows", delete_rows: "keys" };
+export const ROWS_INPUT: Record<ChangeTool, "rows" | "keys"> = { insert_rows: "rows", update_rows: "rows", delete_rows: "keys" };
 
 /** Whether the Deployment's tier offers this tool. */
-export const offered = (tool: WriteTool, tier: PermissionTier) => tierAllows(tier, CHANGE[tool]);
+export const offered = (tool: ChangeTool, tier: PermissionTier) => tierAllows(tier, TIER_CHANGE[tool]);
 
-const KIND: Record<WriteTool, Change["kind"]> = { insert_rows: "insert", update_rows: "update", delete_rows: "delete" };
+const KIND: Record<ChangeTool, Change["kind"]> = { insert_rows: "insert", update_rows: "update", delete_rows: "delete" };
 
 const refused = (why: string) => ({ ok: false as const, sentence: `The request was not accepted: ${why}` });
 
@@ -84,10 +83,10 @@ function columnsOf(v: unknown, where: string): { ok: true; pairs: [string, unkno
   return { ok: true, pairs };
 }
 
-export type ValidatedWrite = { ok: true; change: Change } | { ok: false; sentence: string };
+export type ValidatedChange = { ok: true; change: Change } | { ok: false; sentence: string };
 
 /** Checked by the tool itself, not the SDK, so a bad value is still a Tool call with an Audit record. Needs no Database. */
-export function validateWrite(tool: WriteTool, args: Record<string, unknown>): ValidatedWrite {
+export function validateChange(tool: ChangeTool, args: Record<string, unknown>): ValidatedChange {
   if (!isRequestText(args.request_text)) return { ok: false, sentence: REQUEST_TEXT_REFUSAL };
   const { schema, table } = args;
   if (!isName(schema)) return refused(`schema must be 1–${NAME_MAX} characters.`);
@@ -118,22 +117,22 @@ export function validateWrite(tool: WriteTool, args: Record<string, unknown>): V
   return { ok: true, change: { kind: KIND[tool], schema, table, rows } };
 }
 
-export interface WriteContext {
+export interface ChangeContext {
   database: Database;
   boundary?: Boundary;
   classify: (error: unknown) => ReasonClass;
   id: string;
 }
 
-/** One write Tool call once its inputs are valid: checked against the Visible objects, then sent in one transaction. */
-export async function answerWrite(tool: WriteTool, change: Change, catalog: Catalog, ctx: WriteContext): Promise<ToolAnswer> {
+/** One change Tool call once its inputs are valid: checked against the Visible objects, then sent in one transaction. */
+export async function answerChange(tool: ChangeTool, change: Change, catalog: Catalog, ctx: ChangeContext): Promise<ToolAnswer> {
   const visible = visibleObjects(catalog, ctx.boundary).tables.get(visibleKey(change.schema, change.table));
   if (!visible) return answerRefusal("hidden_object", HIDDEN_SENTENCE, ctx.id);
   for (const row of change.rows) {
     for (const [name] of [...row.set, ...row.key]) {
       const column = visible.columns.get(name);
       if (!column) return answerRefusal("hidden_object", HIDDEN_SENTENCE, ctx.id);
-      if (!column.readable) return answerRefusal("invalid_input", "This column cannot be written through this tool.", ctx.id);
+      if (!writable(column)) return answerRefusal("invalid_input", "This column cannot be written through this tool.", ctx.id);
     }
   }
   if (tool !== INSERT_ROWS) {
@@ -148,9 +147,11 @@ export async function answerWrite(tool: WriteTool, change: Change, catalog: Cata
   }
   const outcome = await ctx.database.change(change);
   if (outcome.kind === "error") return { ...answerDatabaseError(ctx.classify(outcome.error), ctx.id), statements: outcome.statements };
-  const changed = outcome.counts.reduce((a, b) => a + b, 0);
+  // One Statement per row, so each row's count is its Statement's.
+  const counts = outcome.statements.map((s) => s.rows);
+  const changed = counts.reduce((a, b) => a + b, 0);
   // A key that matched no row is not an error: its index is listed.
-  const notFound = outcome.counts.flatMap((n, i) => (n === 0 ? [i] : []));
+  const notFound = counts.flatMap((n, i) => (n === 0 ? [i] : []));
   const body = tool === INSERT_ROWS ? { inserted: changed } : tool === UPDATE_ROWS ? { updated: changed, not_found: notFound } : { deleted: changed, not_found: notFound };
   return {
     result: { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body },
@@ -159,18 +160,18 @@ export async function answerWrite(tool: WriteTool, change: Change, catalog: Cata
   };
 }
 
-/** What Redaction writes in place of every value a write tool was given. */
+/** What Redaction writes in place of every value a change tool was given. */
 export const REDACTED = "<redacted>";
 
-/** How deep an Audit record follows a write tool's inputs: rows, then a row's key or set, then its columns. */
+/** How deep an Audit record follows a change tool's inputs: rows, then a row's key or set, then its columns. */
 const INPUT_DEPTH = 3;
 
 /**
- * What a write Tool call's Audit record keeps of its inputs: the schema, the table and every column
+ * What a change Tool call's Audit record keeps of its inputs: the schema, the table and every column
  * name as given, and each value, or `<redacted>` in its place when Redaction is on. A malformed input
  * is kept the same way, so a refused call's values are redacted too.
  */
-export function writeInputs(tool: WriteTool, args: Record<string, unknown>, redaction: boolean): Record<string, unknown> {
+export function changeInputs(tool: ChangeTool, args: Record<string, unknown>, redaction: boolean): Record<string, unknown> {
   const walk = (v: unknown, depth: number): unknown => {
     if (Array.isArray(v)) return depth < INPUT_DEPTH ? v.slice(0, ROWS_MAX + 1).map((x) => walk(x, depth + 1)) : REDACTED;
     if (isObject(v)) return depth < INPUT_DEPTH ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, depth + 1)])) : REDACTED;

@@ -27,7 +27,7 @@ The tier only allows. What can actually change is what the Database account is g
 
 - **Only Visible tables and columns,** the ones `list_tables` shows. A hidden table or column gets exactly the same refusal as one that does not exist, and it names neither.
 - **A key for each row to update or delete.** It must be the table's primary key, every column of it, and every key column must be Visible. `list_tables` marks those columns `"key": true`. A table with no such key cannot be updated or deleted from, and the Agent is told "This table has no key the tool can use."
-- **Values the database converts.** Each value is sent as a parameter, never written into the SQL. A number that JSON cannot carry exactly, an integer past 9,007,199,254,740,991 or one with more than 15 significant digits, is refused, and the Agent sends it as a string instead. A column of a type `query` cannot read cannot be written either.
+- **Values the database converts.** Each value is sent as a parameter, never written into the SQL. A number that JSON cannot carry exactly, a whole number past 9,007,199,254,740,991 or a fraction with more than 15 significant digits, is refused, and the Agent sends it as a string instead. A column of a type `query` cannot read cannot be written either.
 - **Names up to 128 characters.**
 
 ## What can reach further than the Agent sees
@@ -58,7 +58,7 @@ In addition to what every Audit record holds (visibility.md):
 
 A Statement of a change that rolled back is recorded with 0 rows, because it changed nothing. On MS SQL Server, a Statement's row count is its own rows only, not rows a trigger changed.
 
-A record is at most 64 KiB. Past that, its longest strings are cut, values included, each marked `…[cut]`, and the record says `shortened: true`. **On Azure, a record over about 16 KB arrives in Log Analytics as several rows** ([azure.md](azure.md) says what that means), and a change of many rows can make one, even with Redaction on.
+A record is at most 64 KiB. Past that, its longest strings are cut, values included, each marked `…[cut]`. If that is not enough, as with many rows of a wide table, the last rows or keys are left out whole and counted in one marker, `…[cut: N more]`. Either way the record says `shortened: true`, and its outcome and Statements stay. **On Azure, a record over about 16 KB arrives in Log Analytics as several rows** ([azure.md](azure.md) says what that means), and a change of many rows can make one, even with Redaction on.
 
 ## MS SQL Server
 

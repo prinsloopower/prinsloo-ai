@@ -71,4 +71,21 @@ describe("the account check the bundle prints", () => {
     expect(printed.stderr).toBe("");
     expect(printed.stdout).toBe(`${accountCheckSql(true)}\n`);
   }, 60_000);
+
+  it("check_sql_print_refuses_a_value_that_is_no_tier", () => {
+    execSync("npm run build:image", { stdio: "pipe" });
+    const print = (tier: string) => spawnSync(process.execPath, ["dist/server.js", "--print-check-sql"], { encoding: "utf8", env: { PERMISSION_TIER: tier } });
+    // Each tier prints its own check, matched as the Server matches it, trimmed.
+    for (const tier of ["read-write", " read-write-delete\n"] as const) {
+      const printed = print(tier);
+      expect([printed.status, printed.stdout], tier).toEqual([0, `${accountCheckSql(true, tier.trim() as "read-write" | "read-write-delete")}\n`]);
+    }
+    // A value that is no tier prints no check, rather than the read-only one, and says which setting is wrong.
+    for (const tier of ["Read-Write", "write"]) {
+      const printed = print(tier);
+      expect(printed.status, tier).toBe(1);
+      expect(printed.stdout, tier).not.toContain("SELECT");
+      expect(printed.stdout + printed.stderr, tier).toContain("PERMISSION_TIER");
+    }
+  }, 60_000);
 });

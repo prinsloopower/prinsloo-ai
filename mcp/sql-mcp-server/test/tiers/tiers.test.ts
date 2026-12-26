@@ -76,6 +76,37 @@ describe("the Permission tier", () => {
     expect(auditLines(lines)).toEqual([]);
   });
 
+  it("tier_call_above_tier_in_a_batch_is_refused_and_recorded", async () => {
+    const db = queryDatabase();
+    const { h, token } = await signedIn(db, { PERMISSION_TIER: "read-write" });
+    const args = { request_text: ASK, schema: "sales", table: "orders" };
+    const batch = [
+      { jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "delete_rows", arguments: { ...args, keys: [{ id: 1 }] } } },
+      { jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "delete_rows", arguments: { ...args, keys: [{ id: 2 }] } } },
+      { jsonrpc: "2.0", id: 23, method: "tools/call", params: { name: "query", arguments: { request_text: ASK, sql: "SELECT o.id FROM sales.orders o" } } },
+      { jsonrpc: "2.0", id: 24, method: "tools/list" },
+    ];
+    let answers: { id: number; result?: { isError?: boolean; content: { text: string }[] }; error?: { message: string } }[] = [];
+    const lines = await captureConsole(async () => {
+      answers = (await (await callMcp(h, token, "/mcp", batch)).json()) as typeof answers;
+    });
+    // Each call above the tier in a batch is refused, and recorded, as it is alone.
+    const records = auditLines(lines);
+    expect(records.map((r) => [r.tool, r.outcome])).toEqual([
+      ["delete_rows", expect.objectContaining({ kind: "refusal", reason_class: "tier" })],
+      ["delete_rows", expect.objectContaining({ kind: "refusal", reason_class: "tier" })],
+    ]);
+    for (const id of [21, 22]) {
+      const answer = answers.find((a) => a.id === id)!;
+      expect(answer.result?.isError, String(id)).toBe(true);
+      expect(answer.result!.content[0]!.text).toContain("This Deployment does not allow changes of this kind.");
+    }
+    // The rest of such a batch is not run: each request is to be sent on its own. Nothing reached the Database.
+    for (const id of [23, 24]) expect(answers.find((a) => a.id === id)?.error?.message, String(id)).toMatch(/on its own/);
+    expect(db.queries).toEqual([]);
+    expect(db.catalogReads).toBe(0);
+  });
+
   it("query_refuses_writes_at_every_tier", async () => {
     const writes = ["INSERT INTO sales.orders (id, total) VALUES (1, 2)", "UPDATE sales.orders SET total = 2 WHERE id = 1", "DELETE FROM sales.orders WHERE id = 1"];
     for (const tier of ["read-only", "read-write", "read-write-delete", "full"]) {

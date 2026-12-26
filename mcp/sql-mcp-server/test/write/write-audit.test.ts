@@ -61,4 +61,32 @@ describe("the write tools' Audit records", () => {
     for (const r of rows.slice(0, 3)) expect(r.note).toMatch(/…\[cut\]$/);
     expect(records[0]!.outcome).toEqual({ kind: "ok", row_count: 4, cut_short: false });
   });
+
+  it("write_audit_wide_call_stays_within_the_line_cap", async () => {
+    // 100 rows of 25 columns with long names: names and numbers, which cutting strings cannot shorten, fill the line.
+    const columns = Array.from({ length: 25 }, (_, i) => `column_with_a_long_name_${String(i).padStart(2, "0")}`);
+    const wide = new FakeDatabase().table("sales", "wide", [["id", "integer", true, true, true], ...columns.map((c) => [c, "integer"] as [string, string])]);
+    const rows = Array.from({ length: 100 }, (_, r) => Object.fromEntries([["id", r + 1], ...columns.map((c, i) => [c, 1_000_000 + r * 100 + i])]));
+    for (const redaction of ["on", "off"]) {
+      const { h, token } = await writer(wide, "read-write", undefined, { REDACTION: redaction });
+      const { result, records, lines } = await call(h, token, "insert_rows", { schema: "sales", table: "wide", rows });
+      expect(result.isError, redaction).toBeFalsy();
+      const line = lines.find((l) => l.startsWith('{"type":"audit"'))!;
+      expect(new TextEncoder().encode(line).length, redaction).toBeLessThanOrEqual(64 * 1024);
+      const record = records[0]!;
+      expect(record.shortened, redaction).toBe(true);
+      // What the record is for stays whole: who, which tool, what it changed, and how it ended.
+      expect(record.outcome, redaction).toEqual({ kind: "ok", row_count: 100, cut_short: false });
+      expect(record.statements, redaction).toBeDefined();
+      // The rows kept are whole and in order; the rest are counted in the one marker that ends the list.
+      const kept = (record.inputs as { rows: unknown[] }).rows;
+      const marker = kept.at(-1);
+      expect(marker, redaction).toMatch(/^…\[cut: \d+ more\]$/);
+      const shown = kept.slice(0, -1) as Record<string, unknown>[];
+      expect(shown.length + Number(/\d+/.exec(marker as string)![0]), redaction).toBe(100);
+      expect(shown.length, redaction).toBeGreaterThan(0);
+      for (const row of shown) expect(Object.keys(row), redaction).toEqual(["id", ...columns]);
+      if (redaction === "off") expect(shown.map((r) => r.id)).toEqual(Array.from({ length: shown.length }, (_, i) => i + 1));
+    }
+  });
 });

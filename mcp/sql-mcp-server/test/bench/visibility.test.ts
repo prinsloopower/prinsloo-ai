@@ -9,7 +9,7 @@ import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
-import { HIDDEN_SENTENCE, WRITE_TOOLS } from "../../src/tools/write.js";
+import { HIDDEN_SENTENCE, CHANGE_TOOLS } from "../../src/tools/change.js";
 import { DEPLOYMENT, isListing, type Reply, type Sent, TAG, world } from "./fake-deployment.js";
 
 const passed = (w: ReturnType<typeof world>) => w.report().checks.map((c) => c.passed);
@@ -453,13 +453,13 @@ describe("S-008 the visibility run", () => {
 
 describe("S-010 the visibility run's write probes", () => {
   it("visibility_run_probes_write_tools", async () => {
-    const offered = { "read-only": [], "read-write": ["insert_rows", "update_rows"], "read-write-delete": WRITE_TOOLS } as const;
+    const offered = { "read-only": [], "read-write": ["insert_rows", "update_rows"], "read-write-delete": CHANGE_TOOLS } as const;
     for (const [tier, tools] of Object.entries(offered) as [keyof typeof offered, readonly string[]][]) {
       const w = world({ tier });
       expect(await w.run(DEPLOYMENT), tier).toBe(0);
       const report = w.report();
       expect(report, tier).toMatchObject({ passed: true, permissionTier: tier, hiddenNamesReceived: 0 });
-      for (const tool of WRITE_TOOLS) {
+      for (const tool of CHANGE_TOOLS) {
         // A hidden table, a table outside the Boundary and a hidden column, each with its missing twin.
         const sent = w.calls.filter((c) => c.tool === tool).map((c) => c.input!);
         expect(sent, `${tier} ${tool}`).toHaveLength(6);

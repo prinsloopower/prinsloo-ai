@@ -3,7 +3,7 @@ import { tierAllows, type PermissionTier } from "../config.js";
 import { changeStatements, type AccountFlags, type Catalog, type Change, type ChangeOutcome, type ChangeStatement, type Database, type NamedTable, type QueryOutcome, type ReasonClass } from "./database.js";
 
 /** An identifier as MS SQL Server quotes it. */
-const quoteMssql = (name: string) => `[${name.replace(/]/g, "]]")}]`;
+const quoteIdentifier = (name: string) => `[${name.replace(/]/g, "]]")}]`;
 
 /** The Database connect limit: the pool gives up after this, whatever `Connect Timeout` says. */
 export const CONNECT_MS = 5_000;
@@ -466,15 +466,13 @@ export class MssqlDatabase implements Database {
     const statements: ChangeStatement[] = [];
     try {
       await on().batch("BEGIN TRANSACTION");
-      const counts: number[] = [];
-      for (const s of changeStatements(change, quoteMssql, (n) => `@p${n}`)) {
+      for (const s of changeStatements(change, quoteIdentifier, (n) => `@p${n}`)) {
         const request = on();
         s.values.forEach((v, i) => request.input(`p${i + 1}`, v));
         const started = performance.now();
         try {
           const r = await request.query<{ n: number }>(`${s.sql}; SELECT @@ROWCOUNT AS n;`);
           const n = r.recordset[0]?.n ?? 0;
-          counts.push(n);
           statements.push({ sql: s.sql, rows: n, ms: Math.round(performance.now() - started) });
         } catch (error) {
           statements.push({ sql: s.sql, rows: 0, ms: Math.round(performance.now() - started) });
@@ -482,7 +480,7 @@ export class MssqlDatabase implements Database {
         }
       }
       await on().batch("COMMIT TRANSACTION");
-      return { kind: "ok", counts, statements };
+      return { kind: "ok", statements };
     } catch (error) {
       return { kind: "error", error, statements: statements.map((s) => ({ ...s, rows: 0 })) };
     } finally {

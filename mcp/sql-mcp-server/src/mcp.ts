@@ -10,7 +10,7 @@ import { page, type Staff } from "./signin/broker.js";
 import { answerDatabaseError, answerRefusal, type ToolAnswer } from "./tools/answer.js";
 import { answerListing, LIST_TABLES, LIST_TABLES_DESCRIPTION, listing, validateListTables } from "./tools/list-tables.js";
 import { answerQuery, QUERY, queryDescription, validateQuery } from "./tools/query.js";
-import { answerWrite, offered, ROWS_INPUT, validateWrite, WRITE_DESCRIPTION, WRITE_TOOLS, writeInputs, type WriteTool } from "./tools/write.js";
+import { answerChange, offered, ROWS_INPUT, validateChange, CHANGE_DESCRIPTION, CHANGE_TOOLS, changeInputs, type ChangeTool } from "./tools/change.js";
 import { bypassesGrants, visibleObjects } from "./visibility.js";
 
 export const SERVER_INFO = { name: "sql-mcp-server", version: "0.3.1" };
@@ -121,10 +121,10 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
       },
     });
   }
-  for (const tool of WRITE_TOOLS) {
+  for (const tool of CHANGE_TOOLS) {
     if (!offered(tool, tools.tier)) continue;
     specs.set(tool, {
-      description: WRITE_DESCRIPTION[tool],
+      description: CHANGE_DESCRIPTION[tool],
       inputSchema: {
         request_text: z.unknown().optional(),
         schema: z.unknown().optional(),
@@ -132,14 +132,14 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
         [ROWS_INPUT[tool]]: z.unknown().optional(),
       },
       prepare(args) {
-        const valid = validateWrite(tool, args);
+        const valid = validateChange(tool, args);
         if (!valid.ok) return valid;
         return {
           ok: true,
-          run: (catalog, id) => answerWrite(tool, valid.change, catalog, { database: tools.database, boundary: tools.boundary, classify: tools.classify, id }),
+          run: (catalog, id) => answerChange(tool, valid.change, catalog, { database: tools.database, boundary: tools.boundary, classify: tools.classify, id }),
         };
       },
-      inputs: (args) => writeInputs(tool, args, tools.redaction),
+      inputs: (args) => changeInputs(tool, args, tools.redaction),
       // Each Statement is kept as sent: its SQL is parameterised, so it carries no value.
       auditSql: async (_args, answer) => (answer.statements?.length ? { statements: answer.statements } : {}),
     });
@@ -148,15 +148,17 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
 }
 
 const ABOVE_TIER = "This Deployment does not allow changes of this kind.";
+/** The answer to each request in a batch that holds a Tool call, other than a call above the tier. */
+const BATCH_REFUSAL = "A batch that holds a Tool call is not accepted: send each request on its own.";
 
 /** A `tools/call` naming a Typed tool that changes rows which this Deployment's tier does not offer. */
-function aboveTier(body: unknown, specs: Map<string, ToolSpec>): { name: WriteTool; id: unknown; args: Record<string, unknown> } | undefined {
+function aboveTier(body: unknown, specs: Map<string, ToolSpec>): { name: ChangeTool; id: unknown; args: Record<string, unknown> } | undefined {
   if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
   const b = body as { method?: unknown; id?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } };
   const name = b.params?.name;
-  if (b.method !== "tools/call" || !WRITE_TOOLS.some((t) => t === name) || specs.has(name as string)) return undefined;
+  if (b.method !== "tools/call" || !CHANGE_TOOLS.some((t) => t === name) || specs.has(name as string)) return undefined;
   const args = b.params?.arguments;
-  return { name: name as WriteTool, id: b.id, args: args && typeof args === "object" && !Array.isArray(args) ? args : {} };
+  return { name: name as ChangeTool, id: b.id, args: args && typeof args === "object" && !Array.isArray(args) ? args : {} };
 }
 
 /** The Tool a `tools/call` names, when it is one this Deployment offers. */
@@ -200,15 +202,28 @@ export async function handleMcp(request: Request, staff?: Staff, tools?: ToolCon
         inputs: spec.inputs(args), outcome: answer.outcome, ...(spec.auditSql ? await spec.auditSql(args, answer, faulted, id) : {}),
       });
 
-    // A write or delete tool above the tier is still a Tool call: it is refused and recorded here,
+    // A change tool above the tier is still a Tool call: it is refused and recorded here,
     // before anything reads the Database, though `tools/list` never offers it.
-    const above = aboveTier(body, specs);
-    if (above) {
+    const refuseAboveTier = async (above: NonNullable<ReturnType<typeof aboveTier>>) => {
       const id = crypto.randomUUID();
       const started = tools.now();
       const answer = answerRefusal("tier", ABOVE_TIER, id);
-      await writeAudit({ id, started, ended: tools.now(), deployment: tools.deployment, staff, requestText: above.args.request_text, tool: above.name, inputs: writeInputs(above.name, above.args, tools.redaction), outcome: answer.outcome });
-      return Response.json({ jsonrpc: "2.0", id: above.id ?? null, result: answer.result });
+      await writeAudit({ id, started, ended: tools.now(), deployment: tools.deployment, staff, requestText: above.args.request_text, tool: above.name, inputs: changeInputs(above.name, above.args, tools.redaction), outcome: answer.outcome });
+      return { jsonrpc: "2.0", id: above.id ?? null, result: answer.result };
+    };
+    const above = aboveTier(body, specs);
+    if (above) return Response.json(await refuseAboveTier(above));
+    // A batch that holds a Tool call is answered here, so that no call in it escapes the checks made below on a
+    // single request: each call above the tier is refused and recorded as it is alone, and every other request
+    // is to be sent on its own.
+    if (Array.isArray(body) && body.some((m) => (m as { method?: unknown } | null)?.method === "tools/call")) {
+      const answers = [];
+      for (const message of body as { id?: unknown }[]) {
+        const refused = aboveTier(message, specs);
+        if (refused) answers.push(await refuseAboveTier(refused));
+        else if (message && typeof message === "object" && "id" in message) answers.push({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: BATCH_REFUSAL } });
+      }
+      return Response.json(answers);
     }
 
     // The account check needs the catalog, and an unsafe account must answer with an HTTP 503,

@@ -35,6 +35,12 @@ export interface Config {
 export const PERMISSION_TIERS = ["read-only", "read-write", "read-write-delete", "full"] as const;
 export type PermissionTier = (typeof PERMISSION_TIERS)[number];
 
+/** The Deployment's tier: `read-only` when unset, undefined for a value that is no tier. Matched exactly, case included, after trimming. */
+export function readTier(env: RuntimeVariables): PermissionTier | undefined {
+  const text = value(env, "PERMISSION_TIER") ?? "read-only";
+  return PERMISSION_TIERS.find((t) => t === text);
+}
+
 /** Whether a tier allows a change of this kind. */
 export function tierAllows(tier: PermissionTier, change: "write" | "delete"): boolean {
   return change === "write" ? tier !== "read-only" : tier === "read-write-delete" || tier === "full";
@@ -87,9 +93,8 @@ export function readConfig(env: RuntimeVariables): ConfigResult {
   if (!(rowLimit >= 1 && rowLimit <= ROW_LIMIT_MAX)) return { ok: false, variable: "ROW_LIMIT" };
   const redactionText = value(env, "REDACTION") ?? "on";
   if (redactionText !== "on" && redactionText !== "off") return { ok: false, variable: "REDACTION" };
-  // Matched exactly, case included, after trimming; any other value is a misconfiguration.
-  const tierText = value(env, "PERMISSION_TIER") ?? "read-only";
-  const tier = PERMISSION_TIERS.find((t) => t === tierText);
+  // Any value that is no tier is a misconfiguration.
+  const tier = readTier(env);
   if (!tier) return { ok: false, variable: "PERMISSION_TIER" };
 
   const issuer = value(env, "IDP_ISSUER");

@@ -48,7 +48,7 @@ export class FakeDatabase implements Database {
 
   async change(change: Change): Promise<ChangeOutcome> {
     this.changes.push(change);
-    return this.changeOutcome ?? { kind: "ok", counts: change.rows.map(() => 1), statements: change.rows.map(() => ({ sql: "", rows: 1, ms: 0 })) };
+    return this.changeOutcome ?? { kind: "ok", statements: change.rows.map(() => ({ sql: "", rows: 1, ms: 0 })) };
   }
 }
 

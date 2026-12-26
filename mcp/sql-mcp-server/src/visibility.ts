@@ -51,7 +51,13 @@ export function visibleObjects(catalog: Catalog, boundary?: Boundary): VisibleOb
 }
 
 /**
- * Each table's primary key columns, when every one is granted and readable; a key with a column the
+ * Whether a change tool may write a column's value. The same list as `readable` for now: a value the Engine can
+ * read back is one it can bind. Named apart so that a change to what `query` reads does not change writes unseen.
+ */
+export const writable = (column: { readable: boolean }): boolean => column.readable;
+
+/**
+ * Each table's primary key columns, when every one is granted and writable; a key with a column the
  * Agent cannot see or read is no key the tools can use. The Boundary narrows tables, never columns.
  */
 function usableKeys(catalog: Catalog): Set<string> {
@@ -61,7 +67,7 @@ function usableKeys(catalog: Catalog): Set<string> {
     const k = visibleKey(row.schema, row.table);
     const key = keys.get(k) ?? { columns: [], usable: true };
     key.columns.push(row.column);
-    key.usable &&= row.granted && row.readable;
+    key.usable &&= row.granted && writable(row);
     keys.set(k, key);
   }
   return new Set([...keys].flatMap(([k, key]) => (key.usable ? key.columns.map((c) => `${k}\u0000${c}`) : [])));

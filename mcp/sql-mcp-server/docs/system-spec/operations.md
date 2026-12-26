@@ -57,7 +57,7 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 | Typed tool row inputs (insert, update, delete) | 100 rows per Tool call | Refusal, `invalid_input` |
 | Conversation token (deferred, D-169: not enforced this iteration) | 50 Created objects | create-table Refusal, `invalid_input`, asking the Database administrator to grant the objects |
 | Row limit | 1–10,000; default 500 | configuration error |
-| Audit record line | 64 KiB | the longest SQL strings are cut, and `shortened` is set (data-model.md) |
+| Audit record line | 64 KiB | the longest SQL strings and input values are cut, then a change tool's last rows are left out and counted, and `shortened` is set (data-model.md) |
 | Identity provider call | 5 s | Sign-in fails, naming the provider |
 | Client ID Metadata Document fetch | 3 s; 16 KiB | registration fails, `invalid_client` |
 | Database connect | 5 s | Database error, `connection` |

@@ -222,12 +222,10 @@ export class PostgresDatabase implements Database {
     try {
       await client.connect();
       await client.query("BEGIN");
-      const counts: number[] = [];
       for (const s of changeStatements(change, quoteIdentifier, (n) => `$${n}`)) {
         const started = this.now();
         try {
           const r = await client.query({ text: s.sql, values: s.values });
-          counts.push(r.rowCount ?? 0);
           statements.push({ sql: s.sql, rows: r.rowCount ?? 0, ms: this.now() - started });
         } catch (error) {
           statements.push({ sql: s.sql, rows: 0, ms: this.now() - started });
@@ -235,7 +233,7 @@ export class PostgresDatabase implements Database {
         }
       }
       await client.query("COMMIT");
-      return { kind: "ok", counts, statements };
+      return { kind: "ok", statements };
     } catch (error) {
       // Rolled back, so no Statement changed anything.
       await client.query("ROLLBACK").catch(() => {});

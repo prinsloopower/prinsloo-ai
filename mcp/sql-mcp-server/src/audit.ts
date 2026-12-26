@@ -120,6 +120,20 @@ export function writeAudit(record: AuditRecord): void {
     shortened = true;
     line = build();
   }
+  // Names and numbers are never cut, so a wide call can stay over the cap: its last rows or keys are then left out,
+  // whole, and counted in one marker that ends the list. The outcome and the Statements stay.
+  const lists = Object.values(inputs).filter((v): v is unknown[] => Array.isArray(v));
+  const dropped = new Map<unknown[], number>();
+  while (bytes(line) > LINE_MAX) {
+    const list = lists.filter((l) => l.length > (dropped.has(l) ? 1 : 0)).sort((a, b) => bytes(JSON.stringify(b)) - bytes(JSON.stringify(a)))[0];
+    if (!list) break;
+    const n = (dropped.get(list) ?? 0) + 1;
+    if (dropped.has(list)) list.splice(-2, 2, `…[cut: ${n} more]`);
+    else list.splice(-1, 1, `…[cut: ${n} more]`);
+    dropped.set(list, n);
+    shortened = true;
+    line = build();
+  }
   console.log(line);
 }
 

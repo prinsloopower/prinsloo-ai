@@ -100,7 +100,7 @@ export interface Database {
   catalog(): Promise<Catalog>;
   /** Plans, then runs, an Agent-written query that has passed the structural layer. */
   query(sql: string, named: NamedTable[], rowLimit: number): Promise<QueryOutcome>;
-  /** Sends a write tool's Statements, one per row, in one transaction that commits or rolls back whole. */
+  /** Sends a change tool's Statements, one per row, in one transaction that commits or rolls back whole. */
   change(change: Change): Promise<ChangeOutcome>;
 }
 
@@ -135,7 +135,7 @@ export interface ChangeStatement {
  * How a change ended: `ok`, committed, with the rows each Statement changed; or `error`, rolled
  * back whole, with every Statement sent before and including the one that failed.
  */
-export type ChangeOutcome = { kind: "ok"; counts: number[]; statements: ChangeStatement[] } | { kind: "error"; error: unknown; statements: ChangeStatement[] };
+export type ChangeOutcome = { kind: "ok"; statements: ChangeStatement[] } | { kind: "error"; error: unknown; statements: ChangeStatement[] };
 
 /**
  * One Statement per row, the Engine quoting each identifier and naming each parameter its own way.

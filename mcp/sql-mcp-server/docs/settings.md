@@ -43,7 +43,7 @@ On Azure, a stage-2 deploy is the redeploy every setting change needs: it starts
 | `request_text` | 1–4,000 characters | Refusal, `invalid_input` |
 | Agent-written query text | 64 KiB | Refusal, `query_check` |
 | Row limit | 1–10,000; default 500 | configuration error |
-| Audit record line | 64 KiB | the longest SQL strings are cut, and `shortened` is set |
+| Audit record line | 64 KiB | the longest SQL strings and input values are cut, then a change tool's last rows are left out and counted, and `shortened` is set |
 | Identity provider call | 5 s | Sign-in fails, naming the provider |
 | Client ID Metadata Document fetch | 3 s; 16 KiB | registration fails, `invalid_client` |
 | Database connect | 5 s | Database error, `connection` |

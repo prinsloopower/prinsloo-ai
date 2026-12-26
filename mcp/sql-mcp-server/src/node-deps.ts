@@ -1,7 +1,7 @@
 import { parse as parseConnectionString } from "@tediousjs/connection-string";
 import mssql from "mssql";
 import type { Deps } from "./app.js";
-import { PERMISSION_TIERS, value, type PermissionTier, type RuntimeVariables } from "./config.js";
+import { readTier, value, type PermissionTier, type RuntimeVariables } from "./config.js";
 import type { Database } from "./engine/database.js";
 import { classifyMssqlError, MSSQL_VALUE_LIMITS } from "./engine/mssql.js";
 import { mssqlQueryEngine } from "./engine/mssql-query-engine.js";
@@ -14,12 +14,9 @@ export type MssqlConnection = mssql.config;
 export interface NodeSettings {
   connection: MssqlConnection;
   publicUrl: string;
-  /** The tier MS SQL Server's account check holds the account to; `readConfig` refuses any other value. */
+  /** The tier MS SQL Server's account check holds the account to. */
   tier: PermissionTier;
 }
-
-/** The Deployment's tier as the account check reads it: an unknown value never reaches it, because `readConfig` refuses it first. */
-export const tierOf = (env: RuntimeVariables): PermissionTier => PERMISSION_TIERS.find((t) => t === value(env, "PERMISSION_TIER")) ?? "read-only";
 
 export type NodeSettingsResult = { ok: true; settings: NodeSettings } | { ok: false; variable: string };
 
@@ -62,7 +59,9 @@ export function readNodeSettings(env: RuntimeVariables): NodeSettingsResult {
   if (!connection) return { ok: false, variable: "DATABASE_URL" };
   const publicUrl = value(env, "PUBLIC_URL");
   if (!publicUrl) return { ok: false, variable: "PUBLIC_URL" };
-  return { ok: true, settings: { connection, publicUrl, tier: tierOf(env) } };
+  const tier = readTier(env);
+  if (!tier) return { ok: false, variable: "PERMISSION_TIER" };
+  return { ok: true, settings: { connection, publicUrl, tier } };
 }
 
 /** The port to listen on, or undefined when `PORT` is not an integer from 1 to 65535. */

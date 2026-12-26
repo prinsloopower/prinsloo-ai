@@ -125,7 +125,7 @@ No Server store. Each test Database gains `sqlmcp_test.tier_check` (`id` integer
 Verified by: tier_tools_listed_per_tier, tier_full_lists_read_write_delete_tools, tier_unknown_value_answers_503_on_both_runtimes
 
 ### T-002 — A call above the tier is a Refusal with an Audit record, and sends nothing
-Verified by: tier_call_above_tier_is_refused_and_recorded, query_refuses_writes_at_every_tier
+Verified by: tier_call_above_tier_is_refused_and_recorded, tier_call_above_tier_in_a_batch_is_refused_and_recorded, query_refuses_writes_at_every_tier
 
 ### T-003 — insert_rows adds rows to a Visible table in one transaction
 Verified by: insert_rows_adds_rows_on_postgres, insert_rows_adds_rows_on_mssql, insert_rows_rolls_back_on_any_failure
@@ -134,16 +134,16 @@ Verified by: insert_rows_adds_rows_on_postgres, insert_rows_adds_rows_on_mssql, 
 Verified by: update_rows_changes_keyed_rows_on_postgres, update_rows_changes_keyed_rows_on_mssql, delete_rows_removes_keyed_rows_on_postgres, delete_rows_removes_keyed_rows_on_mssql, keyed_tools_list_keys_not_found
 
 ### T-005 — The tools refuse bad inputs and Hidden objects without naming any
-Verified by: write_tools_refuse_malformed_inputs, write_tools_limits_hold_at_their_edges, write_tools_refuse_inexact_numbers, write_tools_refuse_hidden_table_as_missing, write_tools_refuse_hidden_column_as_missing, keyed_tools_refuse_table_without_usable_key, list_tables_marks_usable_key_columns
+Verified by: write_tools_refuse_malformed_inputs, write_tools_limits_hold_at_their_edges, write_tools_refuse_inexact_numbers, write_numbers_sent_as_strings_are_written_exactly_on_postgres, write_numbers_sent_as_strings_are_written_exactly_on_mssql, write_tools_refuse_hidden_table_as_missing, write_tools_refuse_hidden_column_as_missing, keyed_tools_refuse_table_without_usable_key, list_tables_marks_usable_key_columns
 
 ### T-006 — Database errors from the write tools name no Hidden object
-Verified by: write_constraint_error_names_no_hidden_object, write_without_grant_is_a_permission_error
+Verified by: write_constraint_error_names_no_hidden_object, write_without_grant_is_a_permission_error, write_without_grant_is_a_permission_error_on_mssql
 
 ### T-007 — Audit records of the write tools follow Redaction
-Verified by: write_audit_redacts_values, write_audit_keeps_values_when_redaction_off, write_audit_records_parameterised_statements, write_audit_cuts_long_values
+Verified by: write_audit_redacts_values, write_audit_keeps_values_when_redaction_off, write_audit_records_parameterised_statements, write_audit_cuts_long_values, write_audit_wide_call_stays_within_the_line_cap
 
 ### T-008 — MS SQL Server's account check holds each tier to its own list
-Verified by: mssql_account_check_per_tier, mssql_write_tier_no_longer_refused_at_start
+Verified by: mssql_account_check_per_tier, mssql_write_tier_no_longer_refused_at_start, check_sql_print_refuses_a_value_that_is_no_tier
 
 ### T-009 — The tier run and the tier test matrix pass on each Engine in Docker
 Verified by: tier_run_fails_any_change_above_tier, tier_run_report_holds_no_value_or_token, tier_run_records_stay_under_16_kb, tier_matrix_passes_on_postgres, tier_matrix_passes_on_mssql

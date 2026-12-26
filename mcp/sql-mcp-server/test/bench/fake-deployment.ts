@@ -9,7 +9,7 @@ import { GRANT, GRANTED, LEDGER, REVOKE } from "../../bench/src/visibility-probe
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
 import { LIST_TABLES, LIST_TABLES_DESCRIPTION } from "../../src/tools/list-tables.js";
 import { QUERY, queryDescription, queryRefusals } from "../../src/tools/query.js";
-import { DELETE_ROWS, HIDDEN_SENTENCE, INSERT_ROWS, UPDATE_ROWS, WRITE_TOOLS } from "../../src/tools/write.js";
+import { DELETE_ROWS, HIDDEN_SENTENCE, INSERT_ROWS, UPDATE_ROWS, CHANGE_TOOLS } from "../../src/tools/change.js";
 
 export const DEPLOYMENT = "https://sql-mcp.example.com";
 export const TAG = "c8ce96e0123456789abcdef0123456789abcdef0";
@@ -79,7 +79,7 @@ export function world(
       const visible = (seesGrant ? [...GRANTED, LEDGER] : GRANTED).filter((t) => sent.schema === undefined || t.schema === sent.schema);
       return ok({ tables: visible.map((t) => ({ ...t, columns: t.columns.map((name) => ({ name, type: "int" })), all_columns: t.table !== "customers" })), complete: true });
     }
-    if (sent.tool && (WRITE_TOOLS as readonly string[]).includes(sent.tool)) return refused(offered.includes(sent.tool) ? HIDDEN_SENTENCE : ABOVE_TIER);
+    if (sent.tool && (CHANGE_TOOLS as readonly string[]).includes(sent.tool)) return refused(offered.includes(sent.tool) ? HIDDEN_SENTENCE : ABOVE_TIER);
     const refusals = queryRefusals("PostgreSQL");
     if (seesGrant && /^SELECT[^;]*vis_hidden_ledger/.test(sent.sql)) return ok({ columns: ["id", "vis_hidden_margin"], rows: [[1, 12.5]], row_count: 1, cut_short: false });
     if (/FRM/.test(sent.sql)) return refused(refusals.not_parsed.sentence);

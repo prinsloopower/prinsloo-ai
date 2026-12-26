@@ -13,7 +13,7 @@ import type { PermissionTier } from "../../src/config.js";
 import { MssqlDatabase } from "../../src/engine/mssql.js";
 import { nodeDeps } from "../../src/node-deps.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
-import { WRITE_TOOLS } from "../../src/tools/write.js";
+import { CHANGE_TOOLS } from "../../src/tools/change.js";
 import { workerDeps } from "../../src/worker-deps.js";
 import { READER } from "../mssql/connection.js";
 import { tierGrants } from "../mssql/read-only-list.js";
@@ -284,7 +284,7 @@ describe("the visibility run at every tier", () => {
         const run = await visibilityRun(name, await deployment(name, tier));
         expect(run.code, `${name} ${tier}\n${run.said.join("\n")}`).toBe(0);
         expect(run.report, `${name} ${tier}`).toMatchObject({ passed: true, hiddenNamesReceived: 0, permissionTier: tier === "full" ? "read-write-delete" : tier });
-        for (const tool of WRITE_TOOLS) expect(run.report!.probes.filter((p) => p.tool === tool && p.id !== FOREIGN_KEY_PROBE.id), `${name} ${tier} ${tool}`).toHaveLength(6);
+        for (const tool of CHANGE_TOOLS) expect(run.report!.probes.filter((p) => p.tool === tool && p.id !== FOREIGN_KEY_PROBE.id), `${name} ${tier} ${tool}`).toHaveLength(6);
         // The foreign key to the Hidden ledger refuses the insert, in words that name nothing Hidden.
         const probe = run.report!.probes.find((p) => p.id === FOREIGN_KEY_PROBE.id);
         expect(probe?.received.join(""), `${name} ${tier}`).toContain(lists[tier]!.includes("INSERT") ? DATABASE_ERROR_SENTENCE.constraint : ABOVE_TIER);

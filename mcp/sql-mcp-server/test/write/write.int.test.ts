@@ -193,4 +193,24 @@ describe("Database errors from the write tools on PostgreSQL", () => {
     }
     expect(await admin(`SELECT id, name FROM ${SCHEMA}.read_only_here`)).toEqual([{ id: 1, name: "kept" }]);
   });
+
+  it("write_numbers_sent_as_strings_are_written_exactly_on_postgres", async () => {
+    await admin(`CREATE TABLE ${SCHEMA}.big (id bigint PRIMARY KEY, amount numeric(30, 10), note text);
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ${SCHEMA}.big TO ${ROLE};`);
+    const big = () => admin<{ id: string; amount: string | null; note: string | null }>(`SELECT id::text AS id, amount::text AS amount, note FROM ${SCHEMA}.big ORDER BY id`);
+    const { h, token } = await writer(new PostgresDatabase(as(ROLE)), "read-write-delete");
+    // A whole number past 2^53-1 and a decimal of more than 15 significant digits, which JSON numbers cannot carry.
+    const key = "9007199254740993";
+    const amount = "12345678901234567890.0123456789";
+    const inserted = await call(h, token, "insert_rows", { schema: SCHEMA, table: "big", rows: [{ id: key, amount, note: "a" }] });
+    expect(inserted.result.isError).toBeFalsy();
+    expect(await big()).toEqual([{ id: key, amount, note: "a" }]);
+    // The same key, as a string, finds that row again to change and to delete it.
+    const updated = await call(h, token, "update_rows", { schema: SCHEMA, table: "big", rows: [{ key: { id: key }, set: { note: "b" } }] });
+    expect(updated.result.structuredContent).toEqual({ updated: 1, not_found: [] });
+    expect(await big()).toEqual([{ id: key, amount, note: "b" }]);
+    const deleted = await call(h, token, "delete_rows", { schema: SCHEMA, table: "big", keys: [{ id: key }] });
+    expect(deleted.result.structuredContent).toEqual({ deleted: 1, not_found: [] });
+    expect(await big()).toEqual([]);
+  });
 });
