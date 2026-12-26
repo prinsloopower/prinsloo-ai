@@ -610,7 +610,7 @@
     {
       "id": "S-010",
       "title": "Changing a record",
-      "status": "deployed",
+      "status": "verified",
       "traces": [
         "J-005",
         "J-009",
@@ -644,6 +644,12 @@
           "result": "pass",
           "by": "script",
           "at": "2026-12-26T20:48:08+00:00"
+        },
+        "verify": {
+          "result": "pass",
+          "by": "human",
+          "at": "2026-12-26T21:00:55+00:00",
+          "quote": "Yes, S-010 is verified, push it"
         }
       }
     },
