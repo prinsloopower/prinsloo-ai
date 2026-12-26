@@ -157,3 +157,53 @@ Axis: standards and naming
 `bound` writes `…[cut]` though `CUT` is defined at line 48.
 
 Verdict: hold (0 blockers, 5 gaps, 6 nits)
+
+# Round 3
+
+Reviewed: commit 854794e against dd0495b and the slice spec, by two new reviewers in fresh context.
+
+Tests: `npm test` → 98 files, 737 passed, 0 failed (the build gate's run on this source). `npx tsc --noEmit` → exit 0.
+
+Round 2's gaps and nits are resolved as written, apart from what the findings below add.
+
+## gap — A batched Tool call whose arguments are not an object crashes the batch, and a call above the tier in it goes unrecorded
+Where: src/mcp.ts:168
+Axis: spec and scope
+`toolCallOf` passes `params.arguments` through unchecked, where `aboveTier` checks it is an object. The batch branch then audits the call, and `changeInputs` throws on a string or a number. A batch of `insert_rows` with `arguments: "abc"`, alone or before a `delete_rows` at `read-write`, answered HTTP 500 with no Audit record, so the call above the tier left no `tier` Refusal. A single request never gets this far, since the SDK's input check answers first. The batch test sends only well-formed arguments.
+
+## gap — The cut is held under 100 ms, where Workers Free allows about 10 ms of CPU
+Where: test/write/write-audit-cost.test.ts:32
+Axis: spec and scope
+`writeAudit` now takes about 14 ms for the widest call and 13–15 ms at the 1 MiB body limit, 6.6 ms with Redaction on. The Cloudflare guide says Workers Free runs the Server, and the project's own account is on it. A 100-row change there can still commit and the Worker be stopped before its Audit record is written, against R-010. No decision sets a CPU budget or limits wide changes on Free.
+
+## gap — The Change tool entry neither rejects nor allows "write tool", and the code still uses it
+Where: docs/domain-model.md:143
+Axis: standards and naming
+Every other `Aliases: none (…)` line says plainly that a name "is not rejected — because …"; this one says "is not used". Meanwhile `WRITE_PAIRS` (`bench/src/visibility-probes.ts:81`), built from `CHANGE_TOOLS`, four test `describe` titles and two test comments still say write tools of all three. The next slice will have to settle again whether the word is banned.
+
+## nit — The Change tool entry and the Typed tool entry disagree on who decides the number of Statements
+Where: docs/domain-model.md:144
+Axis: standards and naming
+Typed tool says the count "is fixed by the tool, not by the Agent"; Change tool says one Statement per row given, and the Agent gives 1 to 100 rows.
+
+## nit — "Schema tool" is used as a name with no entry
+Where: docs/domain-model.md:141
+Axis: standards and naming
+The entry calls the tools at `full` schema tools, a concept the model does not yet define.
+
+## nit — The Change tool entry cites D-200 and has no amendment note
+Where: docs/domain-model.md:142
+Axis: spec and scope
+The entry was added under D-201, and the file records later vocabulary changes at its foot; this one has no note there.
+
+## nit — The tier run's re-export is the only one in bench/src
+Where: bench/src/tier.ts:34
+Axis: standards and naming
+`test/bench/fake-deployment.ts` takes `ABOVE_TIER` from the tier run and `HIDDEN_SENTENCE` from `src`, and `test/bench/tier.test.ts:33` still types the sentence out.
+
+## nit — Two test files import from change.js out of order
+Where: test/bench/fake-deployment.ts:12
+Axis: standards and naming
+Also `test/bench/visibility.test.ts:12`.
+
+Verdict: hold (0 blockers, 3 gaps, 5 nits)
