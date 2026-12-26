@@ -31,7 +31,7 @@ Each takes `request_text`, `schema` and `table`. A table is named by its schema 
 | `update_rows` | `rows`: 1–100 objects `{key, set}`. `key` maps every key column to its value, and `set` maps 1 or more columns to new values | one `UPDATE … WHERE` on the key |
 | `delete_rows` | `keys`: 1–100 objects, each mapping every key column to its value | one `DELETE … WHERE` on the key |
 
-**Values** are JSON strings, numbers, booleans or `null`. Each is sent as a parameter, and the Database converts it to the column's type (R-004, security.md). No input becomes SQL text. A JSON number must survive the JSON parse exactly: an integer beyond ±(2^53−1), or a number with more than 15 significant digits, is refused, and the Agent is told to send it as a string, which the Database converts in the same way (D-196). Identifiers are quoted by the Engine's own rules after the Visibility resolver has found them among the Visible objects.
+**Values** are JSON strings, numbers, booleans or `null`. Each is sent as a parameter, and the Database converts it to the column's type (R-004, security.md). No input becomes SQL text. A JSON number must survive the JSON parse exactly: an integer beyond ±(2^53−1), or a fraction with more than 15 significant digits, is refused, and the Agent is told to send it as a string, which the Database converts in the same way (D-196). Identifiers are quoted by the Engine's own rules after the Visibility resolver has found them among the Visible objects.
 
 **A key** is the table's primary key (J-005). It counts only when every column of it is a Visible column. A table with no primary key, or one with a column the Agent cannot see, has no key the tools can use. `update_rows` and `delete_rows` refuse it, saying `This table has no key the tool can use.` The same sentence covers both cases, so it confirms no Hidden column. `list_tables` marks each column of a usable key with `"key": true` (D-196).
 
@@ -96,7 +96,7 @@ No Server store. Each test Database gains `sqlmcp_test.tier_check` (`id` integer
   - `insert_rows` adds rows, and `update_rows` and `delete_rows` change exactly the rows whose keys they are given;
   - a key that matches no row is listed in `not_found`;
   - a failing row rolls the whole call back.
-- **The limits hold at their edges:** 100 rows pass and 101 are refused; a name of 128 characters passes and one of 129 is refused; an integer of 2^53−1 passes, and 2^53, or a number of 16 significant digits, is refused, while the same values sent as strings are written exactly.
+- **The limits hold at their edges:** 100 rows pass and 101 are refused; a name of 128 characters passes and one of 129 is refused; an integer of 2^53−1 passes, and 2^53, or a fraction of 16 significant digits, is refused, while the same values sent as strings are written exactly.
 - **Keys:** `list_tables` marks `"key": true` on the columns of a usable key and on no other column.
 - **Hidden objects stay hidden.** A Hidden table or column gets the same Refusal as a missing one, and a table whose key has a Hidden column gets the no-key sentence. The visibility run at each of the four tiers receives no Hidden name on either Engine, and a constraint error from a write names Visible objects only.
 - **A write the account has no grant for** answers a Database error of class `permission`, and changes nothing.
@@ -136,11 +136,11 @@ Verified by: update_rows_changes_keyed_rows_on_postgres, update_rows_changes_key
 ### T-005 — The tools refuse bad inputs and Hidden objects without naming any
 Verified by: write_tools_refuse_malformed_inputs, write_tools_limits_hold_at_their_edges, write_tools_refuse_inexact_numbers, write_numbers_sent_as_strings_are_written_exactly_on_postgres, write_numbers_sent_as_strings_are_written_exactly_on_mssql, write_tools_refuse_hidden_table_as_missing, write_tools_refuse_hidden_column_as_missing, keyed_tools_refuse_table_without_usable_key, list_tables_marks_usable_key_columns
 
-### T-006 — Database errors from the write tools name no Hidden object
+### T-006 — Database errors from the Change tools name no Hidden object
 Verified by: write_constraint_error_names_no_hidden_object, write_without_grant_is_a_permission_error, write_without_grant_is_a_permission_error_on_mssql
 
-### T-007 — Audit records of the write tools follow Redaction
-Verified by: write_audit_redacts_values, write_audit_keeps_values_when_redaction_off, write_audit_records_parameterised_statements, write_audit_cuts_long_values, write_audit_wide_call_stays_within_the_line_cap
+### T-007 — Audit records of the Change tools follow Redaction
+Verified by: write_audit_redacts_values, write_audit_keeps_values_when_redaction_off, write_audit_records_parameterised_statements, write_audit_cuts_long_values, write_audit_wide_call_stays_within_the_line_cap, write_audit_wide_call_is_cut_in_milliseconds
 
 ### T-008 — MS SQL Server's account check holds each tier to its own list
 Verified by: mssql_account_check_per_tier, mssql_write_tier_no_longer_refused_at_start, check_sql_print_refuses_a_value_that_is_no_tier
@@ -148,7 +148,7 @@ Verified by: mssql_account_check_per_tier, mssql_write_tier_no_longer_refused_at
 ### T-009 — The tier run and the tier test matrix pass on each Engine in Docker
 Verified by: tier_run_fails_any_change_above_tier, tier_run_report_holds_no_value_or_token, tier_run_records_stay_under_16_kb, tier_matrix_passes_on_postgres, tier_matrix_passes_on_mssql
 
-### T-010 — The visibility run probes the write tools at every tier
+### T-010 — The visibility run probes the Change tools at every tier
 Verified by: visibility_run_probes_write_tools, visibility_run_write_probes_at_every_tier
 
 ### T-011 — The guides and the Security material cover the write tiers

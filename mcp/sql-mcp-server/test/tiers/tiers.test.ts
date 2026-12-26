@@ -90,11 +90,13 @@ describe("the Permission tier", () => {
     const lines = await captureConsole(async () => {
       answers = (await (await callMcp(h, token, "/mcp", batch)).json()) as typeof answers;
     });
-    // Each call above the tier in a batch is refused, and recorded, as it is alone.
+    // Each call above the tier in a batch is refused, and recorded, as it is alone. Every other Tool call in it is
+    // refused as well, and recorded too: no Tool call goes unrecorded.
     const records = auditLines(lines);
     expect(records.map((r) => [r.tool, r.outcome])).toEqual([
       ["delete_rows", expect.objectContaining({ kind: "refusal", reason_class: "tier" })],
       ["delete_rows", expect.objectContaining({ kind: "refusal", reason_class: "tier" })],
+      ["query", expect.objectContaining({ kind: "refusal", reason_class: "invalid_input" })],
     ]);
     for (const id of [21, 22]) {
       const answer = answers.find((a) => a.id === id)!;
@@ -102,7 +104,10 @@ describe("the Permission tier", () => {
       expect(answer.result!.content[0]!.text).toContain("This Deployment does not allow changes of this kind.");
     }
     // The rest of such a batch is not run: each request is to be sent on its own. Nothing reached the Database.
-    for (const id of [23, 24]) expect(answers.find((a) => a.id === id)?.error?.message, String(id)).toMatch(/on its own/);
+    const query = answers.find((a) => a.id === 23)!;
+    expect(query.result?.isError).toBe(true);
+    expect(query.result!.content[0]!.text).toMatch(/on its own\. \(reference /);
+    expect(answers.find((a) => a.id === 24)?.error?.message).toMatch(/on its own/);
     expect(db.queries).toEqual([]);
     expect(db.catalogReads).toBe(0);
   });

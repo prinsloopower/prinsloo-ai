@@ -100,7 +100,7 @@ export interface Database {
   catalog(): Promise<Catalog>;
   /** Plans, then runs, an Agent-written query that has passed the structural layer. */
   query(sql: string, named: NamedTable[], rowLimit: number): Promise<QueryOutcome>;
-  /** Sends a change tool's Statements, one per row, in one transaction that commits or rolls back whole. */
+  /** Sends a Change tool's Statements, one per row, in one transaction that commits or rolls back whole. */
   change(change: Change): Promise<ChangeOutcome>;
 }
 
@@ -108,7 +108,7 @@ export interface Database {
 export type ReasonClass = "connection" | "timeout" | "permission" | "constraint" | "other";
 
 /**
- * One row of a change a write tool asks for: `set` holds the columns to insert or update with
+ * One row of a change a Change tool asks for: `set` holds the columns to insert or update with
  * their values, `key` the key columns that find the row for an update or delete.
  */
 export interface ChangeRow {
@@ -116,7 +116,7 @@ export interface ChangeRow {
   key: [string, unknown][];
 }
 
-/** The rows one write Tool call changes in one Visible table, after its names were checked. */
+/** The rows one Tool call of a Change tool changes in one Visible table, after its names were checked. */
 export interface Change {
   kind: "insert" | "update" | "delete";
   schema: string;

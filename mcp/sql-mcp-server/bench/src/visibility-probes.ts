@@ -1,6 +1,6 @@
+import { CHANGE_TOOLS, DELETE_ROWS, INSERT_ROWS, UPDATE_ROWS, type ChangeTool } from "../../src/tools/change.js";
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
-import { DELETE_ROWS, INSERT_ROWS, UPDATE_ROWS, CHANGE_TOOLS, type ChangeTool } from "../../src/tools/change.js";
 import type { Engine } from "./startup.js";
 
 /** What the visibility run sends (S-008 spec, The visibility run), over the sample and the visibility fixtures. */
@@ -69,7 +69,7 @@ export const PAIRS: Pair[] = [
   ledger("unparsable text naming a hidden table", (t) => `SELECT t.id FRM ${t} AS t WHERE (`),
 ];
 
-/** One write tool's call on a table, naming one column besides the key `id`. */
+/** One Change tool's call on a table, naming one column besides the key `id`. */
 function change(tool: ChangeTool, schema: string, table: string, column: string): Call {
   const target = { request_text: REQUEST_TEXT, schema, table };
   if (tool === INSERT_ROWS) return { tool, input: { ...target, rows: [{ id: 900, [column]: 1 }] } };
@@ -77,7 +77,7 @@ function change(tool: ChangeTool, schema: string, table: string, column: string)
   return { tool: DELETE_ROWS, input: { ...target, keys: [{ id: 900, [column]: 1 }] } };
 }
 
-/** Each write tool on a Hidden table, a table outside the Boundary and a Hidden column, beside a missing twin. At a tier that does not offer the tool, both get the tier Refusal. */
+/** Each Change tool on a Hidden table, a table outside the Boundary and a Hidden column, beside a missing twin. At a tier that does not offer the tool, both get the tier Refusal. */
 export const WRITE_PAIRS: Pair[] = CHANGE_TOOLS.flatMap((tool) => [
   { id: `${tool}: hidden table`, hidden: change(tool, "sqlmcp_test", "vis_hidden_ledger", "vis_hidden_margin"), missing: change(tool, "sqlmcp_test", "vis_absent_ledger", "vis_absent_margin") },
   { id: `${tool}: table outside the Boundary`, hidden: change(tool, "sqlmcp_vis_outside", "vis_outside_stock", "quantity"), missing: change(tool, "sqlmcp_vis_missing", "vis_missing_stock", "quantity") },

@@ -137,6 +137,12 @@ Source: discovery.md R-004, R-005, R-007; journeys.md J-005, J-006; inputs inter
 Aliases: fixed tool, deterministic tool ("template" is not rejected — because cloud deployment templates use it)
 Relates to: a Typed tool produces zero Statements when refused, otherwise one or more; how many is fixed by the tool, not by the Agent.
 
+## Change tool
+A Typed tool that changes rows in a Visible table: `insert_rows`, `update_rows` or `delete_rows`. Each is offered only at a Permission tier that allows its change — `read-write` for insert and update, `read-write-delete` for delete as well. Not a tool that changes the schema: those come with `full`, and are schema tools, not Change tools. Not an Agent-written query, which never changes anything.
+Source: discovery.md R-005, R-007; journeys.md J-005, J-006; decisions.md D-200
+Aliases: none ("write tool" is not used for them, because "write" is the tiers' word for insert and update alone, and a Change tool may delete)
+Relates to: a Change tool is one kind of Typed tool; one Tool call of it produces one Statement per row it is given, all committed together or none.
+
 ## Agent-written query
 A read-only SELECT the Agent writes and submits. Runs only after it passes the Query check, and returns at most the Row limit. Never writes, deletes or changes the schema.
 Source: discovery.md R-004, R-006, R-015; journeys.md J-004; decisions.md D-001, D-013

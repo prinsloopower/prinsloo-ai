@@ -215,7 +215,7 @@ export class PostgresDatabase implements Database {
     }
   }
 
-  /** A write tool's Statements on one connection, in one transaction: committed whole, or rolled back whole. */
+  /** A Change tool's Statements on one connection, in one transaction: committed whole, or rolled back whole. */
   async change(change: Change): Promise<ChangeOutcome> {
     const client = new pg.Client({ connectionString: this.connectionString, connectionTimeoutMillis: CONNECT_MS });
     const statements: ChangeStatement[] = [];

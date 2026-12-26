@@ -8,9 +8,9 @@ import type { Catalog, Database, QueryEngine, ReasonClass } from "./engine/datab
 import { op } from "./oplog.js";
 import { page, type Staff } from "./signin/broker.js";
 import { answerDatabaseError, answerRefusal, type ToolAnswer } from "./tools/answer.js";
+import { ABOVE_TIER, answerChange, CHANGE_DESCRIPTION, CHANGE_TOOLS, changeInputs, offered, ROWS_INPUT, validateChange, type ChangeTool } from "./tools/change.js";
 import { answerListing, LIST_TABLES, LIST_TABLES_DESCRIPTION, listing, validateListTables } from "./tools/list-tables.js";
 import { answerQuery, QUERY, queryDescription, validateQuery } from "./tools/query.js";
-import { answerChange, offered, ROWS_INPUT, validateChange, CHANGE_DESCRIPTION, CHANGE_TOOLS, changeInputs, type ChangeTool } from "./tools/change.js";
 import { bypassesGrants, visibleObjects } from "./visibility.js";
 
 export const SERVER_INFO = { name: "sql-mcp-server", version: "0.3.1" };
@@ -147,7 +147,6 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
   return specs;
 }
 
-const ABOVE_TIER = "This Deployment does not allow changes of this kind.";
 /** The answer to each request in a batch that holds a Tool call, other than a call above the tier. */
 const BATCH_REFUSAL = "A batch that holds a Tool call is not accepted: send each request on its own.";
 
@@ -202,7 +201,7 @@ export async function handleMcp(request: Request, staff?: Staff, tools?: ToolCon
         inputs: spec.inputs(args), outcome: answer.outcome, ...(spec.auditSql ? await spec.auditSql(args, answer, faulted, id) : {}),
       });
 
-    // A change tool above the tier is still a Tool call: it is refused and recorded here,
+    // A Change tool above the tier is still a Tool call: it is refused and recorded here,
     // before anything reads the Database, though `tools/list` never offers it.
     const refuseAboveTier = async (above: NonNullable<ReturnType<typeof aboveTier>>) => {
       const id = crypto.randomUUID();
@@ -214,14 +213,20 @@ export async function handleMcp(request: Request, staff?: Staff, tools?: ToolCon
     const above = aboveTier(body, specs);
     if (above) return Response.json(await refuseAboveTier(above));
     // A batch that holds a Tool call is answered here, so that no call in it escapes the checks made below on a
-    // single request: each call above the tier is refused and recorded as it is alone, and every other request
-    // is to be sent on its own.
+    // single request: each call above the tier is refused and recorded as it is alone, every other Tool call is
+    // refused and recorded as one to send on its own, and every other request is to be sent on its own.
     if (Array.isArray(body) && body.some((m) => (m as { method?: unknown } | null)?.method === "tools/call")) {
       const answers = [];
       for (const message of body as { id?: unknown }[]) {
         const refused = aboveTier(message, specs);
+        const call = toolCallOf(message, specs);
         if (refused) answers.push(await refuseAboveTier(refused));
-        else if (message && typeof message === "object" && "id" in message) answers.push({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: BATCH_REFUSAL } });
+        else if (call) {
+          const id = crypto.randomUUID();
+          const answer = answerRefusal("invalid_input", BATCH_REFUSAL, id);
+          await audit(call.name, call.spec, call.args, id, tools.now(), answer);
+          answers.push({ jsonrpc: "2.0", id: message.id ?? null, result: answer.result });
+        } else if (message && typeof message === "object" && "id" in message) answers.push({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: BATCH_REFUSAL } });
       }
       return Response.json(answers);
     }

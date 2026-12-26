@@ -449,7 +449,7 @@ export class MssqlDatabase implements Database {
   }
 
   /**
-   * A write tool's Statements on one connection of the pool, in one transaction: committed whole, or
+   * A Change tool's Statements on one connection of the pool, in one transaction: committed whole, or
    * rolled back whole when the session is restored. Each Statement's own row count is read with it, so
    * rows a trigger changes are not counted.
    */

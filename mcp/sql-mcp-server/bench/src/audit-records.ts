@@ -50,7 +50,7 @@ export const FIELDS = {
   staff: { sub: isString, name: isString, iss: isString },
   statements: { sql: isString, rows: isNumber, ms: isNumber },
   outcome: Object.assign({ kind: (v: unknown) => OUTCOMES.has(v) }, ...OUTCOMES.values()) as Fields,
-  // `table`, `rows` and `keys` are the write tools' inputs.
+  // `table`, `rows` and `keys` are the Change tools' inputs.
   inputs: { schema: (v: unknown) => v === null || typeof v !== "object", table: isString, rows: Array.isArray, keys: Array.isArray },
 } satisfies Record<string, Fields>;
 

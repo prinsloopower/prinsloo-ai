@@ -156,7 +156,7 @@ One JSON line per Tool call on standard output (ADR-013). The top-level `type` i
 | submitted_sql | string | for a refused Agent-written query only, redacted when Redaction is on |
 | outcome | object | `{kind: "ok" \| "refusal" \| "database_error", row_count, cut_short, reason_class, reason}` |
 | duration_ms | integer | arrival to response |
-| shortened | boolean | `true` if the record exceeded 64 KiB and was cut: the longest SQL strings and input values first, each ending with `…[cut]`, then, when that is not enough, a change tool's last rows or keys, left out whole and counted in one marker, `…[cut: N more]` (S-010) |
+| shortened | boolean | `true` if the record exceeded 64 KiB and was cut: the longest SQL strings and input values first, each ending with `…[cut]`, then, when that is not enough, a Change tool's last rows or keys, left out whole and counted in one marker, `…[cut: N more]` (S-010) |
 
 `reason_class` is one of `hidden_object`, `query_check`, `tier`, `boundary`, `invalid_input` for a Refusal, and `permission`, `constraint`, `timeout`, `connection`, `other` for a Database error. `reason` is the text the Agent was given, which is already free of Hidden object names (D-005).
 Retention: whatever the Host log facility keeps, set by the Operator's own policy (D-052). The Server sets none. When a Staff member leaves, their records stay for that period. Deleting a person's records is the Operator's task, done in the Host log facility.

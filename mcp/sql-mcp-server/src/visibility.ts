@@ -19,7 +19,7 @@ export interface VisibleTableInfo {
   columns: Map<string, { readable: boolean }>;
   /** Every column Visible and readable, so `*` may expand over it (`all_columns`). */
   allReadable: boolean;
-  /** The primary key's columns, in table order, when every one is Visible and readable; otherwise there is no key the tools can use. */
+  /** The primary key's columns, in table order, when every one is Visible and `writable`; otherwise there is no key the tools can use. */
   key?: string[];
 }
 
@@ -51,8 +51,9 @@ export function visibleObjects(catalog: Catalog, boundary?: Boundary): VisibleOb
 }
 
 /**
- * Whether a change tool may write a column's value. The same list as `readable` for now: a value the Engine can
- * read back is one it can bind. Named apart so that a change to what `query` reads does not change writes unseen.
+ * Whether a Change tool may write a column's value: today, exactly when `readable`, since a value the Engine can
+ * read back is one it can bind. Named apart so that the rule for writes has one place to change; until it does, a
+ * change to the readable types changes writes as well.
  */
 export const writable = (column: { readable: boolean }): boolean => column.readable;
 

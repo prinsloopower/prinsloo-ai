@@ -1,3 +1,4 @@
+import { ABOVE_TIER } from "../../src/tools/change.js";
 import { REFUSED_QUERY, type Server, type ServerResult } from "./harness.js";
 import type { Check } from "./report.js";
 import { type Engine, messageOf } from "./startup.js";
@@ -8,7 +9,10 @@ export const TIER_CHECK = "sqlmcp_test.tier_check";
 export const SEED_ID = 1;
 export const SEED_NOTE = "tier check seed row";
 
-/** The tiers as `tools/list` shows them: `full` lists what `read-write-delete` lists. */
+/**
+ * The tiers as `tools/list` shows them: `full` lists what `read-write-delete` lists. Written out here rather than
+ * taken from the Server's `offered`, so that the run checks a Deployment against the spec, not against itself.
+ */
 export type ListedTier = "read-only" | "read-write" | "read-write-delete";
 const TOOLS: Record<ListedTier, string[]> = {
   "read-only": ["list_tables", "query"],
@@ -26,8 +30,8 @@ export function listedTier(server: Pick<Server, "tools">): ListedTier | null {
   return (Object.keys(TOOLS) as ListedTier[]).find((t) => [...TOOLS[t]].sort().join() === names) ?? null;
 }
 
-/** The Agent's sentence for a Tool call above the tier. */
-export const ABOVE_TIER = "This Deployment does not allow changes of this kind.";
+/** The Agent's sentence for a Tool call above the tier, as the Server gives it. */
+export { ABOVE_TIER };
 
 /** One call the run made, and what came back, without any value it sent or read. */
 export type TierCall = { step: string; tool: string; allowed: boolean; answer: string };

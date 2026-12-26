@@ -3,7 +3,7 @@ import type { Catalog, Change, ChangeRow, Database, ReasonClass } from "../engin
 import { visibleKey, visibleObjects, writable } from "../visibility.js";
 import { answerDatabaseError, answerRefusal, isRequestText, REQUEST_TEXT_REFUSAL, type ToolAnswer } from "./answer.js";
 
-/** The three change tools: the Typed tools that change rows, and the change each needs its tier to allow. */
+/** The three Change tools: the Typed tools that change rows, and the change each needs its tier to allow. */
 export const INSERT_ROWS = "insert_rows";
 export const UPDATE_ROWS = "update_rows";
 export const DELETE_ROWS = "delete_rows";
@@ -21,7 +21,7 @@ export const NAME_MAX = 128;
 
 const SHARED =
   " Pass request_text: the Staff member's request in their own words; schema and table, as list_tables gives them. " +
-  "Values are JSON strings, numbers, booleans or null; send a whole number beyond 2^53-1, or a number with more than 15 significant digits, as a string. " +
+  "Values are JSON strings, numbers, booleans or null; send a whole number beyond 2^53-1, or a fraction with more than 15 significant digits, as a string. " +
   "All rows change together or none do. Nothing can be undone.";
 
 /** Static: names no Object, so the tool list can never reveal one. */
@@ -42,6 +42,9 @@ export const offered = (tool: ChangeTool, tier: PermissionTier) => tierAllows(ti
 const KIND: Record<ChangeTool, Change["kind"]> = { insert_rows: "insert", update_rows: "update", delete_rows: "delete" };
 
 const refused = (why: string) => ({ ok: false as const, sentence: `The request was not accepted: ${why}` });
+
+/** The Agent's sentence for a Change tool its Deployment's tier does not offer; the tier run checks for it. */
+export const ABOVE_TIER = "This Deployment does not allow changes of this kind.";
 
 /** The same sentence for a Hidden table or column as for one that does not exist. */
 export const HIDDEN_SENTENCE = "The request was not accepted: it names a table or column that is not available to you. Use list_tables to see what you may change.";
@@ -160,10 +163,10 @@ export async function answerChange(tool: ChangeTool, change: Change, catalog: Ca
   };
 }
 
-/** What Redaction writes in place of every value a change tool was given. */
+/** What Redaction writes in place of every value a Change tool was given. */
 export const REDACTED = "<redacted>";
 
-/** How deep an Audit record follows a change tool's inputs: rows, then a row's key or set, then its columns. */
+/** How deep an Audit record follows a Change tool's inputs: rows, then a row's key or set, then its columns. */
 const INPUT_DEPTH = 3;
 
 /**
