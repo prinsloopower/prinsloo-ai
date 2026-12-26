@@ -1,6 +1,7 @@
 # Review — S-010
 
 Reviewed: commit b1499ed against the slice spec, the diff since dd0495b (bench reports skimmed only against the evidence page). Round 1.
+Paths: `src/tools/write.ts` became `src/tools/change.ts` in the fixes (D-200); this round's citations give the new path and line.
 Tests: `npm test` → 97 files, 730 passed, 0 failed (the build gate's run at b1499ed). `npx tsc --noEmit` → exit 0.
 
 Two reviewers in fresh contexts, neither seeing the other's findings: spec and scope, and standards and naming.
@@ -21,7 +22,7 @@ Axis: spec and scope
 The only test of out-of-range values sent as strings checks that `FakeDatabase` received `"9007199254740993"`. No integration test writes such a string into a `bigint` or `decimal` column on either Engine and reads it back, so a lossy conversion on `pg` text or `mssql` `nvarchar` would write a wrong key or amount unnoticed.
 
 ## gap — The integer number rule was chosen silently, and writes.md states another
-Where: src/tools/write.ts:67
+Where: src/tools/change.ts:66
 Axis: spec and scope
 The spec refuses a number of more than 15 significant digits yet requires 2^53−1, of 16, to pass. The code applies the digit limit to non-integers only, which is exact, but no D-### records it, and `docs/security-material/writes.md:30` tells the Security reviewer an integer of more than 15 significant digits is refused. The shipped material is wrong, and the next slice will decide the rule again.
 
@@ -41,17 +42,17 @@ Axis: standards and naming
 `readConfig` refuses a value that is no tier; `tierOf` turns it into `read-only`. `--print-check-sql` (src/server.ts:11) calls `tierOf` without `readConfig`, so an Operator with `Read-Write` is handed the read-only account check with no warning, and on an account holding write grants it reports `unlisted = 1` unexplained. Two parsers must also both change with the next tier change.
 
 ## gap — The "write" names cover `delete_rows`, which the tier vocabulary keeps apart
-Where: src/tools/write.ts:12
+Where: src/tools/change.ts:11
 Axis: standards and naming
 `WriteTool`, `WRITE_TOOLS`, `WRITE_DESCRIPTION`, `validateWrite` and `writeInputs` include `delete_rows`, while the domain model's tiers and `tierAllows(tier, "write" | "delete")` keep delete apart from write. A reader takes "the write tools" for those offered at `read-write`, and the next slice's schema tool at `full` will have to decide for itself whether it is one.
 
 ## gap — Whether a column can be written is decided by its `readable` flag
-Where: src/tools/write.ts:136
+Where: src/tools/change.ts:135
 Axis: standards and naming
 `readable` answers whether a result value can be serialised for `query` and `list_tables`; `answerWrite` and `usableKeys` reuse it for whether a value can be bound. A later change to the readable types would change writes unnoticed, with no write test named for it. Write eligibility needs its own name, even if computed from `readable` today.
 
 ## nit — One tool's Refusal sentences use two styles
-Where: src/tools/write.ts:51
+Where: src/tools/change.ts:50
 Axis: standards and naming
 Some write Refusals begin "The request was not accepted: …"; `NO_KEY_SENTENCE`, the unwritable-column sentence and `ABOVE_TIER` do not.
 
@@ -61,7 +62,7 @@ Axis: standards and naming
 `quoteMssql` and PostgreSQL's `quoteIdentifier` do the same job for `changeStatements`.
 
 ## nit — Two imports from `../config.js` in one file
-Where: src/tools/write.ts:3
+Where: src/tools/change.ts:1
 Axis: standards and naming
 The neighbouring tool modules import each module once, in path order.
 
