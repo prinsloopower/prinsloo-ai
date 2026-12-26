@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RunFile } from "../../bench/src/run-file.js";
 import { connectHeard } from "../../bench/src/server.js";
-import { ABOVE_TIER, type ListedTier } from "../../bench/src/tier.js";
+import type { ListedTier } from "../../bench/src/tier.js";
 import { visibilityCommand, type VisibilityReport } from "../../bench/src/visibility-command.js";
 import { GRANT, GRANTED, LEDGER, REVOKE } from "../../bench/src/visibility-probes.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
+import { ABOVE_TIER, CHANGE_TOOLS, DELETE_ROWS, HIDDEN_SENTENCE, INSERT_ROWS, UPDATE_ROWS } from "../../src/tools/change.js";
 import { LIST_TABLES, LIST_TABLES_DESCRIPTION } from "../../src/tools/list-tables.js";
 import { QUERY, queryDescription, queryRefusals } from "../../src/tools/query.js";
-import { DELETE_ROWS, HIDDEN_SENTENCE, INSERT_ROWS, UPDATE_ROWS, CHANGE_TOOLS } from "../../src/tools/change.js";
 
 export const DEPLOYMENT = "https://sql-mcp.example.com";
 export const TAG = "c8ce96e0123456789abcdef0123456789abcdef0";
@@ -29,7 +29,7 @@ export function world(
   over: {
     version?: string;
     tools?: string[];
-    /** The tier whose tools it lists; read-only when not given. A write tool it does not list gets the tier Refusal. */
+    /** The tier whose tools it lists; read-only when not given. A Change tool it does not list gets the tier Refusal. */
     tier?: ListedTier;
     engineSentence?: string;
     /** Calls each grant change takes to show. */

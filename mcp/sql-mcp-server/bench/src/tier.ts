@@ -30,9 +30,6 @@ export function listedTier(server: Pick<Server, "tools">): ListedTier | null {
   return (Object.keys(TOOLS) as ListedTier[]).find((t) => [...TOOLS[t]].sort().join() === names) ?? null;
 }
 
-/** The Agent's sentence for a Tool call above the tier, as the Server gives it. */
-export { ABOVE_TIER };
-
 /** One call the run made, and what came back, without any value it sent or read. */
 export type TierCall = { step: string; tool: string; allowed: boolean; answer: string };
 export type TierResult = {

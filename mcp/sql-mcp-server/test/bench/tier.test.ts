@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Server, ServerResult } from "../../bench/src/harness.js";
 import { tierCommand, type TierReport } from "../../bench/src/tier-command.js";
+import { ABOVE_TIER } from "../../src/tools/change.js";
 import { queryDescription } from "../../src/tools/query.js";
 import { ORIGIN } from "../signin/helpers.js";
 
@@ -30,7 +31,7 @@ function fakeDeployment(tools: string[], ignoresTier = false) {
       const found = picked.filter((k) => rows.has(k));
       return ok({ rows: found.map((k) => (/SELECT t\.note/.test(sql) ? [rows.get(k)!.note] : sql.includes("t.id, t.note") ? [k, rows.get(k)!.note] : [k])) });
     }
-    if (!listed(name) && !ignoresTier) return refused("This Deployment does not allow changes of this kind.");
+    if (!listed(name) && !ignoresTier) return refused(ABOVE_TIER);
     if (name === "insert_rows") {
       for (const r of args.rows) rows.set(r.id, { note: r.note });
       return ok({ inserted: args.rows.length });

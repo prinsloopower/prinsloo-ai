@@ -3,13 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { credentialsInUse } from "../../bench/src/report.js";
-import { ABOVE_TIER } from "../../bench/src/tier.js";
 import { FOREIGN_KEY_PROBE, FOREIGN_KEY_TABLE, LEDGER, PAIRS, READ_LEDGER, REVOKE } from "../../bench/src/visibility-probes.js";
 import { MSSQL_VALUE_LIMITS } from "../../src/engine/mssql.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
+import { ABOVE_TIER, CHANGE_TOOLS, HIDDEN_SENTENCE } from "../../src/tools/change.js";
 import { LIST_TABLES } from "../../src/tools/list-tables.js";
 import { QUERY } from "../../src/tools/query.js";
-import { HIDDEN_SENTENCE, CHANGE_TOOLS } from "../../src/tools/change.js";
 import { DEPLOYMENT, isListing, type Reply, type Sent, TAG, world } from "./fake-deployment.js";
 
 const passed = (w: ReturnType<typeof world>) => w.report().checks.map((c) => c.passed);

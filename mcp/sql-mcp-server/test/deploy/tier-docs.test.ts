@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { table } from "../markdown.js";
 
-// What the guides and the Security material say about the Permission tiers, the write tools and their grants.
+// What the guides and the Security material say about the Permission tiers, the Change tools and their grants.
 
 const read = (path: string) => readFileSync(path, "utf8");
 const AZURE = "deploy/azure/operating.md";

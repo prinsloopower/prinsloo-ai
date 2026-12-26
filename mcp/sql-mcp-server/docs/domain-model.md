@@ -135,13 +135,13 @@ Relates to: a Tool call is made by one Agent for exactly one Staff member; it pr
 A fixed tool the Server offers, whose Statement the Server builds from typed inputs. The only way to write, delete or change the schema (R-005), and limited to Visible objects (R-004). Which typed tools a Deployment offers follows from its Permission tier.
 Source: discovery.md R-004, R-005, R-007; journeys.md J-005, J-006; inputs interview answer 5
 Aliases: fixed tool, deterministic tool ("template" is not rejected — because cloud deployment templates use it)
-Relates to: a Typed tool produces zero Statements when refused, otherwise one or more; how many is fixed by the tool, not by the Agent.
+Relates to: a Typed tool produces zero Statements when refused, otherwise one or more; how many follows from the tool's own rule and the inputs it is given, within the tool's limits, and never from SQL the Agent writes.
 
 ## Change tool
-A Typed tool that changes rows in a Visible table: `insert_rows`, `update_rows` or `delete_rows`. Each is offered only at a Permission tier that allows its change — `read-write` for insert and update, `read-write-delete` for delete as well. Not a tool that changes the schema: those come with `full`, and are schema tools, not Change tools. Not an Agent-written query, which never changes anything.
-Source: discovery.md R-005, R-007; journeys.md J-005, J-006; decisions.md D-200
-Aliases: none ("write tool" is not used for them, because "write" is the tiers' word for insert and update alone, and a Change tool may delete)
-Relates to: a Change tool is one kind of Typed tool; one Tool call of it produces one Statement per row it is given, all committed together or none.
+A Typed tool that changes rows in a Visible table: `insert_rows`, `update_rows` or `delete_rows`. Each is offered only at a Permission tier that allows its change — `read-write` for insert and update, `read-write-delete` for delete as well. Not a tool that changes the schema, which `full` is meant to offer in a later release: such a tool is not a Change tool. Not an Agent-written query, which never changes anything.
+Source: discovery.md R-005, R-007; journeys.md J-005, J-006; decisions.md D-200, D-201, D-202
+Aliases: write tool ("write" is not rejected — because the Permission tiers use it for insert and update alone, and a Change tool may delete)
+Relates to: a Change tool is one kind of Typed tool; one Tool call of it produces one Statement per row it is given, at most 100, all committed together or none.
 
 ## Agent-written query
 A read-only SELECT the Agent writes and submits. Runs only after it passes the Query check, and returns at most the Row limit. Never writes, deletes or changes the schema.
@@ -302,3 +302,5 @@ Amendment, 2026-10-11, at the PRD gate, directed by the product owner (D-044, su
 - Unsigned calls → a call with no Sign-in is blocked, is not a Tool call, and leaves no Audit record. Tool call now always has exactly one Staff member. Refusal no longer lists no Sign-in as a reason. Audit record drops the "not signed in" mark.
 
 Vocabulary changes for D-074 (2026-10-20): a new term, Database administrator, takes over from the retired Organisation admin; Allow-list keeps its name but now means the Database account's SELECT grants; Managed client configuration is gone; six neighbouring terms are reworded to match.
+
+Amendment for D-201 and D-202 (2026-12-26), at S-010's build, directed by the product owner: a new term, Change tool, names the Typed tools that change rows and rejects "write tool" for them; Typed tool now says how many Statements a call produces follows from the tool's rule and its inputs, never from SQL the Agent writes.

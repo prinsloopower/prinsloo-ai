@@ -156,8 +156,7 @@ function aboveTier(body: unknown, specs: Map<string, ToolSpec>): { name: ChangeT
   const b = body as { method?: unknown; id?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } };
   const name = b.params?.name;
   if (b.method !== "tools/call" || !CHANGE_TOOLS.some((t) => t === name) || specs.has(name as string)) return undefined;
-  const args = b.params?.arguments;
-  return { name: name as ChangeTool, id: b.id, args: args && typeof args === "object" && !Array.isArray(args) ? args : {} };
+  return { name: name as ChangeTool, id: b.id, args: argsOf(b.params?.arguments) };
 }
 
 /** The Tool a `tools/call` names, when it is one this Deployment offers. */
@@ -165,7 +164,12 @@ function toolCallOf(body: unknown, specs: Map<string, ToolSpec>): { name: string
   if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
   const b = body as { method?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } };
   const spec = typeof b.params?.name === "string" ? specs.get(b.params.name) : undefined;
-  return b.method === "tools/call" && spec ? { name: b.params!.name as string, spec, args: b.params!.arguments ?? {} } : undefined;
+  return b.method === "tools/call" && spec ? { name: b.params!.name as string, spec, args: argsOf(b.params!.arguments) } : undefined;
+}
+
+/** A Tool call's inputs, or none when they are not an object. */
+function argsOf(args: unknown): Record<string, unknown> {
+  return args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
 }
 
 async function readCatalog(database: Database): Promise<CatalogRead> {

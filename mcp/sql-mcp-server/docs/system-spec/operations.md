@@ -63,6 +63,7 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 | Database connect | 5 s | Database error, `connection` |
 | Statement execution | none from the Server (D-003). The Database's own settings and the platform's limits apply: Workers allow 30 s of CPU per request by default, though waiting on the Database is not CPU time; Azure Container Apps ingress ends a request after 240 s, which cannot be configured | Database error, `timeout`, or a dropped connection the AI tool reports |
 | Rate | none (D-057) | — |
+| Workers plan for a Permission tier above `read-only` | Workers Paid (D-202). Free allows about 10 ms of CPU per request, and cutting the widest Change tool call's Audit record takes about 14 ms | the Cloudflare guide says so; the Server does not check the plan |
 | Worker bundle | under 10 MiB gzipped (Workers paid plan). Fitting the free plan is not promised (ADR-005). Currently 218 KiB | the release build fails |
 
 ### Expected volume and targets

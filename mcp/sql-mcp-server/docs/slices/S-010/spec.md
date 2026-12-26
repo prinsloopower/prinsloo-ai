@@ -125,7 +125,7 @@ No Server store. Each test Database gains `sqlmcp_test.tier_check` (`id` integer
 Verified by: tier_tools_listed_per_tier, tier_full_lists_read_write_delete_tools, tier_unknown_value_answers_503_on_both_runtimes
 
 ### T-002 — A call above the tier is a Refusal with an Audit record, and sends nothing
-Verified by: tier_call_above_tier_is_refused_and_recorded, tier_call_above_tier_in_a_batch_is_refused_and_recorded, query_refuses_writes_at_every_tier
+Verified by: tier_call_above_tier_is_refused_and_recorded, tier_call_above_tier_in_a_batch_is_refused_and_recorded, tier_batch_with_inputs_not_an_object_is_refused_and_recorded, query_refuses_writes_at_every_tier
 
 ### T-003 — insert_rows adds rows to a Visible table in one transaction
 Verified by: insert_rows_adds_rows_on_postgres, insert_rows_adds_rows_on_mssql, insert_rows_rolls_back_on_any_failure
@@ -152,7 +152,7 @@ Verified by: tier_run_fails_any_change_above_tier, tier_run_report_holds_no_valu
 Verified by: visibility_run_probes_write_tools, visibility_run_write_probes_at_every_tier
 
 ### T-011 — The guides and the Security material cover the write tiers
-Verified by: operator_guides_give_tier_steps_and_mssql_order, staff_guide_covers_changes_and_no_undo, security_material_covers_write_tools, security_sheet_grants_sql_lists_write_grants
+Verified by: operator_guides_give_tier_steps_and_mssql_order, staff_guide_covers_changes_and_no_undo, security_material_covers_write_tools, security_sheet_grants_sql_lists_write_grants, cloudflare_guide_says_change_tiers_need_workers_paid
 
 ### T-012 — Both test Deployments pass at the write tiers, from Claude and ChatGPT
 Verified by: manual — after the product owner approves each redeploy: with write grants on `sqlmcp_test.tier_check` alone, at `read-write` and then `read-write-delete`, the tier run and the visibility run pass on each test Deployment. The product owner asks Claude and ChatGPT for an insert, an update and a delete in `tier_check`, and each is made. At `read-write`, a delete asked for is not made. The audit check passes over every record. The reports are committed, and the deploy record links each one.

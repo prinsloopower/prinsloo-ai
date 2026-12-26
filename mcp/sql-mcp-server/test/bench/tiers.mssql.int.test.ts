@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { connectHeard, connectServer } from "../../bench/src/server.js";
 import { signInCommand } from "../../bench/src/signin-command.js";
 import { tierCommand, type TierReport } from "../../bench/src/tier-command.js";
-import { ABOVE_TIER } from "../../bench/src/tier.js";
 import { visibilityCommand, type VisibilityReport } from "../../bench/src/visibility-command.js";
 import { FOREIGN_KEY_PROBE, FOREIGN_KEY_TABLE, GRANT, REVOKE } from "../../bench/src/visibility-probes.js";
 import { createApp, type Deps } from "../../src/app.js";
@@ -13,7 +12,7 @@ import type { PermissionTier } from "../../src/config.js";
 import { MssqlDatabase } from "../../src/engine/mssql.js";
 import { nodeDeps } from "../../src/node-deps.js";
 import { DATABASE_ERROR_SENTENCE } from "../../src/tools/answer.js";
-import { CHANGE_TOOLS } from "../../src/tools/change.js";
+import { ABOVE_TIER, CHANGE_TOOLS } from "../../src/tools/change.js";
 import { workerDeps } from "../../src/worker-deps.js";
 import { READER } from "../mssql/connection.js";
 import { tierGrants } from "../mssql/read-only-list.js";
@@ -188,7 +187,7 @@ describe("the tier test matrix on the app itself", () => {
       else expect(await refusedAt("mssql", tier), tier).toBe(true);
     }
     expect(await ids("mssql")).toEqual([1]);
-    // The narrower grant: read-write with no DELETE, where the write tools work and delete_rows is refused.
+    // The narrower grant: read-write with no DELETE, where insert_rows and update_rows work and delete_rows is refused.
     await grantOnly("mssql", ["INSERT", "UPDATE"]);
     const narrower = await passesAt("mssql", "read-write");
     expect(narrower.calls.find((c) => c.tool === "delete_rows")).toMatchObject({ allowed: false, answer: "refused: This Deployment does not allow changes of this kind." });

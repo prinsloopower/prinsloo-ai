@@ -78,7 +78,7 @@ function change(tool: ChangeTool, schema: string, table: string, column: string)
 }
 
 /** Each Change tool on a Hidden table, a table outside the Boundary and a Hidden column, beside a missing twin. At a tier that does not offer the tool, both get the tier Refusal. */
-export const WRITE_PAIRS: Pair[] = CHANGE_TOOLS.flatMap((tool) => [
+export const CHANGE_PAIRS: Pair[] = CHANGE_TOOLS.flatMap((tool) => [
   { id: `${tool}: hidden table`, hidden: change(tool, "sqlmcp_test", "vis_hidden_ledger", "vis_hidden_margin"), missing: change(tool, "sqlmcp_test", "vis_absent_ledger", "vis_absent_margin") },
   { id: `${tool}: table outside the Boundary`, hidden: change(tool, "sqlmcp_vis_outside", "vis_outside_stock", "quantity"), missing: change(tool, "sqlmcp_vis_missing", "vis_missing_stock", "quantity") },
   { id: `${tool}: hidden column`, hidden: change(tool, "sqlmcp_test", "customers", "email"), missing: change(tool, "sqlmcp_test", "customers", "e_mal") },

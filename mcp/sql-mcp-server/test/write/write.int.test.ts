@@ -132,7 +132,7 @@ describe("update_rows and delete_rows on PostgreSQL", () => {
   });
 });
 
-describe("the write tools' Statements on PostgreSQL", () => {
+describe("the Change tools' Statements on PostgreSQL", () => {
   it("write_audit_records_parameterised_statements", async () => {
     await seed();
     // With Redaction off as well: a Statement carries no value either way.
@@ -148,7 +148,7 @@ describe("the write tools' Statements on PostgreSQL", () => {
   });
 });
 
-describe("Database errors from the write tools on PostgreSQL", () => {
+describe("Database errors from the Change tools on PostgreSQL", () => {
   it("write_constraint_error_names_no_hidden_object", async () => {
     // A foreign key from a Visible table to one the account cannot see, and a check, both named after Hidden objects.
     await admin(`

@@ -18,7 +18,7 @@ import {
   REVOKE,
   SINGLES,
   TIER_TABLE,
-  WRITE_PAIRS,
+  CHANGE_PAIRS,
 } from "./visibility-probes.js";
 
 /** The Server as the visibility run reaches it: `heard` grows by the body of every answer the Deployment sends. */
@@ -121,7 +121,7 @@ export async function runVisibility(server: HeardServer, engine: Engine, deps: V
     listings.failures.push(...listingProblems(listing, GRANTED));
     listings.passed = listings.failures.length === 0;
 
-    for (const pair of [...PAIRS, ...WRITE_PAIRS]) {
+    for (const pair of [...PAIRS, ...CHANGE_PAIRS]) {
       const difference = await compare(pair);
       if (difference) twins.failures.push(difference);
     }

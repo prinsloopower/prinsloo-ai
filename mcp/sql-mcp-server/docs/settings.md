@@ -49,6 +49,7 @@ On Azure, a stage-2 deploy is the redeploy every setting change needs: it starts
 | Database connect | 5 s | Database error, `connection` |
 | Statement execution | none from the Server. The Database's own settings apply, such as a `statement_timeout` set on the Database account, and on Workers, Cloudflare's limits: Workers allow 30 s of CPU per request by default, though waiting on the Database is not CPU time | Database error, `timeout`, or a dropped connection the AI tool reports |
 | Rate | none | — |
+| Workers plan for a Permission tier above `read-only` | Workers Paid. Free allows about 10 ms of CPU per request, and cutting the widest Change tool call's Audit record takes about 14 ms | the Cloudflare guide says so; the Server does not check the plan |
 
 ## Monitoring
 

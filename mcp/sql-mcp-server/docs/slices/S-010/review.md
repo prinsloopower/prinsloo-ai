@@ -1,7 +1,7 @@
 # Review — S-010
 
 Reviewed: commit b1499ed against the slice spec, the diff since dd0495b (bench reports skimmed only against the evidence page). Round 1.
-Paths: `src/tools/write.ts` became `src/tools/change.ts` in the fixes (D-200); this round's citations give the new path and line.
+Paths: `src/tools/write.ts` became `src/tools/change.ts` in the fixes (D-200); this round's citations give the new path and line. `test/write/write-audit-cost.test.ts` became `test/write/write-audit-speed.test.ts` in round 3's fixes (D-202), since the export leaves out files whose names hold `audit-c`; round 3's citation gives the new path.
 Tests: `npm test` → 97 files, 730 passed, 0 failed (the build gate's run at b1499ed). `npx tsc --noEmit` → exit 0.
 
 Two reviewers in fresh contexts, neither seeing the other's findings: spec and scope, and standards and naming.
@@ -172,7 +172,7 @@ Axis: spec and scope
 `toolCallOf` passes `params.arguments` through unchecked, where `aboveTier` checks it is an object. The batch branch then audits the call, and `changeInputs` throws on a string or a number. A batch of `insert_rows` with `arguments: "abc"`, alone or before a `delete_rows` at `read-write`, answered HTTP 500 with no Audit record, so the call above the tier left no `tier` Refusal. A single request never gets this far, since the SDK's input check answers first. The batch test sends only well-formed arguments.
 
 ## gap — The cut is held under 100 ms, where Workers Free allows about 10 ms of CPU
-Where: test/write/write-audit-cost.test.ts:32
+Where: test/write/write-audit-speed.test.ts:32
 Axis: spec and scope
 `writeAudit` now takes about 14 ms for the widest call and 13–15 ms at the 1 MiB body limit, 6.6 ms with Redaction on. The Cloudflare guide says Workers Free runs the Server, and the project's own account is on it. A 100-row change there can still commit and the Worker be stopped before its Audit record is written, against R-010. No decision sets a CPU budget or limits wide changes on Free.
 

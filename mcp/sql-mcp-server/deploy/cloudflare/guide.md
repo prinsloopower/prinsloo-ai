@@ -14,7 +14,7 @@ Have these to hand:
 - Node 24 or later, and git;
 - for Sign-in (section 5), rights to register an application in your organisation's Entra ID.
 
-**Which Workers plan.** Workers Free runs the Server and is enough to try it. Use Workers Paid for real use. Free limits CPU time per request and requests per day, and a busy Deployment will meet those limits.
+**Which Workers plan.** Workers Free runs the Server at `read-only` and is enough to try it. Use Workers Paid for real use. Free limits CPU time per request and requests per day, and a busy Deployment will meet those limits. To raise the Permission tier to `read-write` or above (section 6), you need Workers Paid: Free allows about 10 ms of CPU per request, and a change of many rows needs more than that to write its Audit record, so Cloudflare could stop the Worker after the change is made and before it is recorded.
 
 **Audit record retention.** Every Tool call writes an Audit record to Workers Logs, which keeps it 7 days. That period cannot be changed, and the records cannot leave Cloudflare while staying on the Host. If your policy needs Audit records kept longer, this Deployment cannot meet it: stop here. The Free plan can lose Audit records on a busy day too, because Cloudflare stops taking in logs once the day's allowance is used. If every record must be kept, use Workers Paid.
 
@@ -154,6 +154,8 @@ REVOKE INSERT, UPDATE, DELETE ON sales.orders FROM sqlmcp_reader;
 ```
 
 To raise or lower the tier, set `PERMISSION_TIER` in `vars` and run `npm run setup -- deploy` (section 8). On PostgreSQL, the grants and the redeploy can come in either order: a grant beyond the tier changes nothing, because the tool that would use it is not offered. To lower the tier and take the changes back, revoke the grants too.
+
+Raise it only on Workers Paid (section 1): on Workers Free, a change of many rows can be made and go unrecorded.
 
 Before you raise it, know what a change can do:
 - `update_rows` and `delete_rows` work only on a table with a primary key whose columns are all granted, because each row is named by its key;

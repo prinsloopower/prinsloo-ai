@@ -4,7 +4,7 @@ import { callMcp } from "../signin/helpers.js";
 import { call, writer } from "./write-helpers.js";
 
 /**
- * The write tools' fake catalog:
+ * The Change tools' fake catalog:
  * - `sales.orders (id key, total)` and `sales.customers (id key, name, email not granted)`;
  * - `sales.notes (body)`, with no primary key; `sales.badges (code key not granted, label)`, whose key is Hidden;
  * - `sales.gauges (id key, r)`, where `r` is a type queries cannot read;
@@ -35,7 +35,7 @@ async function refusal(db: FakeDatabase, tier: string, tool: string, args: Recor
   return { text: sentence(result.content[0]!.text), reasonClass: outcome.reason_class };
 }
 
-describe("the write tools' checks", () => {
+describe("the Change tools' checks", () => {
   it("write_tools_refuse_malformed_inputs", async () => {
     const t = { schema: "sales", table: "orders" };
     const bad: [string, Record<string, unknown>][] = [

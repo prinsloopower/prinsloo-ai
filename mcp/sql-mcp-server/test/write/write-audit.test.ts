@@ -14,7 +14,7 @@ const calls: [string, Record<string, unknown>][] = [
   ["delete_rows", { keys: [{ id: 7004 }] }],
 ];
 
-describe("the write tools' Audit records", () => {
+describe("the Change tools' Audit records", () => {
   it("write_audit_redacts_values", async () => {
     const { h, token } = await writer(database(), "read-write-delete");
     const expected: Record<string, unknown> = {
