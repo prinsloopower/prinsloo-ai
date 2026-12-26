@@ -699,6 +699,8 @@ def next_step(root, pipeline, state):
                                   f"slice and none is declared"}
             # The slice block runs once per slice, in backlog order.
             for sl in slices:
+                if sl.get("retired"):
+                    continue
                 st = sl.get("status", "planned")
                 for sp in pipeline["slice_phases"]:
                     if sp["id"] not in order:
@@ -774,6 +776,36 @@ def adopt_slices(root, state, out):
     found.extend(s for sid, s in known.items() if sid not in declared)
     state["slices"] = found
     return [s["id"] for s in found]
+
+
+def retire_slice(root, sid, decision):
+    """Mark a slice the backlog dropped as retired, so `next` stops offering it.
+
+    adopt_slices keeps every slice it already knows, by design, so a slice
+    the human removed from the backlog would otherwise stay `planned` and
+    block the iteration's end. Only a slice never built may be retired, only
+    once the backlog no longer declares it, and only on a recorded decision.
+    """
+    pipeline, state = load(root)
+    sl = next((x for x in state.get("slices", []) if x["id"] == sid), None)
+    if sl is None:
+        return {"error": f"{sid} is not a known slice"}, 2
+    if sl.get("retired"):
+        return {"error": f"{sid} is already retired by {sl['retired']['by']}"}, 2
+    if sl.get("status", "planned") not in ("planned", "specified"):
+        return {"error": f"{sid} is {sl['status']}: only a slice never built "
+                         f"can be retired"}, 2
+    backlog = read(root / "docs" / "slices.md")
+    if re.search(rf"^##\s+{re.escape(sid)}\b", backlog, re.MULTILINE):
+        return {"error": f"{sid} is still declared in docs/slices.md"}, 2
+    decisions = read(root / ".sdlc" / "decisions.md")
+    if not re.match(r"^D-\d+$", decision) or not re.search(
+            rf"^##\s+{re.escape(decision)}\b", decisions, re.MULTILINE):
+        return {"error": f"{decision} is not a decision in .sdlc/decisions.md"}, 2
+    sl["retired"] = {"by": decision,
+                     "on": dt.datetime.now(dt.timezone.utc).date().isoformat()}
+    save(root, state)
+    return {"retired": sid, "by": decision}, 0
 
 
 def add_slice(root, sid, title, traces, brief=None):
@@ -1184,6 +1216,10 @@ def main():
                          "inputs/, since a patch-sized iteration has no "
                          "discovery phase to record it otherwise")
 
+    rt = sub.add_parser("retire", help="retire a slice the backlog dropped")
+    rt.add_argument("id", help="S-###")
+    rt.add_argument("--by", required=True, help="the D-### that dropped it")
+
     c = sub.add_parser("commands", help="set the commands the gates run")
     c.add_argument("--test", default=None, help="runs the whole suite")
     c.add_argument("--test-one", default=None,
@@ -1232,6 +1268,11 @@ def main():
 
     if args.cmd == "size":
         result, code = set_size(root, args.size)
+        print(json.dumps(result, indent=2))
+        return code
+
+    if args.cmd == "retire":
+        result, code = retire_slice(root, args.id, args.by)
         print(json.dumps(result, indent=2))
         return code
 

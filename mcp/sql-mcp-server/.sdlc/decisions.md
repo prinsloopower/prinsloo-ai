@@ -1725,3 +1725,11 @@ Rationale: review round 4 held S-010 on one gap and five nits. The product owner
 - **Tests take the above-tier sentence from `ABOVE_TIER`** wherever they check it, so the Staff guide's test fails if the Server's wording changes. `staff_guide_covers_changes_and_no_undo`, `tier_call_above_tier_is_refused_and_recorded`, `tier_call_above_tier_in_a_batch_is_refused_and_recorded` and `tier_matrix_passes_on_mssql` changed and were recorded failing again.
 - **One plain-object test, `isObject` in `src/tools/change.ts`,** is used by the MCP route and by the bench's audit check, in place of two copies.
 - **The S-010 spec no longer says "the write tools",** and `CHANGE_PAIRS` is imported in order.
+
+## D-204 — Retiring a slice the backlog dropped
+Decided by: human | Date: 2026-12-26 | Phase: verify (S-010)
+Rationale: after S-010 was verified, `next` offered a spec for S-011, which D-168 retired, and S-012, which D-169 retired, still waited behind it. The pipeline script keeps every slice it has seen, so that a backlog adopted later does not drop earlier work, and it had no way to mark one retired; its state file is never edited by hand. The product owner approved adding one ("Yes, add the retire command and retire S-011 and S-012").
+- **`sdlc_lint.py retire S-### --by D-###`** marks a slice retired, and `next` passes over it. It refuses a slice that was built, one `docs/slices.md` still declares, and a decision not in this register.
+- **S-011 is retired by D-168 and S-012 by D-169.** Their IDs are not reused.
+- **The change is to this repository's copy of the script,** `.sdlc/scripts/sdlc_lint.py`, which is the one the pipeline runs. The plugin's copy, from which `init` lays it down, is unchanged; carrying the command there is for `improve`.
+Alternatives rejected: editing `state.json` by hand (the pipeline's rule forbids it, and nothing would record why); declaring S-011 again in the backlog to build nothing (a slice with no Delivers line).
