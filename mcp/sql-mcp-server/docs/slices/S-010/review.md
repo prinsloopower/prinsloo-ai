@@ -207,3 +207,43 @@ Axis: standards and naming
 Also `test/bench/visibility.test.ts:12`.
 
 Verdict: hold (0 blockers, 3 gaps, 5 nits)
+
+# Round 4
+
+Reviewed: commit a5ef8fb against dd0495b and the slice spec, by two new reviewers in fresh context.
+
+Tests: `npm test` → 100 files, 739 passed, 0 failed (the build gate's run on this source). `npx tsc --noEmit` → exit 0. The reviewers' targeted runs: 11 files, 54 passed, `write.int.test.ts` on Docker PostgreSQL; 9 files, 43 passed.
+
+Round 3's gaps and nits are resolved as written, apart from what the findings below add.
+
+## gap — The Security material still says every change leaves an Audit record, which Workers Free cannot promise
+Where: docs/security-material/writes.md:11
+Axis: spec and scope
+D-202 settles the CPU gap in the documents: above `read-only`, a Cloudflare Deployment needs Workers Paid, or a wide change can be made and the Worker stopped before it is recorded. The guide, `operations.md` and `settings.md` say so, all of them read by the Operator. The Security material does not: `writes.md` says without condition that every call leaves one Audit record, and neither the settings sheet nor the README gives the Security reviewer a line to check the plan, though `README.md:50` names it for retention. A reviewer approving a Cloudflare Deployment at `read-write` has nothing telling them to check it, and on Free an approved Deployment can make changes that leave no record, against R-010.
+
+## nit — Inputs that are not an object are recorded in a batch, but not alone
+Where: src/mcp.ts:244
+Axis: spec and scope
+A single `insert_rows` call with `arguments: "abc"` at `read-write` gets the MCP SDK's -32603 error and leaves no Audit record; in a batch the same call gets a recorded `invalid_input` Refusal, and at `read-only` it is recorded as a `tier` Refusal. D-202 says such a call is "a call with no inputs, in a batch as alone", and `src/tools/change.ts:91` says a bad value is still a Tool call with an Audit record. A later slice relying on D-202 would expect every such call in J-008's audit. Nothing reaches the Database either way.
+
+## nit — The above-tier sentence is still typed out in four test sites
+Where: test/deploy/tier-docs.test.ts:66
+Axis: standards and naming
+Also `test/bench/tiers.mssql.int.test.ts:193`, which already imports `ABOVE_TIER`, and `test/tiers/tiers.test.ts:61` and `:104`. The tier-docs copy costs most: if the Server's wording changes, the Staff guide and the test's copy still agree, and the test passes while the guide quotes a sentence the Server no longer gives.
+
+## nit — The slice spec still says "the write tools"
+Where: docs/slices/S-010/spec.md:79
+Axis: standards and naming
+"…where the write tools work and `delete_rows` is refused" uses the name the domain model now rejects, though D-201 says the spec says Change tool. The lint's check, `\bwrite tool\b`, misses the plural, so nothing will flag it for the next slice. `docs/slices.md:67` has the singular, upstream and already gated.
+
+## nit — `CHANGE_PAIRS` is imported out of order
+Where: bench/src/visibility.ts:21
+Axis: standards and naming
+The rename left it after `TIER_TABLE`, at the end of an otherwise sorted list. No tool enforces the order.
+
+## nit — `argsOf` copies `isObject`
+Where: src/mcp.ts:171
+Axis: standards and naming
+It repeats the plain-object test of `isObject` at `src/tools/change.ts:56`; `bench/src/audit-records.ts:20` has a third. A change to what counts as an inputs object could reach one copy and miss the others.
+
+Verdict: hold (0 blockers, 1 gap, 5 nits)
