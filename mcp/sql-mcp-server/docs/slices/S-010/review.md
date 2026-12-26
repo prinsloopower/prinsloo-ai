@@ -92,3 +92,68 @@ Axis: spec and scope
 The section says the visibility run is repeated at each tier, but the table cites only the tier and audit reports; the four visibility reports are committed.
 
 Verdict: fail (1 blocker, 8 gaps, 8 nits)
+
+# Round 2
+
+Reviewed: commit 143eb1a against dd0495b and the slice spec, by two new reviewers in fresh context.
+
+Tests: `npm test` → 97 files, 736 passed, 0 failed (the build gate's run on this source). `npx tsc --noEmit` → exit 0.
+
+Round 1's blocker and gaps are resolved as written, each checked against the code and its test. The refusal-sentence and tier/tiers nits are closed by D-200. What remains is below.
+
+## gap — Cutting a wide record to 64 KiB takes seconds of CPU after the change has committed
+Where: src/audit.ts:115
+Axis: spec and scope
+The string-cut loop shortens one string per pass, sorting every string and re-serialising the record each time; a 100-row × 25-column call takes about 2,500 passes before the row-drop loop at line 127 starts. `write_audit_wide_call_stays_within_the_line_cap` took 5,405 ms for its two calls, against 160–350 ms for the file's other tests. `writeAudit` runs after `database.change` has committed. On Workers Free, which the Cloudflare guide allows, a request's CPU limit is milliseconds, so a wide change would commit and the Worker be killed: no Audit record, against R-010, and an error that invites a retry and a duplicate insert. No test bounds the cost.
+
+## gap — "Change tool" is not a term of the domain model, though D-200 says it is
+Where: src/tools/change.ts:11
+Axis: standards and naming
+The rename to `ChangeTool`, `CHANGE_TOOLS`, `validateChange` and `src/tools/change.ts` cites "the domain model's Change tool", but `docs/domain-model.md` has no such entry. There "change" means a schema change (Typed tool, and Permission tier's `full`). The name has spread to `docs/system-spec/data-model.md:159` and `operations.md:60`, while the slice spec still says "write tools". The next slice's schema tools at `full` are changes in the model's own words, so it will have to decide again whether they are change tools.
+
+## gap — The audit comment says a change tool's rows are kept whole
+Where: src/audit.ts:62
+Axis: standards and naming
+Lines 62–63 say the rows "are kept whole … their values are cut only when the record is over the line cap", while lines 123–136 now drop a list's last rows. A reader who trusts the comment assumes every row of a wide call is in the record, the defect round 1 found.
+
+## gap — `sqlStrings` also returns input values
+Where: src/audit.ts:109
+Axis: standards and naming
+It returns the Statements' SQL, the submitted SQL and every string value of the inputs. Anyone who later treats "the SQL strings" apart, re-redacting SQL or cutting it first, will pick up user-supplied values with them.
+
+## gap — The tier run retypes the above-tier sentence
+Where: bench/src/tier.ts:30
+Axis: standards and naming
+`ABOVE_TIER` copies the private sentence at `src/mcp.ts:150`, where the neighbouring bench modules import the Server's sentences from `src`. A change of wording in `src` makes every tier run fail a correct Deployment until someone finds the copy. The tier-to-tools table at lines 13–22 restates `offered` with no note saying it is a deliberate outside reference.
+
+## nit — The spec and the tool description still give the old number rule
+Where: src/tools/change.ts:24
+Axis: spec and scope; standards and naming
+`spec.md:34` and `:99` and the description the Agent reads say a number of more than 15 significant digits must be a string; D-200, `writes.md` and the code limit digits for fractions only.
+
+## nit — An allowed change tool in a batch gets -32600 and no Audit record
+Where: src/mcp.ts:224
+Axis: spec and scope
+A call above the tier in a batch is recorded; an offered `insert_rows` in the same batch is not, though nothing reaches the Database. D-200 does not say these go unrecorded.
+
+## nit — Five comments still say "write tool"
+Where: src/engine/database.ts:119
+Axis: standards and naming
+Also `database.ts:111`, `mssql.ts:452`, `postgres.ts:218` and `audit.ts:62`, describing what covers `delete_rows` too.
+
+## nit — `writable`'s comment claims more than it does
+Where: src/visibility.ts:55
+Axis: standards and naming
+It says a change to what `query` reads cannot change writes unseen, but `writable` returns `readable`, and no test names it.
+
+## nit — The renamed imports are out of order
+Where: src/mcp.ts:13
+Axis: standards and naming
+`./tools/change.js` follows `./tools/query.js` with unsorted names; `bench/src/visibility-probes.ts:3` likewise.
+
+## nit — A literal in place of `CUT`
+Where: src/audit.ts:66
+Axis: standards and naming
+`bound` writes `…[cut]` though `CUT` is defined at line 48.
+
+Verdict: hold (0 blockers, 5 gaps, 6 nits)
