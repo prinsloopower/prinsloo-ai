@@ -247,3 +247,23 @@ Axis: standards and naming
 It repeats the plain-object test of `isObject` at `src/tools/change.ts:56`; `bench/src/audit-records.ts:20` has a third. A change to what counts as an inputs object could reach one copy and miss the others.
 
 Verdict: hold (0 blockers, 1 gap, 5 nits)
+
+# Round 5
+
+Reviewed: commit 0b4ace9 against dd0495b and the slice spec, by two new reviewers in fresh context.
+
+Tests: `npm test` → 102 files, 741 passed, 0 failed (the build gate's run on this source). `npx tsc --noEmit` → exit 0. The reviewers' targeted runs: 12 files, 51 passed; 6 files, 14 passed.
+
+Round 4's gap and nits are resolved as written. The spec-and-scope axis found nothing.
+
+## nit — The refusal sentence for inputs that are not an object does not start "The request was not accepted"
+Where: src/mcp.ts:151
+Axis: standards and naming
+`INPUTS_NOT_AN_OBJECT` reads "The Tool call's inputs must be an object naming each input." Every other `invalid_input` sentence starts "The request was not accepted: …", and D-200 let only the spec's three sentences differ. An Agent gets a different shape for the same reason, and a later slice copying the nearest example will not know which form to follow.
+
+## nit — `aboveTier` still types `arguments` as an object, and the batch branch tests for an object inline
+Where: src/mcp.ts:159
+Axis: standards and naming
+`toolCallOf` now reads `params.arguments` as `unknown`, but `aboveTier` casts it to `Record<string, unknown>`, so only `argsOf` keeps it safe. Line 238 tests `message && typeof message === "object"` beside the one `isObject` D-203 says the route uses. Nothing fails today; someone who trusts the type and drops `argsOf` would bring back round 3's crash.
+
+Verdict: pass (0 blockers, 0 gaps, 2 nits)
