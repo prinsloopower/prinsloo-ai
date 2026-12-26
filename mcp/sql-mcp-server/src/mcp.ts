@@ -8,7 +8,7 @@ import type { Catalog, Database, QueryEngine, ReasonClass } from "./engine/datab
 import { op } from "./oplog.js";
 import { page, type Staff } from "./signin/broker.js";
 import { answerDatabaseError, answerRefusal, type ToolAnswer } from "./tools/answer.js";
-import { ABOVE_TIER, answerChange, CHANGE_DESCRIPTION, CHANGE_TOOLS, changeInputs, offered, ROWS_INPUT, validateChange, type ChangeTool } from "./tools/change.js";
+import { ABOVE_TIER, answerChange, CHANGE_DESCRIPTION, CHANGE_TOOLS, changeInputs, isObject, offered, ROWS_INPUT, validateChange, type ChangeTool } from "./tools/change.js";
 import { answerListing, LIST_TABLES, LIST_TABLES_DESCRIPTION, listing, validateListTables } from "./tools/list-tables.js";
 import { answerQuery, QUERY, queryDescription, validateQuery } from "./tools/query.js";
 import { bypassesGrants, visibleObjects } from "./visibility.js";
@@ -147,12 +147,15 @@ function toolSpecs(tools: ToolContext): Map<string, ToolSpec> {
   return specs;
 }
 
+/** The answer to a Tool call sent alone whose inputs are not an object. */
+const INPUTS_NOT_AN_OBJECT = "The Tool call's inputs must be an object naming each input.";
+
 /** The answer to each request in a batch that holds a Tool call, other than a call above the tier. */
 const BATCH_REFUSAL = "A batch that holds a Tool call is not accepted: send each request on its own.";
 
 /** A `tools/call` naming a Typed tool that changes rows which this Deployment's tier does not offer. */
 function aboveTier(body: unknown, specs: Map<string, ToolSpec>): { name: ChangeTool; id: unknown; args: Record<string, unknown> } | undefined {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  if (!isObject(body)) return undefined;
   const b = body as { method?: unknown; id?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } };
   const name = b.params?.name;
   if (b.method !== "tools/call" || !CHANGE_TOOLS.some((t) => t === name) || specs.has(name as string)) return undefined;
@@ -160,16 +163,18 @@ function aboveTier(body: unknown, specs: Map<string, ToolSpec>): { name: ChangeT
 }
 
 /** The Tool a `tools/call` names, when it is one this Deployment offers. */
-function toolCallOf(body: unknown, specs: Map<string, ToolSpec>): { name: string; spec: ToolSpec; args: Record<string, unknown> } | undefined {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
-  const b = body as { method?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } };
+function toolCallOf(body: unknown, specs: Map<string, ToolSpec>): { name: string; spec: ToolSpec; id: unknown; args: Record<string, unknown>; notAnObject: boolean } | undefined {
+  if (!isObject(body)) return undefined;
+  const b = body as { method?: unknown; id?: unknown; params?: { name?: unknown; arguments?: unknown } };
   const spec = typeof b.params?.name === "string" ? specs.get(b.params.name) : undefined;
-  return b.method === "tools/call" && spec ? { name: b.params!.name as string, spec, args: argsOf(b.params!.arguments) } : undefined;
+  if (b.method !== "tools/call" || !spec) return undefined;
+  const given = b.params!.arguments;
+  return { name: b.params!.name as string, spec, id: b.id, args: argsOf(given), notAnObject: given !== undefined && !isObject(given) };
 }
 
 /** A Tool call's inputs, or none when they are not an object. */
 function argsOf(args: unknown): Record<string, unknown> {
-  return args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+  return isObject(args) ? args : {};
 }
 
 async function readCatalog(database: Database): Promise<CatalogRead> {
@@ -241,6 +246,14 @@ export async function handleMcp(request: Request, staff?: Staff, tools?: ToolCon
     let read: CatalogRead | undefined;
     let readStarted: number | undefined;
     const call = toolCallOf(body, specs);
+    // Inputs that are not an object are refused and recorded here, as in a batch: the MCP SDK would answer
+    // them with a protocol error before any handler runs, and the Tool call would leave no Audit record.
+    if (call?.notAnObject) {
+      const id = crypto.randomUUID();
+      const answer = answerRefusal("invalid_input", INPUTS_NOT_AN_OBJECT, id);
+      await audit(call.name, call.spec, call.args, id, tools.now(), answer);
+      return Response.json({ jsonrpc: "2.0", id: call.id ?? null, result: answer.result });
+    }
     if (call && call.spec.prepare(call.args).ok) {
       const started = (readStarted = tools.now());
       read = await readCatalog(tools.database);

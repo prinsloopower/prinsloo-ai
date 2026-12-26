@@ -8,7 +8,7 @@ This section answers two of the four questions a Security reviewer asks, listed 
 - At a tier that allows them, the Agent has three tools: `insert_rows` adds rows, `update_rows` changes the rows whose keys it gives, and `delete_rows` removes them. `query` never changes anything, at any tier.
 - Each call changes **at most 100 rows**, of **one Visible table**, inside **one transaction**: every row is made, or none is.
 - There is **no undo**, and **no approval step** in the Server. What the Agent sends within the tier and the grants is done. An AI tool may ask the Staff member first; the Server cannot make it.
-- Every call leaves **one Audit record**, with the table, every column it names, and its values, each replaced by `<redacted>` while Redaction is on.
+- Every call leaves **one Audit record**, with the table, every column it names, and its values, each replaced by `<redacted>` while Redaction is on. On Cloudflare that holds only on **Workers Paid**: Workers Free allows about 10 ms of CPU a request, too little to record a change of many rows, so a change can be made and the Worker stopped before it is recorded. Check the plan on the [settings sheet](settings-sheet.md) before you approve a tier above `read-only`.
 
 ## The tiers
 

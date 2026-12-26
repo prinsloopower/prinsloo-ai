@@ -5,6 +5,7 @@ import { type Engine, isDatabaseError, messageOf, parsed, rpcErrorOf } from "./s
 import {
   type Call,
   catalogs,
+  CHANGE_PAIRS,
   FOREIGN_KEY_PROBE,
   FOREIGN_KEY_TABLE,
   GRANT,
@@ -18,7 +19,6 @@ import {
   REVOKE,
   SINGLES,
   TIER_TABLE,
-  CHANGE_PAIRS,
 } from "./visibility-probes.js";
 
 /** The Server as the visibility run reaches it: `heard` grows by the body of every answer the Deployment sends. */

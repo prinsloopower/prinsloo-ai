@@ -53,7 +53,8 @@ export const HIDDEN_SENTENCE = "The request was not accepted: it names a table o
 export const NO_KEY_SENTENCE = "This table has no key the tool can use.";
 
 const isName = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= NAME_MAX;
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** A plain object: not null, and not an array. */
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The significant digits of a number's shortest form. */
 function significantDigits(n: number): number {

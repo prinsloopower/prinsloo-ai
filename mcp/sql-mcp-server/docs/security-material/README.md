@@ -49,6 +49,7 @@ az containerapp show --name <app name> --resource-group <resource group> --query
 | Identity provider, `IDP_ISSUER` | `vars` | `idpIssuer` |
 | Log retention | 7 days, which Cloudflare sets and the Operator cannot lengthen; then the account's Workers plan, because the Free plan can lose Audit records on a busy day | the log table's own retention, from the command below: the days records can be searched (`analytics`), then the days they are kept in all (`total`) |
 | Public endpoint | always yes in this release | always yes in this release |
+| Workers plan | the account's plan, in the dashboard under Workers & Pages: above `read-only`, it must be Workers Paid ([writes.md](writes.md)) | does not apply: there are no Workers on Azure |
 
 On Azure, this command shows the log retention. The table can have a period of its own, so `logRetentionDays` in the `.base.bicepparam` file may not be the one in force. The table exists only once the first Tool call has been logged, so make one Tool call before running it.
 

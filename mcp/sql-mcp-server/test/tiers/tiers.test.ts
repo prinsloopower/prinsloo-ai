@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
 import { nodeDeps } from "../../src/node-deps.js";
+import { ABOVE_TIER } from "../../src/tools/change.js";
 import { workerDeps, type WorkerEnv } from "../../src/worker-deps.js";
 import { salesDatabase } from "../listing/fake-database.js";
 import { queryDatabase } from "../query/catalog.js";
@@ -58,7 +59,7 @@ describe("the Permission tier", () => {
         const res = await callMcp(h, token, "/mcp", { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: tool, arguments: { request_text: ASK, schema: "sales", table: "orders", ...rows } } });
         const r = await resultOf(res);
         expect(r.isError, `${tier} ${tool}`).toBe(true);
-        expect(r.content[0]!.text).toContain("This Deployment does not allow changes of this kind.");
+        expect(r.content[0]!.text).toContain(ABOVE_TIER);
       });
       const records = auditLines(lines);
       expect(records, `${tier} ${tool}`).toHaveLength(1);
@@ -101,7 +102,7 @@ describe("the Permission tier", () => {
     for (const id of [21, 22]) {
       const answer = answers.find((a) => a.id === id)!;
       expect(answer.result?.isError, String(id)).toBe(true);
-      expect(answer.result!.content[0]!.text).toContain("This Deployment does not allow changes of this kind.");
+      expect(answer.result!.content[0]!.text).toContain(ABOVE_TIER);
     }
     // The rest of such a batch is not run: each request is to be sent on its own. Nothing reached the Database.
     const query = answers.find((a) => a.id === 23)!;

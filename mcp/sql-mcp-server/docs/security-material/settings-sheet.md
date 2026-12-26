@@ -18,6 +18,7 @@ Filled in by: … Date: …
 | Identity provider, `IDP_ISSUER` | | |
 | Log retention | | |
 | Public endpoint | | |
+| Workers plan | | |
 
 ## What the Database account is granted
 

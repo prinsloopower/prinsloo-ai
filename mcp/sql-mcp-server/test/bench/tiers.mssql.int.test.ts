@@ -190,7 +190,7 @@ describe("the tier test matrix on the app itself", () => {
     // The narrower grant: read-write with no DELETE, where insert_rows and update_rows work and delete_rows is refused.
     await grantOnly("mssql", ["INSERT", "UPDATE"]);
     const narrower = await passesAt("mssql", "read-write");
-    expect(narrower.calls.find((c) => c.tool === "delete_rows")).toMatchObject({ allowed: false, answer: "refused: This Deployment does not allow changes of this kind." });
+    expect(narrower.calls.find((c) => c.tool === "delete_rows")).toMatchObject({ allowed: false, answer: `refused: ${ABOVE_TIER}` });
     expect(narrower.leftRows).toHaveLength(2);
   }, 300_000);
 });

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ABOVE_TIER } from "../../src/tools/change.js";
 import { table } from "../markdown.js";
 
 // What the guides and the Security material say about the Permission tiers, the Change tools and their grants.
@@ -63,7 +64,7 @@ describe("the documents on Permission tiers", () => {
     expect(changes).toMatch(/no one (approves|checks)|nobody approves/);
     expect(changes).toMatch(/recorded with your name/);
     // What a refusal for the tier looks like.
-    expect(changes).toContain("This Deployment does not allow changes of this kind.");
+    expect(changes).toContain(ABOVE_TIER);
   });
 
   it("security_material_covers_write_tools", () => {

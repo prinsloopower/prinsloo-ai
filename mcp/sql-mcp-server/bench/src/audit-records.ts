@@ -1,3 +1,4 @@
+import { isObject } from "../../src/tools/change.js";
 import { QUERY } from "../../src/tools/query.js";
 import { parsed } from "./startup.js";
 
@@ -17,7 +18,6 @@ export type KeptRecord = {
   outcome: Record<string, unknown>;
 } & Record<string, unknown>;
 
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const isString = (v: unknown) => typeof v === "string";
 const isNumber = (v: unknown) => typeof v === "number";
 const isBoolean = (v: unknown) => typeof v === "boolean";
