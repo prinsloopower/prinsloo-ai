@@ -610,7 +610,7 @@
     {
       "id": "S-010",
       "title": "Changing a record",
-      "status": "specified",
+      "status": "deployed",
       "traces": [
         "J-005",
         "J-009",
@@ -620,13 +620,30 @@
         "R-008"
       ],
       "size_at_creation": "product",
-      "rework": {},
+      "rework": {
+        "review": 1
+      },
       "gates": {
         "slice-spec": {
           "result": "pass",
           "by": "human",
           "at": "2026-12-24T03:10:43+00:00",
           "quote": "yes"
+        },
+        "build": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-26T16:31:47+00:00"
+        },
+        "review": {
+          "result": "pass",
+          "by": "model",
+          "at": "2026-12-26T16:36:45+00:00"
+        },
+        "deploy": {
+          "result": "pass",
+          "by": "script",
+          "at": "2026-12-26T20:48:08+00:00"
         }
       }
     },
