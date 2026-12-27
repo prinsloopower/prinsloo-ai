@@ -1,10 +1,10 @@
 # Sign-in: who can call the Server
 
-This section answers one of the four questions a Security reviewer asks, listed in the [README](../../README.md#for-security-reviewers): *who can call it*. It covers what this release does. Later sections cover what the Agent can see, what it can run, and what is logged.
+This section answers one of the four questions a Security reviewer asks, listed on [this folder's first page](README.md#the-four-questions): *who can call it*. It covers what this release does. Later sections cover what the Agent can see, what it can run, and what is logged.
 
 ## In short
 
-- Nobody reaches the Server's tools without first signing in through **your organisation's own Identity provider**: Microsoft Entra ID, Google, or any OpenID Connect provider that publishes discovery metadata. Who may sign in is decided there, not in the Server.
+- Nobody reaches the Server's tools without first signing in through **your organisation's own Identity provider**: Microsoft Entra ID, or any other OpenID Connect provider that publishes discovery metadata. Who may sign in is decided there, not in the Server. Only Microsoft Entra ID is tested with this release. Google and other providers should work, but have not been tested.
 - Until the Operator configures that provider, the Server refuses every call.
 - A call without a valid Sign-in gets one reply, "The MCP connection has not been authenticated. Sign in to use this server.", and nothing else. It sees no tool list, no Database contact, and leaves no Audit record.
 

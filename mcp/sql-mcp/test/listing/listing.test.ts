@@ -65,7 +65,8 @@ describe("listing tables", () => {
   });
 
   it("list_tables_registered_alone_with_static_description", async () => {
-    for (const tier of ["read-only", "read-write", "read-write-delete", "full"]) {
+    // The write tiers add their own tools: tier_tools_listed_per_tier.
+    for (const tier of ["read-only", undefined]) {
       const { h, token } = await signedIn(salesDatabase(), { PERMISSION_TIER: tier });
       const res = await callMcp(h, token);
       const tools = ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools;

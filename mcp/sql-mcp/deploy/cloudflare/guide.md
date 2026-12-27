@@ -1,6 +1,6 @@
  # Deploying sql-mcp-server on Cloudflare
 
-This guide takes you from a fresh clone to a Deployment that Staff members use from Claude or ChatGPT. It serves PostgreSQL on Supabase, through a Cloudflare Worker and Hyperdrive. It is public and read-only.
+This guide takes you from a fresh clone to a Deployment that Staff members use from Claude or ChatGPT. It serves PostgreSQL on Supabase, through a Cloudflare Worker and Hyperdrive. It is public, and read-only unless you raise its Permission tier (section 6).
 
 Sections 1 to 4 are the part that should take under an hour: the Deployment is deployed, connects to your Database and answers on the internet, and refuses every Tool call until Sign-in is set up. Sections 5 to 7 set up Sign-in, make data visible and connect Staff members. Section 8 is for running the Deployment afterwards, and section 9 for when something fails.
 
@@ -14,9 +14,9 @@ Have these to hand:
 - Node 24 or later, and git;
 - for Sign-in (section 5), rights to register an application in your organisation's Entra ID.
 
-**Which Workers plan.** Workers Free runs the Server and is enough to try it. Use Workers Paid for real use. Free limits CPU time per request and requests per day, and a busy Deployment will meet those limits.
+**Which Workers plan.** Workers Free runs the Server at `read-only` and is enough to try it. Use Workers Paid for real use. Free limits CPU time per request and requests per day, and a busy Deployment will meet those limits. To raise the Permission tier to `read-write` or above (section 6), you need Workers Paid: Free allows about 10 ms of CPU per request, and a change of many rows needs more than that to write its Audit record, so Cloudflare could stop the Worker after the change is made and before it is recorded.
 
-**Audit record retention.** Every Tool call writes an Audit record to Workers Logs, which keeps it 3 days on Free and 7 on Paid. That period cannot be changed, and the records cannot leave Cloudflare while staying on the Host. If your policy needs Audit records kept longer, this Deployment cannot meet it: stop here.
+**Audit record retention.** Every Tool call writes an Audit record to Workers Logs, which keeps it 7 days. That period cannot be changed, and the records cannot leave Cloudflare while staying on the Host. If your policy needs Audit records kept longer, this Deployment cannot meet it: stop here. The Free plan can lose Audit records on a busy day too, because Cloudflare stops taking in logs once the day's allowance is used. If every record must be kept, use Workers Paid.
 
 Then get the code:
 
@@ -136,6 +136,35 @@ REVOKE SELECT ON sales.orders FROM sqlmcp_reader;                      -- and ba
 
 Grant only what Staff members should reach through an Agent. Leave out columns such as salaries or personal details unless they are needed. The Server cannot tell a grant made by mistake from one made on purpose.
 
+**Allowing changes.** By default the Deployment is `read-only`: the Agent can list tables and query them, and nothing else. A higher Permission tier, `PERMISSION_TIER`, offers it tools that change rows:
+
+| tier | adds | grants it needs, besides `SELECT` |
+|---|---|---|
+| `read-write` | `insert_rows` and `update_rows` | `INSERT` and `UPDATE` |
+| `read-write-delete` | `delete_rows` as well | `INSERT`, `UPDATE` and `DELETE` |
+| `full` | the same as `read-write-delete` in this release | the same |
+
+The tier decides which tools are offered, and the grants decide what they can change. Grant changes on the tables Staff members should change, and on no others:
+
+```
+GRANT INSERT, UPDATE ON sales.orders TO sqlmcp_reader;       -- read-write
+GRANT DELETE ON sales.orders TO sqlmcp_reader;               -- read-write-delete, too
+GRANT USAGE ON SEQUENCE sales.orders_id_seq TO sqlmcp_reader; -- for an id a sequence fills
+REVOKE INSERT, UPDATE, DELETE ON sales.orders FROM sqlmcp_reader;
+```
+
+To raise or lower the tier, set `PERMISSION_TIER` in `vars` and run `npm run setup -- deploy` (section 8). On PostgreSQL, the grants and the redeploy can come in either order: a grant beyond the tier changes nothing, because the tool that would use it is not offered. To lower the tier and take the changes back, revoke the grants too.
+
+Raise it only on Workers Paid (section 1): on Workers Free, a change of many rows can be made and go unrecorded.
+
+Before you raise it, know what a change can do:
+- `update_rows` and `delete_rows` work only on a table with a primary key whose columns are all granted, because each row is named by its key;
+- a call changes at most 100 rows, all in one transaction;
+- there is no undo, and no approval step in the Server: what the Agent sends, within the tier and the grants, is made, and recorded with the Staff member's name;
+- the database's own triggers and cascades run as usual, and can change tables the account is not granted.
+
+Tell Staff members which kinds of change they can ask for. [staff.md](staff.md) tells them how to check a change before and after.
+
 ## 7. Connecting Staff members
 
 Send Staff members [staff.md](staff.md), with the address `https://<worker>.<subdomain>.workers.dev/mcp`.
@@ -146,7 +175,7 @@ Send Staff members [staff.md](staff.md), with the address `https://<worker>.<sub
 - `ROW_LIMIT`, the Row limit;
 - `BOUNDARY`, the Boundary. To exclude a table within a schema, use the `exclude` form, as in `{"schemas":["sales"],"exclude":[["sales","payroll"]]}`;
 - `REDACTION`, Redaction, `on` unless set to `off`;
-- `PERMISSION_TIER`, the Permission tier. Leave it unset: this release has only `read-only`;
+- `PERMISSION_TIER`, the Permission tier: `read-only` unless set to `read-write`, `read-write-delete` or `full`, with the grants section 6 gives;
 - `PUBLIC_URL`. Leave it unset on Cloudflare, which uses the request's own origin.
 
 `ENGINE` (`postgres`) and the `HYPERDRIVE` binding come from the shared settings. Do not set them in your file.
@@ -167,7 +196,7 @@ Send Staff members [staff.md](staff.md), with the address `https://<worker>.<sub
   npm run setup -- deploy
   ```
 
-**Audit records.** In the Cloudflare dashboard, open **Workers & Pages**, then your Worker, then **Observability**. Filter on `$metadata.type` equals `cf-worker` and `type` equals `audit`. Workers Logs splits each record into fields, so a text search for `"type":"audit"` finds nothing. Records are kept 3 days on Free and 7 on Paid (section 1). Above 5 billion log lines a day across the account, Workers Logs keeps only a sample and could drop Audit records without trace. On an account shared with busy Workers, watch the daily volume.
+**Audit records.** In the Cloudflare dashboard, open **Workers & Pages**, then your Worker, then **Observability**. Filter on `$metadata.type` equals `cf-worker` and `type` equals `audit`. Workers Logs splits each record into fields, so a text search for `"type":"audit"` finds nothing. It also leaves out a record's top-level fields that are empty, so a record with no `statements`, `inputs`, `conversation_objs` or `request_text` had none: it is not cut short. Records are kept 7 days (section 1). On Workers Free, no more are taken in once the day's allowance is used. On Workers Paid, once the account's logs and traces pass 5 TB in a day, Cloudflare keeps only a sample of them for the rest of that day (UTC), and could drop Audit records without trace. On an account shared with busy Workers, watch its daily volume in the dashboard.
 
 **Monitoring.** Nothing in the Server pages anyone, and setup sets no alert up. For each signal below, this is where to watch it and when to call a human. This project has not found a Cloudflare notification for any of them, so save each Workers Logs query in **Observability** and check it, or point your own tooling at it.
 - **`/healthz`:** an external HTTPS uptime monitor on `https://<worker>.<subdomain>.workers.dev/healthz`, because Cloudflare cannot run a health probe for a Worker. Call a human at 3 failures in a row (90 s).

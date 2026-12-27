@@ -6,7 +6,7 @@ Every setting a Deployment reads, the limits it holds to, what to watch once it 
 
 The Server settings are `ENGINE`, `HYPERDRIVE` or `DATABASE_URL`, `IDP_*`, `PERMISSION_TIER`, `REDACTION`, `ROW_LIMIT` and `BOUNDARY`. The rest are deployment configuration. A Worker reads them all once per isolate, on its first request, and the container reads them once, at process start. Every value is trimmed. An invalid value makes every MCP request answer 503 "Deployment misconfigured: <variable>", and `/healthz` reports `config: invalid` with the variable's name, never its value.
 
-The container also requires `ENGINE=mssql`, a `DATABASE_URL` that parses as an ADO connection string naming a server and a database, and `PUBLIC_URL`, and answers the same 503 naming the first one missing or invalid. When a setting shared with Workers is also invalid, that one is named instead. On MS SQL Server, `read-only` is the only Permission tier, and any other `PERMISSION_TIER` answers the 503 too. A `PORT` that is not an integer from 1 to 65535 leaves nothing to answer on, so the container writes one `config_invalid` line naming `PORT` and exits.
+The container also requires `ENGINE=mssql`, a `DATABASE_URL` that parses as an ADO connection string naming a server and a database, and `PUBLIC_URL`, and answers the same 503 naming the first one missing or invalid. When a setting shared with Workers is also invalid, that one is named instead. A `PERMISSION_TIER` that is not one of the four tiers answers the 503 too, on Workers as in the container. On MS SQL Server, the Database account check allows each tier's grants and no more, so an account granted more than its tier answers 503 as an unsafe account. A `PORT` that is not an integer from 1 to 65535 leaves nothing to answer on, so the container writes one `config_invalid` line naming `PORT` and exits.
 
 The connection `DATABASE_URL` makes is always encrypted, and the Database server's certificate is always checked against the CAs Node trusts. `Encrypt` may be unset or `true`, `yes`, `mandatory` or `strict`, matched without regard to case, so the Azure portal's `Encrypt=True;TrustServerCertificate=False` works. Any other `Encrypt`, `Encrypt=false` among them, and `TrustServerCertificate=true` answer 503 naming `DATABASE_URL`. A Database server whose certificate a private CA signed is trusted by mounting that CA's certificate into the container and naming the file in `NODE_EXTRA_CA_CERTS`.
 
@@ -20,7 +20,7 @@ The connection `DATABASE_URL` makes is always encrypted, and the Database server
 | IDP_CLIENT_ID | the Server's OpenID Connect client ID at the Identity provider | `6f1c…` | no | the Operator's app registration at the Identity provider; on Azure, stage 2's `idpClientId` parameter |
 | IDP_CLIENT_SECRET | that client's secret | `…` | yes | `wrangler secret put` (`npm run setup -- signin` does this); on Azure, the Key Vault secret `IDP-CLIENT-SECRET` |
 | IDP_SCOPES | scopes requested from the Identity provider | `openid profile email offline_access` (default) | no | optional; Wrangler `vars`; on Azure, stage 2's `idpScopes` parameter |
-| PERMISSION_TIER | Permission tier | `read-only` (default, and the only tier this release has) | no | Wrangler `vars`; the container's environment; on Azure, stage 2's `permissionTier` parameter |
+| PERMISSION_TIER | Permission tier | `read-only` (default); `read-write`; `read-write-delete`; `full`, the same as `read-write-delete` in this release | no | Wrangler `vars`; the container's environment; on Azure, stage 2's `permissionTier` parameter |
 | ROW_LIMIT | Row limit | `500` (default); 1–10,000 | no | Wrangler `vars`; on Azure, stage 2's `rowLimit` parameter |
 | REDACTION | Redaction | `on` (default) \| `off` | no | Wrangler `vars`; on Azure, stage 2's `redaction` parameter |
 | BOUNDARY | Boundary, as JSON: schemas included, then tables excluded within them; only narrows what the Database account is granted | `{"schemas":["sales","finance"],"exclude":[["finance","payroll"]]}`; unset means no exclusion: the Database account's grants alone decide | no | Wrangler `vars`; on Azure, stage 2's `boundary` parameter |
@@ -43,12 +43,13 @@ On Azure, a stage-2 deploy is the redeploy every setting change needs: it starts
 | `request_text` | 1–4,000 characters | Refusal, `invalid_input` |
 | Agent-written query text | 64 KiB | Refusal, `query_check` |
 | Row limit | 1–10,000; default 500 | configuration error |
-| Audit record line | 64 KiB | the longest SQL strings are cut, and `shortened` is set |
+| Audit record line | 64 KiB | the longest SQL strings and input values are cut, then a Change tool's last rows are left out and counted, and `shortened` is set |
 | Identity provider call | 5 s | Sign-in fails, naming the provider |
 | Client ID Metadata Document fetch | 3 s; 16 KiB | registration fails, `invalid_client` |
 | Database connect | 5 s | Database error, `connection` |
 | Statement execution | none from the Server. The Database's own settings apply, such as a `statement_timeout` set on the Database account, and on Workers, Cloudflare's limits: Workers allow 30 s of CPU per request by default, though waiting on the Database is not CPU time | Database error, `timeout`, or a dropped connection the AI tool reports |
 | Rate | none | — |
+| Workers plan for a Permission tier above `read-only` | Workers Paid. Free allows about 10 ms of CPU per request, and cutting the widest Change tool call's Audit record takes about 14 ms | the Cloudflare guide says so; the Server does not check the plan |
 
 ## Monitoring
 

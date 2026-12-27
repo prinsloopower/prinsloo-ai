@@ -2,7 +2,7 @@
 
 This page is for an Operator or a Security reviewer who wants to know what a Deployment on Azure is made of, or who runs one. To make one, follow [guide.md](guide.md): its setup command does sections 1 to 7 below for you, and section 12 when you remove it. Those sections say what each step is for, and how to do it by hand.
 
-The Deployment serves MS SQL Server from an Azure Container App, running the published image `ghcr.io/prinsloopower/sql-mcp`. It is public and read-only. This release supports Azure SQL Database only: SQL Server on a virtual machine or on your own premises needs private networking, which a later release adds.
+The Deployment serves MS SQL Server from an Azure Container App, running the published image `ghcr.io/prinsloopower/sql-mcp`. It is public, and read-only unless you raise its Permission tier (section 8). This release supports Azure SQL Database only: SQL Server on a virtual machine or on your own premises needs private networking, which a later release adds.
 
 It is made in two stages, each one `az deployment group create` with a Bicep template from this folder:
 - **Stage 1** ([base.bicep](base.bicep)) makes the Log Analytics workspace, the Container Apps environment, a managed identity and a Key Vault. It fixes the Deployment's URL, so Sign-in can be registered before anything runs.
@@ -78,7 +78,7 @@ An assignment role is often given with a condition that limits which roles it ma
 
 **Removing or recreating a Deployment** can meet a soft-deleted vault of the same name (sections 4 and 12). Purging it needs **Key Vault Contributor** (or Contributor or Owner) on the subscription, because deleted vaults belong to the subscription, not the resource group. Without it, you recover the vault instead.
 
-**Audit record retention.** Every Tool call writes an Audit record to the Log Analytics workspace, which keeps it for the number of days you give stage 1. Log Analytics accepts 30 to 730 days. If your policy needs less than 30, this Deployment cannot meet it.
+**Audit record retention.** Every Tool call writes an Audit record to the Log Analytics workspace, which keeps it for the number of days you give stage 1. Stage 1 takes 30 to 730 days. If your policy needs less than 30 days, or more than 730, change the retention of the `ContainerAppConsoleLogs_CL` table itself after setup: by [Microsoft's documentation](https://learn.microsoft.com/azure/azure-monitor/logs/data-retention-configure), read on 2026-12-19, a table can keep records from 4 days to 12 years, and those past the table's analytics retention, at most 730 days, are read only through a search job. That has not been tested with this release, so try it before you rely on it.
 
 Then get the code:
 
@@ -232,7 +232,7 @@ Every stage-2 run makes a new revision of the Container App, which reads every s
 | `IDP_ISSUER` | `idpIssuer` |
 | `IDP_CLIENT_ID` | `idpClientId` |
 | `IDP_SCOPES` | `idpScopes`; empty means `openid profile email offline_access`, which Entra needs |
-| `PERMISSION_TIER` | `permissionTier`; leave it empty, because `read-only` is the only tier on MS SQL Server |
+| `PERMISSION_TIER` | `permissionTier`, the Permission tier: empty means `read-only`; or `read-write`, `read-write-delete` or `full`, in the order section 8 gives |
 | `ROW_LIMIT` | `rowLimit`, the Row limit: empty means 500, or a whole number from 1 to 10,000 |
 | `REDACTION` | `redaction`, Redaction: empty means `on` |
 | `BOUNDARY` | `boundary`, the Boundary, as JSON: `{"schemas":["sales"]}`, or with tables left out, `{"schemas":["sales"],"exclude":[["sales","payroll"]]}`. Empty means the grants alone decide |
@@ -289,6 +289,44 @@ Send Staff members [staff.md](../cloudflare/staff.md), with the address `<public
 On MS SQL Server, the AI tool answers questions from the rows of the tables a Staff member may query.
 
 Grants take effect on the Server's next Tool call, with no redeploy. An AI tool can answer from what it already said in a conversation without calling the Server, so check a grant or a revoke in a new conversation. To take a table back, `REVOKE SELECT ON sales.orders FROM sqlmcp_reader;`.
+
+**Allowing changes.** By default the Deployment is `read-only`: the Agent can list tables and query them, and nothing else. A higher Permission tier, `permissionTier`, offers it tools that change rows:
+
+| tier | adds | grants it needs, besides `SELECT` |
+|---|---|---|
+| `read-write` | `insert_rows` and `update_rows` | `INSERT` and `UPDATE` |
+| `read-write-delete` | `delete_rows` as well | `INSERT`, `UPDATE` and `DELETE` |
+| `full` | the same as `read-write-delete` in this release | the same |
+
+The tier decides which tools are offered, and the grants decide what they can change. Grant changes on the tables Staff members should change, and on no others. On MS SQL Server the account check follows the tier: an account holding a grant beyond its tier is refused, every question answers 503, and `/healthz` reports `database: unsafe`. So the order matters.
+
+Before you raise it, know what a change can do:
+- `update_rows` and `delete_rows` work only on a table with a primary key whose columns are all granted, because each row is named by its key;
+- a call changes at most 100 rows, all in one transaction;
+- there is no undo, and no approval step in the Server: what the Agent sends, within the tier and the grants, is made, and recorded with the Staff member's name;
+- the database's own triggers and cascades run as usual, and can change tables the account is not granted.
+
+**Raising the tier.** First set `permissionTier` in `<app name>.app.bicepparam` to the new tier, and run stage 2 (section 6). Until the grants are made, the new tools answer that the database refused them for lack of permission. Then the Database administrator grants the changes, through `sqlcmd` as in section 2:
+
+```
+GRANT INSERT, UPDATE ON sales.orders TO sqlmcp_reader;   -- read-write
+GRANT DELETE ON sales.orders TO sqlmcp_reader;           -- read-write-delete and full, too
+```
+
+Granting first would make the Deployment refuse its account until the redeploy.
+
+**Lowering the tier.** First the Database administrator revokes what the lower tier does not allow:
+
+```
+REVOKE DELETE ON sales.orders FROM sqlmcp_reader;                   -- down to read-write
+REVOKE INSERT, UPDATE, DELETE ON sales.orders FROM sqlmcp_reader;   -- down to read-only
+```
+
+Then set `permissionTier` to the lower tier, and run stage 2.
+
+**Setup and write grants.** Setup grants `SELECT` and `SHOWPLAN` only. A later `apply` therefore plans to revoke any `INSERT`, `UPDATE` or `DELETE` the account holds, and shows each revoke in its plan. After such an `apply`, grant them again, and check that `permissionTier` is still the tier you meant.
+
+Tell Staff members which kinds of change they can ask for. [staff.md](../cloudflare/staff.md) tells them how to check a change before and after.
 
 ## 9. Rolling back
 
@@ -356,7 +394,7 @@ If it still fails 30 minutes after the vault change, the reference is wrong, not
 
 ## 11. Monitoring
 
-Nothing in the Server pages anyone, and the templates create no alert. For each signal below, this is where to watch it and when to call a human. The Server's lines, Audit records among them, reach the workspace in the `ContainerAppConsoleLogs_CL` table, one JSON line per row in `Log_s`. A line reaches the workspace a few minutes after the Server writes it. The table itself only exists once the Server has written its first line, the first Tool call's Audit record: until then every query below fails with "Failed to resolve table". To make a query an alert, open the workspace's **Logs**, run it, choose **New alert rule**, and set the threshold, so it is saved as an Azure Monitor log alert. Alerts carry counts only, never the records.
+Nothing in the Server pages anyone, and the templates create no alert. For each signal below, this is where to watch it and when to call a human. The Server's lines, Audit records among them, reach the workspace in the `ContainerAppConsoleLogs_CL` table, one JSON line per row in `Log_s`. An Audit record over about 16 KB, which only a very long query makes, arrives as several rows, and the searches and counts below miss it, apart from the last one. A line reaches the workspace a few minutes after the Server writes it. The table itself only exists once the Server has written its first line, the first Tool call's Audit record: until then every query below fails with "Failed to resolve table". To make a query an alert, open the workspace's **Logs**, run it, choose **New alert rule**, and set the threshold, so it is saved as an Azure Monitor log alert. Alerts carry counts only, never the records.
 
 - **`/healthz`:** an external HTTPS uptime monitor of your choice on `<publicUrl>/healthz`. The Container App's own probe is TCP, so it does not restart a healthy container when the Database is unreachable. Call a human at 3 failures in a row (90 s).
 - **Database errors:** Audit records whose questions failed to connect or ran out of time.
@@ -419,6 +457,18 @@ Nothing in the Server pages anyone, and the templates create no alert. For each 
   | where tostring(line.staff.sub) == "<sub>" or tostring(line.staff.name) has "<name>"
   | project TimeGenerated, Log_s
   ```
+
+  If a record you expect is missing, it may have arrived as several rows. This finds every row that is not a whole line:
+
+  ```
+  ContainerAppConsoleLogs_CL
+  | where ContainerAppName_s == "<app name>"
+  | where isempty(tostring(parse_json(Log_s).type))
+  | project TimeGenerated, Log_s
+  | order by TimeGenerated asc
+  ```
+
+  The rows of one record have the same `TimeGenerated`. The one that begins `{"type":"audit"` names the Staff member, and the others carry on from it.
 
 Wherever Azure keeps its own record of requests to the Container App, it holds each request's URL, the connector address `<publicUrl>/mcp` among them, but no question and no answer.
 

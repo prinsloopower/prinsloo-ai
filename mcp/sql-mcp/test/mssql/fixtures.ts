@@ -1,4 +1,5 @@
 import type mssql from "mssql";
+import type { PermissionTier } from "../../src/config.js";
 import { MssqlDatabase } from "../../src/engine/mssql.js";
 import { readNodeSettings } from "../../src/node-deps.js";
 import { adminPool, databaseUrl, DATABASE } from "./connection.js";
@@ -7,10 +8,10 @@ import { adminPool, databaseUrl, DATABASE } from "./connection.js";
 export const FIXTURE_PASSWORD = "SqlMcp-Docker-Fixture-2026!";
 
 /** The Database the Node adapter would make for a login, from its DATABASE_URL. */
-export function databaseAs(user: string, password = FIXTURE_PASSWORD): MssqlDatabase {
+export function databaseAs(user: string, password = FIXTURE_PASSWORD, tier: PermissionTier = "read-only"): MssqlDatabase {
   const settings = readNodeSettings({ ENGINE: "mssql", DATABASE_URL: databaseUrl(user, password), PUBLIC_URL: "http://localhost" });
   if (!settings.ok) throw new Error(`settings: ${settings.variable}`);
-  return new MssqlDatabase(settings.settings.connection);
+  return new MssqlDatabase(settings.settings.connection, MssqlDatabase.defaultPool, tier);
 }
 
 /** Runs T-SQL as `sa` in the user database, or in master for logins. */

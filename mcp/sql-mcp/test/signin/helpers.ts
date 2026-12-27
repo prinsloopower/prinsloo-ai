@@ -1,7 +1,7 @@
 import { base64url, exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose";
 import { vi } from "vitest";
 import { createApp } from "../../src/app.js";
-import type { Database, QueryEngine } from "../../src/engine/database.js";
+import type { Database, QueryEngine, ReasonClass } from "../../src/engine/database.js";
 import { classifyPostgresError } from "../../src/engine/postgres.js";
 
 export const ORIGIN = "https://sql.example.com";
@@ -155,7 +155,7 @@ export interface Harness {
 /** One app over a fake Identity provider. `realMcp` swaps the spy handler for the SDK one. */
 export async function harness(
   envOver: Env = {},
-  opts: { realMcp?: boolean; clock?: Clock; database?: Database; queryEngine?: () => Promise<QueryEngine>; serverVersion?: string } = {},
+  opts: { realMcp?: boolean; clock?: Clock; database?: Database; queryEngine?: () => Promise<QueryEngine>; serverVersion?: string; classify?: (error: unknown) => ReasonClass } = {},
 ): Promise<Harness> {
   const clock = opts.clock ?? new Clock();
   const env = baseEnv(envOver);
@@ -166,7 +166,7 @@ export async function harness(
     env,
     fetch: idp.fetch,
     now: clock.now,
-    ...(opts.database ? { database: opts.database, classify: classifyPostgresError } : {}),
+    ...(opts.database ? { database: opts.database, classify: opts.classify ?? classifyPostgresError } : {}),
     ...(opts.queryEngine ? { queryEngine: opts.queryEngine } : {}),
     ...(opts.serverVersion ? { serverVersion: opts.serverVersion } : {}),
     ...(opts.realMcp

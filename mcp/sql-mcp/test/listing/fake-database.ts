@@ -1,4 +1,4 @@
-import type { AccountFlags, Catalog, CatalogRow, Database, NamedTable, QueryOutcome } from "../../src/engine/database.js";
+import type { AccountFlags, Catalog, CatalogRow, Change, ChangeOutcome, Database, NamedTable, QueryOutcome } from "../../src/engine/database.js";
 
 /** A Database whose catalog the test writes by hand; counts how often it is read. */
 export class FakeDatabase implements Database {
@@ -9,10 +9,10 @@ export class FakeDatabase implements Database {
   /** Runs inside each catalog read, before it answers; lets a test move the clock. */
   onRead?: () => void;
 
-  /** Adds a table; each column is [name, type] (granted), [name, type, false], or [name, type, granted, readable]. */
-  table(schema: string, table: string, columns: [string, string, boolean?, boolean?][]): this {
-    for (const [column, type, granted, readable] of columns) {
-      this.rows.push({ schema, table, column, type, granted: granted ?? true, readable: readable ?? true });
+  /** Adds a table; each column is [name, type] (granted), [name, type, false], or [name, type, granted, readable, key]. */
+  table(schema: string, table: string, columns: [string, string, boolean?, boolean?, boolean?][]): this {
+    for (const [column, type, granted, readable, key] of columns) {
+      this.rows.push({ schema, table, column, type, granted: granted ?? true, readable: readable ?? true, ...(key ? { key } : {}) });
     }
     return this;
   }
@@ -40,6 +40,15 @@ export class FakeDatabase implements Database {
   async query(sql: string, named: NamedTable[], rowLimit: number): Promise<QueryOutcome> {
     this.queries.push({ sql, named, rowLimit });
     return this.queryOutcome;
+  }
+
+  /** Every change sent to the Engine adapter; each row changes one row unless a test sets `changeOutcome`. */
+  changes: Change[] = [];
+  changeOutcome?: ChangeOutcome;
+
+  async change(change: Change): Promise<ChangeOutcome> {
+    this.changes.push(change);
+    return this.changeOutcome ?? { kind: "ok", statements: change.rows.map(() => ({ sql: "", rows: 1, ms: 0 })) };
   }
 }
 

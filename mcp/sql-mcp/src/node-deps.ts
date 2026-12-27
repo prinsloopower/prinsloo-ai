@@ -1,7 +1,7 @@
 import { parse as parseConnectionString } from "@tediousjs/connection-string";
 import mssql from "mssql";
 import type { Deps } from "./app.js";
-import { value, type RuntimeVariables } from "./config.js";
+import { readTier, value, type PermissionTier, type RuntimeVariables } from "./config.js";
 import type { Database } from "./engine/database.js";
 import { classifyMssqlError, MSSQL_VALUE_LIMITS } from "./engine/mssql.js";
 import { mssqlQueryEngine } from "./engine/mssql-query-engine.js";
@@ -14,6 +14,8 @@ export type MssqlConnection = mssql.config;
 export interface NodeSettings {
   connection: MssqlConnection;
   publicUrl: string;
+  /** The tier MS SQL Server's account check holds the account to. */
+  tier: PermissionTier;
 }
 
 export type NodeSettingsResult = { ok: true; settings: NodeSettings } | { ok: false; variable: string };
@@ -57,10 +59,9 @@ export function readNodeSettings(env: RuntimeVariables): NodeSettingsResult {
   if (!connection) return { ok: false, variable: "DATABASE_URL" };
   const publicUrl = value(env, "PUBLIC_URL");
   if (!publicUrl) return { ok: false, variable: "PUBLIC_URL" };
-  // MS SQL Server's Database account check allows the read-only tier's grants alone.
-  const tier = value(env, "PERMISSION_TIER") ?? "read-only";
-  if (tier !== "read-only") return { ok: false, variable: "PERMISSION_TIER" };
-  return { ok: true, settings: { connection, publicUrl } };
+  const tier = readTier(env);
+  if (!tier) return { ok: false, variable: "PERMISSION_TIER" };
+  return { ok: true, settings: { connection, publicUrl, tier } };
 }
 
 /** The port to listen on, or undefined when `PORT` is not an integer from 1 to 65535. */
@@ -75,9 +76,9 @@ export function readPort(env: RuntimeVariables): number | undefined {
  * The app's dependencies on Node, read from the environment once, at process start. Every fetch
  * the app makes, to the Client ID Metadata Document and the Identity provider, is guarded.
  */
-export function nodeDeps(env: RuntimeVariables, makeDatabase?: (connection: MssqlConnection) => Database, opts: { resolve?: Resolve } = {}): Deps {
+export function nodeDeps(env: RuntimeVariables, makeDatabase?: (connection: MssqlConnection, tier: PermissionTier) => Database, opts: { resolve?: Resolve } = {}): Deps {
   const settings = readNodeSettings(env);
-  const database = settings.ok && makeDatabase ? makeDatabase(settings.settings.connection) : undefined;
+  const database = settings.ok && makeDatabase ? makeDatabase(settings.settings.connection, settings.settings.tier) : undefined;
   return {
     ping: async () => database?.ping(),
     env,

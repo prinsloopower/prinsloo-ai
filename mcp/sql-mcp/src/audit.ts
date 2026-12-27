@@ -56,17 +56,25 @@ export function writeAudit(record: AuditRecord): void {
   let requestText = typeof record.requestText === "string" ? record.requestText : null;
   let shortened = false;
   if (requestText !== null && requestText.length > REQUEST_TEXT_MAX) {
-    requestText = `${requestText.slice(0, REQUEST_TEXT_MAX)}…[cut]`;
+    requestText = `${requestText.slice(0, REQUEST_TEXT_MAX)}${CUT}`;
     shortened = true;
   }
-  // Inputs as received: strings bounded, numbers and booleans as they are, anything else left out.
+  // Inputs as received: strings bounded, numbers and booleans as they are. A Change tool's rows keep each
+  // name bounded and each value whole, until the record is over the line cap: see below.
+  const bound = (name: string) => {
+    shortened ||= name.length > INPUT_MAX;
+    return name.length > INPUT_MAX ? `${name.slice(0, INPUT_MAX)}${CUT}` : name;
+  };
+  const copy = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(copy) : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [bound(k), copy(x)])) : v;
   const inputs: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record.inputs)) {
     if (typeof value === "string") {
-      inputs[key] = value.length > INPUT_MAX ? `${value.slice(0, INPUT_MAX)}…[cut]` : value;
-      shortened ||= value.length > INPUT_MAX;
+      inputs[key] = bound(value);
     } else if (typeof value === "number" || typeof value === "boolean") {
       inputs[key] = value;
+    } else if (value !== null && typeof value === "object") {
+      inputs[key] = copy(value);
     }
   }
   const statements = (record.statements ?? []).map((s) => ({ ...s }));
@@ -89,19 +97,67 @@ export function writeAudit(record: AuditRecord): void {
       duration_ms: Math.max(0, record.ended - record.started),
       shortened,
     });
-  // Over the line cap, the longest SQL string is cut, again if need be, until the record fits.
-  const sqlStrings = () => [
+  // Over the line cap, the longest strings are cut first: every SQL string and input value longer than one
+  // limit is cut to it, the limit being the longest that lets the record fit, or nothing but the marker.
+  const values: { text: string; set: (v: string) => void }[] = [];
+  const collect = (holder: Record<string, unknown> | unknown[], depth: number) => {
+    for (const [k, v] of Object.entries(holder)) {
+      if (typeof v === "string" && depth > 0) values.push({ text: v, set: (s: string) => ((holder as Record<string, unknown>)[k] = s) });
+      else if (v !== null && typeof v === "object") collect(v as Record<string, unknown>, depth + 1);
+    }
+  };
+  collect(inputs, 0);
+  const cuttable = [
     ...statements.map((s) => ({ text: s.sql, set: (v: string) => (s.sql = v) })),
     ...(submittedSql === undefined ? [] : [{ text: submittedSql, set: (v: string) => (submittedSql = v) }]),
+    ...values,
   ];
   let line = build();
-  while (bytes(line) > LINE_MAX) {
-    const longest = sqlStrings().sort((a, b) => b.text.length - a.text.length)[0];
-    if (!longest || longest.text.length <= CUT.length) break;
-    const body = longest.text.endsWith(CUT) ? longest.text.slice(0, -CUT.length) : longest.text;
-    longest.set(body.slice(0, Math.max(0, body.length - (bytes(line) - LINE_MAX) - CUT.length)) + CUT);
+  const excess = () => bytes(line) - LINE_MAX;
+  if (excess() > 0 && cuttable.some((s) => s.text.length > CUT.length)) {
     shortened = true;
-    line = build();
+    const lengths = cuttable.map((s) => s.text.length).sort((a, b) => b - a);
+    // Cutting a string to the limit saves at least its length past the limit, less 2 bytes for the marker's "…".
+    // So the limit comes from the lengths in one pass, and serialising the record again only confirms it.
+    const limitFor = (over: number) => {
+      let total = 0;
+      for (let k = 1; k <= lengths.length; k++) {
+        total += lengths[k - 1]!;
+        const limit = Math.floor((total - over) / k) - 2;
+        if (limit >= Math.max(lengths[k] ?? 0, CUT.length)) return Math.min(limit, lengths[k - 1]! - 1);
+      }
+      return CUT.length;
+    };
+    const cutTo = (limit: number) => {
+      for (const s of cuttable) s.set(s.text.length > limit ? s.text.slice(0, limit - CUT.length) + CUT : s.text);
+      line = build();
+    };
+    let limit = limitFor(excess());
+    cutTo(limit);
+    while (excess() > 0 && limit > CUT.length) {
+      limit = Math.max(CUT.length, limit - Math.ceil(excess() / lengths.filter((n) => n > limit).length));
+      cutTo(limit);
+    }
+  }
+  // Names and numbers are never cut, so a wide call can stay over the cap: its last rows or keys are then left out,
+  // whole, and counted in one marker that ends the list, longest list first. The outcome and the Statements stay.
+  for (const list of Object.values(inputs).filter((v): v is unknown[] => Array.isArray(v)).sort((a, b) => b.length - a.length)) {
+    if (excess() <= 0) break;
+    shortened = true;
+    const all = list.slice();
+    const sizes = all.map((item) => bytes(JSON.stringify(item)) + 1);
+    const marker = (n: number) => `…[cut: ${n} more]`;
+    const keep = (n: number) => {
+      list.splice(0, list.length, ...all.slice(0, n), marker(all.length - n));
+      line = build();
+    };
+    // Each row left out saves its own bytes and its comma; the marker costs its own.
+    let kept = all.length;
+    let saved = 0;
+    const over = excess();
+    while (kept > 0 && saved - bytes(JSON.stringify(marker(all.length - kept))) - 1 < over) saved += sizes[--kept]!;
+    keep(kept);
+    while (excess() > 0 && kept > 0) keep(--kept);
   }
   console.log(line);
 }
