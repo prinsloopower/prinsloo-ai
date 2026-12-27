@@ -8,6 +8,8 @@ Keys come from the deployment secret (`SERVER_SECRET`, environments.md) through 
 
 Four entities are not domain terms: the OAuth values a stateless authorization server needs (Client registration, Authorization request, Authorization code, Refresh token). They exist to serve ADR-004, not as product concepts (D-050).
 
+Amended 2026-12-26 by D-205: the Audit record's `query` inputs and `rows` (D-082), `submitted_sql` for every unsent query (D-089), and the `unsafe_account` Refusal class (D-078), answering Q-030, Q-033 and Q-056.
+
 Amended 2026-12-12 by D-169: the Conversation token and Created objects are marked as deferred, here and in the Audit record.
 
 Amended 2026-11-07 by D-117 and D-122: the Allow-list's MS SQL Server statement is `HAS_PERMS_BY_NAME` per column, with `QUOTENAME`. Column types are shown by name only when built in, with MS SQL Server's lengths in characters.
@@ -150,14 +152,14 @@ One JSON line per Tool call on standard output (ADR-013). The top-level `type` i
 | staff | object | `{sub, name, iss}` from Sign-in |
 | request_text | string | as received, never redacted (R-011); at most 4,000 characters (operations.md) |
 | tool | string | the MCP tool name |
-| inputs | object | the tool's inputs other than `request_text` and `conversation`, with values redacted when Redaction is on (D-028) |
+| inputs | object | the tool's inputs other than `request_text` and `conversation`, with values redacted when Redaction is on (D-028). `{}` for `query`, whose SQL is in `statements` or `submitted_sql` (D-082) |
 | conversation_objs | array | the Created objects the presented Conversation token named; names only. Always empty until creating a table ships (D-169) |
-| statements | array | `{sql, rows, ms}` per Statement sent, with `sql` redacted when Redaction is on; Server statements excluded (D-026) |
-| submitted_sql | string | for a refused Agent-written query only, redacted when Redaction is on |
+| statements | array | `{sql, rows, ms}` per Statement sent, with `sql` redacted when Redaction is on; Server statements excluded (D-026). For `query`, `rows` is the count returned to the Agent (D-082) |
+| submitted_sql | string | for an Agent-written query that was not sent, whether refused or ended before sending (D-089), redacted when Redaction is on |
 | outcome | object | `{kind: "ok" \| "refusal" \| "database_error", row_count, cut_short, reason_class, reason}` |
 | duration_ms | integer | arrival to response |
 | shortened | boolean | `true` if the record exceeded 64 KiB and was cut: the longest SQL strings and input values first, each ending with `…[cut]`, then, when that is not enough, a Change tool's last rows or keys, left out whole and counted in one marker, `…[cut: N more]` (S-010) |
 
-`reason_class` is one of `hidden_object`, `query_check`, `tier`, `boundary`, `invalid_input` for a Refusal, and `permission`, `constraint`, `timeout`, `connection`, `other` for a Database error. `reason` is the text the Agent was given, which is already free of Hidden object names (D-005).
+`reason_class` is one of `hidden_object`, `query_check`, `tier`, `boundary`, `invalid_input`, `unsafe_account` (D-078) for a Refusal, and `permission`, `constraint`, `timeout`, `connection`, `other` for a Database error. `reason` is the text the Agent was given, which is already free of Hidden object names (D-005).
 Retention: whatever the Host log facility keeps, set by the Operator's own policy (D-052). The Server sets none. When a Staff member leaves, their records stay for that period. Deleting a person's records is the Operator's task, done in the Host log facility.
 Migration: new. Adding a field leaves `v` unchanged. Renaming or removing one raises `v`, and the Security material lists each version's fields.

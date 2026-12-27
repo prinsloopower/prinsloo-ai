@@ -53,7 +53,7 @@ Consequence: S-010's slice-spec and build take the per-tier tool list from this 
 
 ### gap — ADR-007 and the Visibility resolver present the Conversation token as live this iteration
 Evidence: adr.md, ADR-007: "This is the Server's answer to Q-014, so D-039's deferral is not triggered." D-039 is superseded by D-169, which defers R-016 regardless. ADR-007 also says "The tools that read or act on Created objects take it as an optional input". components.md, Visibility resolver, traces R-016 and J-006 and adds "the Created objects in the verified Conversation token (ADR-007)", with no deferral note. D-169 keeps this design, but neither place says it waits for a later iteration.
-Consequence: S-010's slice-spec, which writes the write tools' input schemas and the resolver's inputs, has nothing here saying not to add the optional Conversation token input to insert, update and delete, and can spec and test token handling that no slice this iteration delivers.
+Consequence: S-010's slice-spec, which writes the Change tools' input schemas and the resolver's inputs, has nothing here saying not to add the optional Conversation token input to insert, update and delete, and can spec and test token handling that no slice this iteration delivers.
 
 Checklist:
 1. Choices inherited without a decision: the amendment names no new technology. No finding.

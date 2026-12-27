@@ -19,8 +19,8 @@ The Server settings are `ENGINE`, `DATABASE_URL`/`HYPERDRIVE`, `IDP_*`, `PERMISS
 | variable | purpose | example | secret | source |
 |---|---|---|---|---|
 | ENGINE | which Engine the Database runs; must match the runtime (D-063) | `postgres` on Workers, `mssql` on Azure | no | Wrangler `vars`; Bicep parameter |
-| HYPERDRIVE | Hyperdrive binding to the Database (Cloudflare only) | binding to config `eb6eadef…` | the binding no; the connection string inside it yes | `wrangler hyperdrive create`, then `hyperdrive` in `wrangler.jsonc`. Locally, `wrangler dev` uses that block's `localConnectionString` (the Docker Database on port 55432) and never the remote Database |
-| DATABASE_URL | MS SQL Server connection string (Azure only), in ADO form, for a contained SQL-authenticated user in an Azure SQL Database (security.md). The adapter's 5-second connect limit overrides any `Connect Timeout` in it. Every service tier is supported. On a serverless database with auto-pause, the first connection after a pause can take longer than 5 seconds, so that Tool call ends as a Database error of class `connection` and the next one succeeds. One such error stays under the Database-errors alert's threshold. The Deployment kit says so, and suggests turning auto-pause off where that matters (D-123) | `Server=tcp:sales.database.windows.net,1433;Database=sales;User Id=sqlmcp;Password=…;Encrypt=true` | yes | Azure Key Vault, as a Key Vault reference in the Container App (stage 2) |
+| HYPERDRIVE | Hyperdrive binding to the Database (Cloudflare only) | binding to config `eb6eadef…` | the binding no; the connection string inside it yes | created through Cloudflare's Hyperdrive API with query caching disabled, so a revoked grant or an unsafe account is seen on the next Tool call (D-079). The password goes only in the request body, never on a command line, because Wrangler's own command takes it as an argument (D-103). `npm run setup` does both. Then `hyperdrive` in `wrangler.jsonc`. Locally, `wrangler dev` uses that block's `localConnectionString` (the Docker Database on port 55432) and never the remote Database |
+| DATABASE_URL | MS SQL Server connection string (Azure only), in ADO form, for a contained SQL-authenticated user in an Azure SQL Database (security.md). The adapter's 5-second connect limit overrides any `Connect Timeout` in it. The connection is always encrypted with the certificate checked, so `Encrypt` set to anything other than `true`, `yes`, `mandatory` or `strict` (in any letter case), or `TrustServerCertificate=true`, is a configuration error (D-129, security.md). Every service tier is supported. On a serverless database with auto-pause, Tool calls end as Database errors of class `connection` while the database wakes, which took 44 seconds on `mcp-test`. The `connection` sentence therefore tells the Agent that a paused database may be waking, and to wait a minute and try once more (D-183). A few such errors stay under the Database-errors alert's threshold. The Deployment kit says so, and suggests turning auto-pause off where that matters (D-123, D-183) | `Server=tcp:sales.database.windows.net,1433;Database=sales;User Id=sqlmcp;Password=…;Encrypt=true` | yes | Azure Key Vault, as a Key Vault reference in the Container App (stage 2) |
 | VERSION_METADATA | the deployed Worker version's id, which `initialize` adds to the package version (Cloudflare only). Containers report the package version alone (D-114) | binding | no | `version_metadata` in `wrangler.jsonc` |
 | IDP_ISSUER | the Identity provider's issuer URL; its `/.well-known/openid-configuration` is fetched | `https://login.microsoftonline.com/<tenant>/v2.0` | no | Wrangler `vars`; template parameter |
 | IDP_CLIENT_ID | the Server's OpenID Connect client ID at the Identity provider | `6f1c…` | no | the Operator's app registration at the Identity provider |
@@ -38,6 +38,8 @@ The Server settings are `ENGINE`, `DATABASE_URL`/`HYPERDRIVE`, `IDP_*`, `PERMISS
 The Database account named by `HYPERDRIVE` or `DATABASE_URL` is dedicated to the Server. The Database administrator grants it SELECT on exactly the tables and columns the Agent may read, and that grant is the Allow-list (D-074). While the account fails ADR-006's check, every Tool call answers 503 (D-077). The project test Database uses a dedicated role, `sqlmcp_reader`, never Supabase's `postgres` (D-077).
 
 Never set in any environment: a variable that widens a Server setting from the request side, because none exists (R-017). `.dev.vars`, the local secrets file, is gitignored.
+
+Amended 2026-12-26 by D-205: Hyperdrive is created with caching disabled, through the API (D-079, D-103, Q-030); `DATABASE_URL` cannot turn off encryption or the certificate check (D-129, Q-043); and a paused serverless database answers `connection` until it wakes (D-183).
 
 Amended 2026-11-07 by D-113, D-114, D-117 and D-120:
 - the MS SQL Server test Deployment's resources;
@@ -66,7 +68,7 @@ The project test Deployment, given a Cloudflare account:
 
 ```
 npx wrangler login
-npx wrangler hyperdrive create <name> --connection-string="<session-pooler URI>"   # put the ID in wrangler.jsonc
+# Hyperdrive and IDP_CLIENT_SECRET: not runnable as written; see Q-059
 npx wrangler secret put SERVER_SECRET
 npm run deploy
 npm run smoke -- https://<worker>.workers.dev

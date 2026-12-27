@@ -38,23 +38,23 @@
     },
     "prd": {
       "status": "approved",
-      "rework": 2,
+      "rework": 3,
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-10-21T11:49:54+00:00",
-        "quote": "Approve the amended discovery, journeys, domain model, PRD, architecture, system spec and slices, confirm D-077, and commit."
+        "at": "2026-12-26T23:37:28+00:00",
+        "quote": "Yes, approve all three and confirm D-208"
       },
-      "hash": "sha256:e5202a7e4b5ba529"
+      "hash": "sha256:1d7d20ccbb6c5d28"
     },
     "design": {
       "status": "approved",
-      "hash": "sha256:31b3a67441c0e6c9",
+      "hash": "sha256:5d3f42a09bf588c4",
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-12-12T18:42:57+00:00",
-        "quote": "Yes, approve all three, confirm D-135, and commit"
+        "at": "2026-12-26T23:37:29+00:00",
+        "quote": "Go with your recommendation for all five"
       }
     },
     "architecture": {
@@ -63,21 +63,21 @@
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-12-12T18:42:58+00:00",
-        "quote": "Yes, approve all three, confirm D-135, and commit"
+        "at": "2026-12-26T23:37:30+00:00",
+        "quote": "Go with your recommendation for all five"
       },
-      "hash": "sha256:1858cf4a436c3cc8"
+      "hash": "sha256:31679f9c9f5579a8"
     },
     "system-spec": {
       "status": "approved",
-      "rework": 2,
+      "rework": 3,
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-12-12T18:42:58+00:00",
-        "quote": "Yes, approve all three, confirm D-135, and commit"
+        "at": "2026-12-26T23:37:31+00:00",
+        "quote": "Yes, approve all three and confirm D-208"
       },
-      "hash": "sha256:03857af282f6ac97"
+      "hash": "sha256:cf1ab01fe19a815a"
     },
     "slices": {
       "status": "approved",
@@ -85,10 +85,10 @@
       "gate": {
         "result": "pass",
         "by": "human",
-        "at": "2026-12-14T03:31:43+00:00",
-        "quote": "Yes, approve all four"
+        "at": "2026-12-26T23:37:32+00:00",
+        "quote": "Yes, approve all three and confirm D-208"
       },
-      "hash": "sha256:142da3462a8d0deb"
+      "hash": "sha256:52020c1a2270aa0e"
     },
     "retro": {
       "status": "approved",
@@ -689,6 +689,5 @@
   ],
   "blocked_on": null,
   "open_questions": [],
-  "phase": null,
-  "phase_paused_s": 226
+  "phase": null
 }

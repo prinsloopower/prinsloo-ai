@@ -164,3 +164,110 @@ Evidence:
 
 Cost: Q-007 has blocked nothing for two iterations.
 Candidate change: close Q-007 as "no metric this release" by a D-###, at the next PRD revision.
+
+# Iteration 3 — 2026-12-26
+
+The work since iteration 2's retro and the improve gate of 2026-10-23:
+- S-003 to S-010, S-013 and S-014 were specified, built, reviewed, deployed and verified.
+- S-011 and S-012 were retired (D-168, D-169, D-204).
+- The system spec was amended twice (D-121 to D-124, D-135), and the backlog once (D-168 to D-170).
+
+Figures come from `metrics.jsonl` lines 62 to 231: 170 gate lines, which the script still labels iteration 1 (Q-028). Finding counts come from:
+- the `defects_found` field, which P3 made read the Verdict line;
+- the `Critique findings` sections in the slice specs;
+- every `docs/slices/*/review.md`;
+- git history, where a review file was rewritten for each round (S-007, S-008, S-014).
+
+## Each critique round found a deeper layer
+Evidence:
+- Slice-spec: 41 gate lines for 11 slices (12 fail, 17 hold, 12 pass) recorded 157 blockers and gaps. S-006 took 9 rounds (f14 h6 h5 h3 f2 h5 h3 h1 p0).
+- Code review: 54 gate lines (13 fail, 26 hold, 15 pass) recorded 202 blockers and gaps. S-009 took 12 rounds, S-014 10 and S-005 9.
+- S-006's spec critique found MS SQL Server's privilege routes a few at a time:
+  - Gate 1 found four of D-077's routes untested, and D-081's bypassing-role routes unchecked.
+  - Gate 4 found the self-granted bypass routes (`securityadmin`, `ALTER ANY SERVER ROLE`, `IMPERSONATE`).
+  - Gate 5 found schema `ALTER`, `ALTER ANY SCHEMA`, `db_ddladmin` and `TAKE OWNERSHIP`.
+  - Gate 6 found server-level ownership untested.
+- This is the same engine-semantics layering that iteration 2 recorded for PostgreSQL and iteration 1 for OAuth. P7 proposed a checklist item for it, and it was declined.
+
+Cost: 95 of the 170 gate lines are spec critiques or code reviews, each a fresh-context run, and later review rounds used two reviewers. Spec size grew with the rounds: S-003's spec is 71 KB and S-007's 74 KB, against 17 KB for S-002.
+Candidate change: this is the third occurrence. Before proposing another checklist item, `improve` should find out why P7 was declined. In all three iterations, the late-round findings were the engine's own rules (privilege routes, type printing, ownership). They were enumerated one gate at a time, not once from the engine's documentation.
+
+## A hold is resolved by fixing every finding
+Evidence:
+- `decisions.md` quotes the product owner resolving a hold with "Fix all, then re-critique" or a close variant at least 20 times. Examples: "Fix all, then a seventh check", "Yes, fix all four and run the eighth review", "yes, fix them all".
+- One finding was left on purpose (D-176). In the other resolutions, every finding was fixed, nits included, and a new round followed.
+- Since P4, holds do not count as rework, so S-009's 12 review rounds show `rework_count` 1.
+
+Cost: 43 of the 95 critique and review lines are holds. A hold is meant to stop for a human decision on each finding, but here it worked as a fail with a confirmation step. The rework figure no longer shows it.
+Candidate change: none yet. This is the first iteration in which holds outnumber fails. If it recurs, consider two changes: record a hold as a fail when the human dismisses none of its findings, or leave nits out of the re-review.
+
+## The live check caught what the gates could not
+Evidence: four reviews were reopened after a pass, each by a live run.
+- S-007: Azure SQL Database names the statistics' database by an internal ID, so live joins and GROUP BY were refused (D-166). Review rounds 4 and 5 followed the pass.
+- S-009: the first real Cloudflare export showed that Workers Logs leaves out empty fields (D-193). It led to round 6 after round 5's pass, and to rounds 9 and 10 after round 8's.
+- S-014: a live run failed the deploy gate. Review round 8 then failed with a blocker, after round 7 had passed.
+- S-008: the timed Azure trial failed (Q-055), and a whole new slice, S-014, came out of it.
+
+Cost: 9 review rounds and one slice. Also, S-010's live tier runs used the code from before review, and the change tiers were not run again on the reviewed code (verification/S-010.md).
+Candidate change: none yet. In both occurrences, what the live run found was a property of the platform, not of the code, and no code review could have seen it. If it recurs, consider running the live check before the code review rather than after it.
+
+## Upstream corrections cascade into re-gates
+Evidence:
+- Two system-spec amendments and one backlog amendment produced 18 gate lines for upstream phases: system-spec 8, slices 7, architecture 2, design 1. The backlog amendment re-gated design, architecture and system spec in one approval ("Yes, approve all three").
+- Q-030 and Q-033, wording owed since 2026-10-21 and 2026-10-25, are still open after three system-spec revisions. So are Q-038, Q-042, Q-043, Q-052 and Q-056, which are the same kind.
+- S-010's review rework edited `docs/domain-model.md` directly, adding a Change tool entry at the product owner's request (854794e, a5ef8fb). No domain gate line was recorded, and the domain artifact's gate is still the one from 2026-10-21.
+- `next` on 2026-12-26 reports prd, design, architecture, system-spec and slices STALE because their upstream changed, and still answers `iteration-complete`. It also reports that the slice backlog now uses "write tool", a name the domain edit rejected.
+
+Cost: the gated documents are behind on at least seven open wording questions. The one upstream edit made inside a slice left five gated phases stale, and nothing routed them back to a gate. P1 removed the risk of losing declared slices, but the cascade is still being avoided.
+Candidate change: this is the third occurrence, and iteration 2's candidate still stands: an erratum amendment that edits a gated document without staling its dependants, when the edit traces to an approved D-###. The domain-model edit shows that the workaround is already in use, with no record of it.
+
+## Duration measures the calendar, not the work
+Evidence: 117 of the 170 lines have no duration. Two lines hold 93.3 h of the 121.4 h measured: S-006's build at 71.9 h, and S-003's first spec fail at 21.4 h. The median is 611 s. No metrics line records time paused by `wait`.
+Cost: a single phase's figure can still swamp an iteration's total.
+Candidate change: none new, because P5 was declined in favour of `wait`. If `wait` is being called, its paused time should show on the line. If it is not, `wait` is not in use.
+
+## What nobody decided
+Evidence:
+- 45 `D-###` read `Decided by: model`.
+  - 15 carry a `Confirmed:` field with the product owner's words.
+  - 4 read `Decided by: model, confirmed by human`.
+  - The other 26 (D-092 to D-163, and D-197, among them) have confirmation in neither form, and some only in prose.
+- All ten verifications passed, and none lists outstanding model decisions. S-010's lists only open questions.
+
+Cost: the register says "confirmed" in three different ways, and the contract defines none of them. No script can count what is outstanding, so the blocking gate's rule of listing unconfirmed decisions is not applied.
+Candidate change: this is the third occurrence. Give confirmation one form that the lint can read, and have it list the unconfirmed decisions at each blocking gate.
+
+## What stayed open
+Evidence:
+- Q-007 (the cost of the analyst queue) has been open since discovery, through three iterations, and blocks nothing.
+- Q-028 (opening a second iteration) has been open since iteration 2. Every metrics line is still labelled iteration 1, and `retro` has stayed approved since 2026-10-21.
+- Q-039 (the trial by someone new, the outside walkthrough and the tagged release) blocks the release.
+- Q-053 is answered only in part: no slice checks the load and latency targets.
+- Q-015, Q-024, Q-027, Q-029, Q-040, Q-044, Q-050, Q-057 and Q-058 block nothing.
+
+Cost: Q-007 and Q-028 have each been raised by two retros and are still open. Because of Q-028, every reader of the metrics has to work out where iterations start and end from git.
+Candidate change: close Q-007 by a D-### at the next PRD revision, as iteration 2 said. Q-028 needs a process change, which is for `improve`.
+
+## A slice the backlog dropped stays in state
+Evidence: after S-010 was verified, `next` offered a spec for S-011, which D-168 had retired, with S-012 waiting behind it. D-204 added `sdlc_lint.py retire`, but only to this repository's copy of the script. That copy is now 1,334 lines, and the installed plugin's is 1,293.
+Cost: the iteration could not complete without a process change. The script the pipeline runs and the plugin's copy, which `init` lays down, now differ.
+Candidate change: none yet; this is the first occurrence. D-204 leaves the question of moving the command into the plugin to `improve`, and that is the human's decision to make, not a recurrence.
+
+## The lint slows as the record grows
+Evidence: on 2026-12-26, one `sdlc_lint.py next` call took 18 min 27 s of wall clock to answer (an earlier call was stopped after 3 minutes). The cause is `test_body`:
+- For each of about 620 test names in the slice specs' `Verified by:` lines, it walks the whole tree with `rglob("*")`.
+- The walk includes `node_modules` (18,137 files), which is skipped only after it has been listed.
+
+Cost: the command the pipeline runs at every step now takes minutes, and it gets slower with every test a slice adds.
+Candidate change: none yet; this is the first occurrence. The fix is mechanical: build the list of test files once per run, and prune `node_modules` during the walk instead of after it.
+
+## The October changes held
+Evidence:
+- P3: `defects_found` records 359 blockers and gaps this iteration, against 0 on every earlier line.
+- P4: holds leave `rework_count` alone.
+- P6: 213 of the 832 red records name the mutation they used.
+- P8: S-006 passed its secrets in an env file and S-013 in temp files that were then deleted, never as command arguments.
+- All three amendments left gate lines. Iteration 2's amendment left none.
+
+Cost: none. This is recorded so that `improve` reads the headings these changes answered as closed, not as quiet.
+Candidate change: none.

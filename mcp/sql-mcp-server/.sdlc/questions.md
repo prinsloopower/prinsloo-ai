@@ -147,6 +147,7 @@ Raised by: slice-spec (S-002) | Blocks: nothing; apply at the next revision of t
 - security.md or data-model.md: the error-class mapping and fixed sentences, and which refusals are Tool calls (D-080).
 - ADR-006, security.md and data-model.md: the account check's membership, `CREATEROLE` and `session_user` cases; ownership through any membership; `user-defined` column types; and Boundary exclusions ignoring letter case (D-081).
 These are left out of the gated documents for now because editing them re-gates the slice list, and that clears the declared slice (S-002) from the pipeline state (Q-028, reflections).
+Partly answered 2026-12-26 by D-205: the data-model.md, environments.md and security.md items are applied. Still owed: the domain model's Typed tool item, and ADR-006's wording.
 
 ## Q-031 — Does the D-077 account check cover roles the account can switch to?
 Raised by: code-review (S-002) | Blocks: slice-spec for S-003 (Agent-written SQL runs as this account)
@@ -170,6 +171,7 @@ Raised by: slice-spec (S-003) | Blocks: nothing; apply at the next revision of t
 - ADR-005 and security.md: the PostgreSQL parser package is `@libpg-query/parser` 17.x, because the plain `libpg-query` package has no `normalize`. Its WebAssembly is about 2.0 MB, not 1 MB.
 These are left out of the gated documents for the reason Q-030 gives.
 Product owner, 2026-10-25: batch with Q-030 at the next system-spec revision. D-084's security.md edit is made now; the rest of this list waits.
+Partly answered 2026-12-26 by D-205: the security.md and data-model.md items, and the parser package in security.md, are applied. Still owed: the domain model's Database error item (D-090), and ADR-005's parser package.
 
 ## Q-034 — Should Agent-written queries read enum, domain and other user-defined-type columns?
 Raised by: slice-spec (S-003) | Blocks: nothing; affects R-006 and R-012
@@ -207,6 +209,7 @@ Raised by: slice-spec (S-005) | Blocks: nothing; apply at the next revision of e
 - **operations.md's configuration table** gives the project test Deployment's log retention as 7 days on a paid plan. Its account is on Free, and S-003's T-012 measured 6 to 9 days.
 - **operations.md's release model** describes tags and CI that do not exist yet. D-104 says what Operators deploy until they do.
 These are left out of the gated documents for now, because editing them re-gates the slice backlog (Q-028).
+Partly answered 2026-12-26 by D-205: operations.md's bundle row, log retention and release model are applied, and the slice backlog's S-005 line already reads "outside the hour". Still owed: ADR-005's consequence.
 
 ## Q-039 — What the release still owes before it ships: the PRD's trial by an engineer new to the project, its walkthrough by an outside reviewer, and a tagged release
 Raised by: slice-spec (S-005) | Blocks: the release
@@ -238,10 +241,12 @@ Answered by the system-spec amendment of 2026-11-07 (D-121, D-122). An external 
 ## Q-042 — The slice backlog's S-006 entry says no firewall rule is added
 Raised by: slice-spec (S-006) | Blocks: nothing
 The slice backlog's S-006 entry says the `mcp-test` defaults are measured "so no firewall rule is added (D-125)", and that they are read in the portal's query editor. D-127 and D-128 amend this: two `sqlcmd` sessions, each through a client-IP rule removed when it ends. The wording should change at the backlog's next revision.
+Answered 2026-12-26 by D-205: the slice backlog's S-006 entry now describes the two `sqlcmd` sessions (D-127, D-128).
 
 ## Q-043 — The system spec does not state the Database connection's TLS rule
 Raised by: slice-spec (S-006) | Blocks: nothing; D-129 decides it for S-006 and S-013
 security.md and environments.md give `Encrypt=true` only in an example. D-129 makes encryption and certificate checking mandatory on MS SQL Server, with no setting to turn the check off. The rule should be added to security.md's Secrets or connection rules and environments.md's `DATABASE_URL` row at the next system-spec revision. It should also say whether PostgreSQL through Hyperdrive needs a matching rule.
+Partly answered 2026-12-26 by D-205: security.md and environments.md now state MS SQL Server's rule (D-129). Still open: whether PostgreSQL through Hyperdrive needs a matching rule.
 
 ## Q-044 — At connect time, tedious keeps no error number, so the code decides the class
 Raised by: build (S-006, T-007) | Blocks: nothing; every connect-time number the spec lists is `connection`, as `ELOGIN` is
@@ -292,6 +297,7 @@ Answered by D-139: the deploy runs D-139's four-step check against `sql-mcp:loca
 Raised by: review (S-006) | Blocks: nothing
 D-131 has the container's fetch guard also refuse `0.0.0.0/8`, `240.0.0.0/4` and `::`, and the shipped Security material now states the wider list. security.md's Fetches rule still lists only loopback, RFC 1918, link-local, CGNAT, ULA and multicast. Should the system spec be amended to match, as Q-043 asks for TLS?
 Answered by D-143: yes, at the system spec's next revision.
+Applied 2026-12-26 by D-205: security.md's Fetches rule lists D-131's ranges.
 
 ## Q-050 — Does an Audit record over 16 KiB reach Log Analytics as one row?
 Raised by: slice-spec (S-007) | Blocks: nothing; affects J-008 on Azure
@@ -325,6 +331,7 @@ Answered by the product owner, 2026-12-13: the setup command, with a Claude skil
 ## Q-056 — Cloudflare now keeps Workers Logs 7 days on every plan; should the system spec say so?
 Raised by: build (S-009, T-001) | Blocks: nothing
 operations.md says Workers Logs keeps 3 days on the Free plan and 7 on Paid, checked 2026-10-18. Cloudflare's documentation, read 2026-12-19, gives 7 days and no shorter period for Free, and says Free stops taking in logs at a daily allowance, so a busy day could lose Audit records. Longer periods are planned but not available. S-009 corrects the README, the Cloudflare guide and the Security material. operations.md needs the same change in its Host log retention row and in its list of Workers Logs limits. In the same amendment, data-model.md's Audit record should add `unsafe_account` to `reason_class`, and say that `submitted_sql` is also kept when a query fails before it is sent, as the code does. The same row says Log Analytics accepts 30 to 730 days, so that a policy needing less cannot be met on Azure. Those are the limits of the workspace's setting, which the template uses. Microsoft's documentation, read 2026-12-19, lets a table keep records from 4 days to 12 years. The list of Workers Logs limits also says sampling starts above 5 billion log lines a day: Cloudflare's documentation, read 2026-12-20, gives 5 TB a day for each account on Workers Paid, shared with its other logs and traces, then sampling for the rest of the UTC day. Should the system spec be amended at its next re-gate?
+Answered 2026-12-26 by D-205: operations.md and data-model.md are amended as this question lists.
 
 ## Q-057 — Should an over-long Audit record also cut its Typed tool input values?
 Raised by: slice-spec (S-010) | Blocks: nothing
@@ -332,3 +339,9 @@ data-model.md says a record over 64 KiB has "the longest SQL strings" cut. A wri
 ## Q-058 — Should the Azure setup command manage a write tier's grants?
 Raised by: build (S-010, T-011) | Blocks: nothing in S-010
 On Azure, setup's `apply` brings the Database account's grants to its plan: `SELECT` on the chosen tables, `SHOWPLAN`, and nothing else. Any `INSERT`, `UPDATE` or `DELETE` the Database administrator granted for a write tier is planned as a revoke. The plan shows each revoke before it runs, and a Deployment left with `SELECT` alone fails safe: its write tools answer a permission error. S-010's spec does not cover setup, so S-010 only documents it: the operator guide says a later `apply` plans to revoke the write grants, and to grant them again after it, in the order the guide gives. Should setup take the tier and plan the grants each tier needs, in MS SQL Server's order, in a later slice?
+
+## Q-059 — How is the project test Deployment re-created from a clean checkout?
+Raised by: system-spec re-gate (D-207) | Blocks: nothing; the Deployment exists, and nobody has run this sequence from a clean checkout
+environments.md's sequence for the project test Deployment cannot be run as written. Its Hyperdrive step is a pointer, not a command, and it never sets `IDP_CLIENT_SECRET`, without which every MCP request answers 401 and `/authorize` 503 (D-017). Whoever writes the runnable sequence must:
+- create the Hyperdrive config through Cloudflare's API with caching disabled (D-079), with the Database password only in the request body, never on a command line (D-103). `npm run setup` does this, but writes `wrangler.<worker>.jsonc`, not the project's `wrangler.jsonc`;
+- set `IDP_CLIENT_SECRET` and the other `IDP_*` values, as well as `SERVER_SECRET`.

@@ -4,6 +4,8 @@
 
 A release is a git tag `vX.Y.Z`. CI builds two artifacts from it: the Worker bundle, and the container image tagged `X.Y.Z` and with the commit SHA (ADR-002). The registry is chosen in PRD sequencing step 5, the first step that builds the image. A release ships only if `npm test`, `npm run typecheck` and the smoke test against the project test Deployment all pass.
 
+Neither the tag nor CI exists yet. Until the first release is tagged, Operators deploy from a clone of the default branch, and upgrade with `git pull` and a redeploy. A commit that changes a token's `v` says so in its message (D-104). The tagged release is owed before the release ships (Q-039).
+
 | cloud | deploy | rollback |
 |---|---|---|
 | Cloudflare | `npm run deploy` (Wrangler). Settings are `vars` in `wrangler.jsonc`, secrets come from `wrangler secret put` | `npx wrangler rollback <version-id>`. Wrangler prints the version ID on every deploy, and `npx wrangler deployments list` shows past ones |
@@ -25,12 +27,12 @@ After every deploy, the Operator runs `npm run smoke -- <url>`. The Deployment k
 | BOUNDARY | the sample Database's schemas | `{"schemas":["sqlmcp_test"]}` on both test Deployments (D-060, D-065) | unset: no exclusion, the grants alone decide (D-075) |
 | Database account | a local role with test grants | `sqlmcp_reader`, granted only on `sqlmcp_test` (D-077) | a dedicated account the Database administrator grants; never a role that bypasses grants |
 | IDP_ISSUER | a test provider, or unset to exercise D-017 | the product owner's Entra ID tenant (D-073) | the organisation's provider |
-| Host log retention | n/a | Workers Logs: 7 days (paid plan) | Operator's own policy (D-052). On Azure, the Bicep template takes it as a required parameter with no default, so the choice cannot be skipped. Log Analytics accepts 30 to 730 days, so an Azure Operator whose policy needs less than 30 days cannot meet it on the Host. On Cloudflare, Workers Logs keeps 3 days on the Free plan and 7 on Paid, and the period cannot be changed |
+| Host log retention | n/a | Workers Logs: 7 days. The account is on Workers Free, and S-003's T-012 measured 6 to 9 days | Operator's own policy (D-052). On Azure, the Bicep template takes it as a required parameter with no default, so the choice cannot be skipped. The template sets the workspace's retention, which accepts 30 to 730 days, so an Azure Operator whose policy needs less than 30 days cannot meet it with the template. Log Analytics also lets a single table keep records from 4 days to 12 years, which the template does not set (Microsoft docs, read 2026-12-19). On Cloudflare, Workers Logs keeps 7 days on every plan, and the period cannot be changed |
 
-**Workers Logs limits that bear on Audit records** (Cloudflare docs, checked 2026-10-18):
-- Retention is fixed at 3 days (Free) or 7 days (Paid). An Operator whose policy needs longer cannot meet it on Cloudflare while keeping records on the Host. Logpush and tail Workers both move records off it, which D-006 forbids. With PostgreSQL served only from Cloudflare (D-063), such an Operator has no supported PostgreSQL Deployment this iteration. The Security material and the Deployment kit both say so.
+**Workers Logs limits that bear on Audit records** (Cloudflare docs, read 2026-12-19, 2026-12-20 and 2026-12-26):
+- Retention is fixed at 7 days on every plan. Workers Free ingests at most 0.5 GB of logs per account per day, shared with the account's other Workers. Once that is used, it stops taking in logs until 00:00 UTC, so a busy day can lose Audit records. This is one reason the Deployment kit recommends Workers Paid (D-101). An Operator whose policy needs longer cannot meet it on Cloudflare while keeping records on the Host. Logpush and tail Workers both move records off it, which D-006 forbids. With PostgreSQL served only from Cloudflare (D-063), such an Operator has no supported PostgreSQL Deployment this iteration. The Security material and the Deployment kit both say so.
 - A log line over 256 KB is cut. The Audit record's own 64 KiB cap stays below that.
-- Above 5 billion log lines per account per day, Workers Logs keeps a 1% sample. Expected volume is far below this, but on an account shared with busy Workers, Audit records could be dropped without trace. The Deployment kit tells Cloudflare Operators to watch the account's daily volume.
+- On Workers Paid, an account may send 5 TB of logs a day, shared with its other logs and traces. Past that, Workers Logs samples for the rest of the UTC day. Expected volume is far below this, but on an account shared with busy Workers, Audit records could be dropped without trace. The Deployment kit tells Cloudflare Operators to watch the account's daily volume.
 
 ## Monitoring, and what calls a human
 
@@ -64,7 +66,7 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 | Statement execution | none from the Server (D-003). The Database's own settings and the platform's limits apply: Workers allow 30 s of CPU per request by default, though waiting on the Database is not CPU time; Azure Container Apps ingress ends a request after 240 s, which cannot be configured | Database error, `timeout`, or a dropped connection the AI tool reports |
 | Rate | none (D-057) | — |
 | Workers plan for a Permission tier above `read-only` | Workers Paid (D-202). Free allows about 10 ms of CPU per request, and cutting the widest Change tool call's Audit record takes about 14 ms | the Cloudflare guide says so; the Server does not check the plan |
-| Worker bundle | under 10 MiB gzipped (Workers paid plan). Fitting the free plan is not promised (ADR-005). Currently 218 KiB | the release build fails |
+| Worker bundle | under 3 MiB gzipped, Workers Free's limit, because the Deployment kit supports Free (D-101). 595.70 KiB gzipped at S-004's deploy, with the PostgreSQL parser's WebAssembly | the release build fails, once one exists (D-104, Q-039) |
 
 ### Expected volume and targets
 
@@ -75,6 +77,14 @@ These are the sizes the release test harness checks one Deployment against:
 - `/healthz` p95 at most 500 ms, including one Database round trip.
 
 Beyond this, an organisation runs more Deployments (ADR-012). On Azure, the Container App runs 1 replica by default, and the Bicep template allows up to 3, scaling at 70% CPU.
+
+Amended 2026-12-26 by D-205, answering Q-038's operations items and Q-056:
+- the release model until the first tag (D-104);
+- the Worker bundle limit is Workers Free's (D-101);
+- Workers Logs keeps 7 days on every plan, Free has a daily allowance, and Paid samples past 5 TB a day;
+- Log Analytics' table-level retention.
+
+The Workers Paid row for the write tiers was added by S-010's review rework (D-202), and is gated with this amendment.
 
 Amended 2026-12-12 by D-169: the Conversation token limit is marked as deferred.
 

@@ -1733,3 +1733,37 @@ Rationale: after S-010 was verified, `next` offered a spec for S-011, which D-16
 - **S-011 is retired by D-168 and S-012 by D-169.** Their IDs are not reused.
 - **The change is to this repository's copy of the script,** `.sdlc/scripts/sdlc_lint.py`, which is the one the pipeline runs. The plugin's copy, from which `init` lays it down, is unchanged; carrying the command there is for `improve`.
 Alternatives rejected: editing `state.json` by hand (the pipeline's rule forbids it, and nothing would record why); declaring S-011 again in the backlog to build nothing (a slice with no Delivers line).
+
+## D-205 — The five stale upstream artifacts are brought current and re-gated
+Decided by: human | Date: 2026-12-26 | Phase: system-spec (amendment)
+Rationale: S-010's review rework edited the domain model (the Change tool term, D-201, D-202) and the system spec (the Audit record cut, Workers Paid for the write tiers) after their gates. That left the PRD, design, architecture, system spec and slice backlog stale. The PRD's 2026-12-11 amendment (D-169, D-170) and the backlog's 2026-12-19 amendment (D-188, D-189) had also never been gated. The product owner chose the recommendation for each ("Go with your recommendation for all five"):
+- **PRD:** a full re-gate, unchanged, so that its 2026-12-11 amendment is reviewed.
+- **Design:** passed without a critique, because nothing in its note is affected.
+- **Architecture:** one rejected name fixed (`overview.md`, "write tools" to "Change tools"), then passed without a critique.
+- **System spec:** the wording owed by earlier slices is applied, then a full re-gate. That covers Q-030's and Q-033's system-spec items, Q-038's operations items, Q-043's MS SQL Server rule, Q-049 (D-143), Q-056, and D-151's Redaction wording.
+- **Slice backlog:** "write tool" becomes "Change tool", and S-006's line follows D-127 and D-128 (Q-042). Then a full re-gate.
+
+Out of scope, and still owed:
+- the domain model's items in Q-030 and Q-033;
+- the ADR items in Q-030, Q-033 and Q-038 (ADR-005, ADR-006);
+- J-009's order (Q-052);
+- Q-043's PostgreSQL question;
+- D-167's 16 KB Azure cap, which is not built yet.
+
+None of those five artifacts is edited by this amendment. The domain model's own post-gate edits are not re-gated here.
+Alternatives rejected: re-gating all five without critique (two of them hold content no critic has seen); leaving them stale on the record (every later slice would be specified against documents known to be behind); reverting S-010's upstream edits (S-010's code and tests rely on them).
+
+## D-206 — The PRD's sign-in metric names Entra ID; Google is Out
+Decided by: human | Date: 2026-12-26 | Phase: prd (re-gate for D-205)
+Rationale: the PRD re-gate held on one gap. The sign-in metric measured "each supported Identity provider (Q-006)". Q-006's answer, D-048, names Entra ID and Google, but D-073 and D-189 then dropped Google. The product owner chose to fix it ("Fix it (Recommended)"): the metric names Entra ID as the one supported provider, Scope gains an Out line for Google, and Q-006 leaves the PRD's Open list.
+Alternatives rejected: dismissing the gap on the record, which would leave the release check (Q-039) reading a metric that points at a Google sign-in run nobody will make.
+
+## D-207 — The project test Deployment's clean-checkout sequence is deferred (Q-059)
+Decided by: human | Date: 2026-12-26 | Phase: system-spec (re-gate for D-205)
+Rationale: the system-spec re-gate's second round held on one gap: environments.md's sequence for the project test Deployment cannot be run as written. The Deployment exists, and nobody has run the sequence from a clean checkout. The product owner chose to defer it ("Defer with a Q (Recommended)"). Q-059 records the gap and the rules any rewrite must keep (D-079, D-103, D-017).
+Alternatives rejected: writing the API call and the missing secret step now, which would put untested commands into a gated document.
+
+## D-208 — Correction to D-206: Entra ID is the one tested Identity provider, not the one supported
+Decided by: model, confirmed by human ("Yes, approve all three and confirm D-208", 2026-12-26) | Date: 2026-12-26 | Phase: prd (re-gate for D-205, round 2)
+Rationale: the PRD's round-2 critique failed D-206's wording. D-206 called Entra ID "the one supported provider" and put "Google as an Identity provider" Out, but D-073 and D-189 drop only the Google test run: any OpenID Connect provider that publishes discovery is still accepted, and the README and the Security material say so. The PRD now says "the one tested Identity provider", and its Out line covers testing Sign-in with Google only. This corrects D-206's rationale, which reads "the one supported provider", without changing what the product owner chose there, which was to fix the gap.
+Alternatives rejected: editing D-206 in place (the register is append-only).

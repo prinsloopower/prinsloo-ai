@@ -18,16 +18,18 @@ Organised by R-014's four questions, the shape the Security material also takes;
 
 These carry forward the architecture's Integrations rows.
 
-- **Client ID Metadata Document.** The `client_id` must be an `https://` URL on port 443, with a path and no fragment, userinfo or query. The fetch follows no redirects, sends no cookies or credentials, gives up after 3 seconds, and reads at most 16 KiB. The response must be `application/json`, and its `client_id` must equal the URL. On containers, the connection is refused unless every resolved address is public, checked at connect time so a DNS answer cannot change between check and use. A host written as an IP literal is checked against the same list: no loopback, RFC 1918, link-local (including 169.254.169.254), CGNAT, ULA or multicast addresses. On Workers the platform's own egress applies, and private ranges are not reachable. Any failure ends the registration with `invalid_client`, saying the document could not be fetched.
+- **Client ID Metadata Document.** The `client_id` must be an `https://` URL on port 443, with a path and no fragment, userinfo or query. The fetch follows no redirects, sends no cookies or credentials, gives up after 3 seconds, and reads at most 16 KiB. The response must be `application/json`, and its `client_id` must equal the URL. On containers, the connection is refused unless every resolved address is public, checked at connect time so a DNS answer cannot change between check and use. A host written as an IP literal is checked against the same list: no loopback, RFC 1918, link-local (including 169.254.169.254), CGNAT, ULA, multicast, unspecified (`0.0.0.0/8`, `::`) or reserved (`240.0.0.0/4`) addresses. An IPv4-mapped IPv6 address is judged by the IPv4 rules, in the lookup and as a literal (D-131, D-143). On Workers the platform's own egress applies, and private ranges are not reachable. Any failure ends the registration with `invalid_client`, saying the document could not be fetched.
 - **Identity provider.** Discovery, keys and token calls each give up after 5 seconds. Discovery and keys are cached per isolate or process for 10 minutes. A key ID not in the cache causes one refetch, at most once a minute. Any failure tells the Staff member that the Identity provider named by `IDP_ISSUER` did not answer.
-- **Database.** Connecting gives up after 5 seconds. Statements get no Server-side time limit (D-003).
+- **Database.** Connecting gives up after 5 seconds. Statements get no Server-side time limit (D-003). On MS SQL Server the connection is always encrypted, and the server's certificate is checked against the runtime's trusted CAs. A `DATABASE_URL` that sets `Encrypt` to anything other than `true`, `yes`, `mandatory` or `strict` (in any letter case), or `TrustServerCertificate` to true, is a configuration error naming `DATABASE_URL`, so no setting turns the check off (D-129). Whether PostgreSQL through Hyperdrive needs a matching rule is still open (Q-043).
 
 ## What the Agent can see
 
 | rule | enforced in |
 |---|---|
-| The Visible objects for a Tool call are the Allow-list, read from the Database account's grants at that moment, intersected with the Boundary (none when unset, D-075), less system schemas and tables the account owns, plus, once creating a table ships (D-169), the Created objects in a Conversation token signed for this Staff member and this Deployment (ADR-006) | Visibility resolver, and the Database itself, which refuses what is not granted |
+| The Visible objects for a Tool call are the Allow-list, read from the Database account's grants at that moment, intersected with the Boundary (none when unset, D-075), less system schemas and tables the account owns (on PostgreSQL, tables owned by any role it is a member of, with or without inherited rights, D-081), plus, once creating a table ships (D-169), the Created objects in a Conversation token signed for this Staff member and this Deployment (ADR-006) | Visibility resolver, and the Database itself, which refuses what is not granted |
 | A Tool call made while the Database account fails ADR-006's check answers 503. Sign-in, `/healthz` and metadata keep answering, and `/healthz` reports `database: unsafe` (D-077). The check per Engine is below | Visibility resolver, on every Tool call |
+| Boundary exclusions match ignoring letter case, and included schemas match exactly, so a mistake in the Boundary hides rather than reveals (D-081) | Visibility resolver |
+| A Deployment whose settings are invalid answers before any MCP method is dispatched. That is not a Tool call, and it leaves no Audit record, only a `config_invalid` line. An unsafe Database account is found inside the Tool call's own catalog Server statement, so that call is refused with `unsafe_account` and audited (D-078, D-080) | Runtime adapter; Visibility resolver |
 | Nothing the AI tool sends affects what is visible: there is no Allow-list in the URL, a header or a tool input | MCP endpoint |
 | Every name the Agent receives — tool descriptions, results, Refusals, Database errors — comes from the Visibility resolver's list for that Tool call | Visibility resolver, MCP endpoint |
 | A Database error's message is rebuilt from its `reason_class` and the Visible objects it names. The driver's text is never passed through, because rebuilding is easier to prove free of Hidden object names than scrubbing is (D-005) | Engine adapter |
@@ -38,7 +40,12 @@ These carry forward the architecture's Integrations rows.
 
 The check runs in the catalog Server statement on every Tool call, and in `/healthz` (D-077).
 
-**PostgreSQL** refuses the routes D-077 and D-081 list.
+**PostgreSQL** refuses the account if (D-077, D-081):
+- it is a member, with or without inherited rights, of any role that is a superuser, has `BYPASSRLS`, or is or reaches `pg_read_all_data` or `pg_write_all_data`;
+- it has `CREATEROLE`;
+- the `session_user` it connected as is a superuser, even when `current_user` is not.
+
+Each case is judged for `session_user`, the login role, whose memberships include `current_user`'s, because the login role can always `SET ROLE` back to itself. Each is a route by which `SET ROLE` or `RESET ROLE` reaches every table.
 
 **MS SQL Server** passes the account only if everything it holds is on the list below (D-122, D-123). Anything not listed refuses it, so a route nobody thought of is refused too.
 
@@ -78,9 +85,21 @@ The check runs in the catalog Server statement on every Tool call, and in `/heal
 
 An account that holds less than its list still passes. So to raise a tier, the Operator redeploys before the Database administrator grants; to lower one, the Database administrator revokes before the Operator redeploys. On MS SQL Server this order replaces J-009's (Q-052). The tier test matrix's account holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the test tables, and nothing wider such as `ALTER` or `CONTROL`, which no tier's list admits. It is therefore refused on MS SQL Server at `read-only` and `read-write`, and passes at `read-write-delete` and `full`. On PostgreSQL it passes at every tier, and the tier alone holds.
 
-Once creating a table ships, `full` will also need `CREATE TABLE` and a schema the account owns for its Created objects (D-076, Q-029, D-169). S-010 builds these lists, with their tests. Until S-010 ships, a Deployment above `read-only` on MS SQL Server is refused at start-up, as an invalid `PERMISSION_TIER`.
+Once creating a table ships, `full` will also need `CREATE TABLE` and a schema the account owns for its Created objects (D-076, Q-029, D-169). S-010 built these lists, with their tests.
 
 **Defaults are measured.** Before it is built, the first slice that builds this check runs it against the account a Database administrator would make, on SQL Server 2022 and on the project's Azure SQL Database (D-113). It records every row `public` holds by default. A default it finds that is not covered here is added by amendment, with its test, before the check ships. The list is widened only here. `DENY` rows never refuse the account, because they only narrow it. The data-model.md Allow-list then reads what the `SELECT` grants reach. This check supersedes the MS SQL Server routes in D-077, D-117 and D-120, every one of which also fails it.
+
+### Database error classes
+
+A Database error gets one `reason_class`, and the Agent gets that class's fixed sentence from D-080, ending with the Audit record's reference. The `connection` sentence is D-183's, which says a paused database may be waking. On MS SQL Server the error number decides, and the driver code only when there is no number (D-080; the numbers as S-006 built them).
+
+| class | PostgreSQL | MS SQL Server |
+|---|---|---|
+| `connection` | SQLSTATE class `08`, or a socket or TLS failure before any reply | 18456, 4060, 40613, 40615, 40532, 40197, 40501, 40549, 10928, 10929; with no number, `ESOCKET`, `ECONNCLOSED`, `ELOGIN`, `ETIMEOUT` |
+| `timeout` | `57014`, `57P01`–`57P05` | 1222 |
+| `permission` | `42501` | 229, 230, 262 |
+| `constraint` | class `23` | 547, 2601, 2627, 515 |
+| `other` | anything else, and a fault in the Server's own work during a Tool call (D-090) | the same |
 
 ## What it can run
 
@@ -109,6 +128,16 @@ ADR-005 places this list here. A construct not listed is refused.
 
 Every other function is refused, including `nextval`, `pg_sleep`, `set_config`, `current_setting`, `dblink*`, `lo_*`, `pg_read_*` and every user-defined function (D-038). A slice that needs a function not listed adds it to this table and to the Query check's tests together.
 
+The Agent's SQL can never name a user-defined function, operator or cast target. Two things the Database administrator configured still run inside its read-only transaction, as their owners wrote them: row-level security policies on a Visible table and the functions they call (D-083), and casts already defined on a Visible column's user-defined type, with domain `CHECK` constraints (D-085). They are treated like grants, and the Security material tells reviewers to review them with the grants.
+
+### Query check: names and types on PostgreSQL
+
+- **Pinned `search_path`.** The query runs with `search_path` pinned to `pg_catalog`. Every table is schema-qualified, and every column is qualified with its table or alias. `NATURAL` and `USING` joins are refused (D-082).
+- **Types.** Casts and typed literals may name only an allow-list of built-in types, with no array types. `reg*` casts, and schema-qualified functions, operators and types outside `pg_catalog`, are refused (D-082).
+- **Unreadable columns.** A column cannot be read when its type reaches a `reg*` type or a composite, through domains, arrays, ranges, multiranges or composite fields, at any depth. Columns of other user-defined types, enums and domains included, can be read (D-085).
+- **Tables read under a grant.** Partitions, inheritance children, and the tables a row-level security policy reads are read under the named table's grant, so the plan check accepts them even outside the Boundary (D-082).
+- **Plan-step failures.** Anything the plan step refuses is a Refusal, never a Database error, because nothing was sent: `query_check`, or `hidden_object` when the plan reads a relation it cannot account for, with one shared sentence (D-082).
+
 ## What is logged
 
 **Logged:** one Audit record per Tool call (data-model.md). Separately, operational lines with `"type":"op"`: configuration errors, Identity provider and metadata-fetch failures, and start-up. These name the event, the variable or host involved, and the Tool call `id` if there is one.
@@ -120,7 +149,7 @@ Every other function is refused, including `nextval`, `pg_sleep`, `set_config`, 
 - the driver's own error text, which can name Hidden objects (D-005);
 - with Redaction on, literals in SQL and in Typed tool inputs (D-007, D-028).
 
-**Redaction rule.** SQL is redacted by the Engine's parser: every literal becomes `?`, and identifiers and keywords stay. On PostgreSQL this uses `libpg-query`'s normalise. On MS SQL Server it uses the `node-sql-parser` AST. SQL that does not parse is logged as `<unparsed: N chars>` and nothing more. Typed tool input values become `"<redacted>"`, keys stay, and Object names stay because they are identifiers. `request_text` is never redacted (R-011).
+**Redaction rule.** SQL is redacted by the Engine's parser: every literal becomes `?`, and identifiers and keywords stay. On PostgreSQL this uses `normalize` from `@libpg-query/parser` 17.x, because the plain `libpg-query` package has none. Its `$n` placeholders are written as `?`, and its output is used only for a single SELECT whose normalised text holds no literal (D-082). On MS SQL Server it uses the Server's own T-SQL lexer, the one the Query check parses with (D-151). SQL that does not parse, or cannot be redacted, is logged as `<unparsed: N chars>` and nothing more, where N counts UTF-16 code units (D-082, D-089). Typed tool input values become `"<redacted>"`, keys stay, and Object names stay because they are identifiers. `request_text` is never redacted (R-011).
 
 **Outside the Server's control.** The Host platform keeps its own request logs. Workers Logs and Azure Container Apps' ingress and console logs record each request's URL, so the connector URL appears there even for blocked calls that leave no Audit record (D-056).
 
@@ -144,6 +173,14 @@ Every other function is refused, including `nextval`, `pg_sleep`, `set_config`, 
 - D-056: the platform's own request logs hold connector URLs.
 - D-057: the Server applies no rate limit. A flood of unauthenticated calls, or of `/register` and metadata fetches, costs the Operator compute but stores nothing and reaches no Database.
 - Already on record: results reach the AI provider (D-036), and Request text cannot be verified (ADR-011).
+
+Amended 2026-12-26 by D-205: the wording owed to S-002, S-003, S-006 and S-007 (Q-030, Q-033, Q-043, Q-049, D-151):
+- the PostgreSQL account check's cases, ownership through membership, and the Boundary's letter case;
+- which refusals are Tool calls, and the Database error classes;
+- the trusted policies and casts, and the Query check's PostgreSQL name and type rules;
+- the Redaction rule's parsers;
+- the fetch guard's extra ranges;
+- MS SQL Server's TLS rule.
 
 Amended 2026-12-12 by D-171: on MS SQL Server the Database account check's list is per tier.
 
@@ -224,3 +261,107 @@ Hold resolved by the product owner, 2026-12-12: "Strict, go with your recommenda
 Third check, 2026-12-12, by the same critic: the gap is resolved. Two nits, the matrix account's exact grants and J-009's opposite order, are fixed in that paragraph and raised as Q-052.
 
 Verdict: pass (0 blockers, 0 gaps, 2 nits)
+
+## Critique findings — system-spec, 2026-12-26
+
+A fresh critic reviewed the whole spec, with most attention on three things: S-010's ungated edits (D-200 to D-202), D-205's amendment, and the domain model's new "Change tool" term. Each statement D-205 changed was checked against the decision it cites and against `src/`. Every one of them holds: the Audit record's `inputs`, `rows`, `submitted_sql` and `unsafe_account` (`src/audit.ts`, `src/tools/query.ts`), the Database error classes (`src/engine/postgres.ts`, `src/engine/mssql.ts`), the PostgreSQL account check, the Boundary's letter case, the fetch guard's ranges (`src/node-fetch.ts`), MS SQL Server's TLS rule, and the Redaction parsers. The `shortened` cut and the Workers Paid row match D-200 to D-202 and the code. The spec uses "Change tool" as the domain model defines it, and nowhere uses its rejected name. The lint's restatement finding on the Conversation entry is known and is not repeated here.
+
+### blocker — environments.md still says the next Tool call after a serverless pause succeeds, which D-183 found false
+Evidence: environments.md, `DATABASE_URL` row: "the first connection after a pause can take longer than 5 seconds, so that Tool call ends as a Database error of class `connection` and the next one succeeds." D-183 (human, 2026-12-17) measured two calls 7 seconds apart that both failed, with the database awake 44 seconds later. It says "D-123's note, that the next call succeeds, was wrong", and that "environments.md says so at its next revision". D-205 is that revision. It does not apply D-183, and D-183 is not in D-205's "still owed" list. Since D-183, the Server's `connection` sentence tells the Agent to "wait a minute, then try once more" (`src/tools/answer.ts`), and the spec does not say so.
+Consequence: any later slice-spec or Security material written from environments.md will treat one failed call as the whole cost of a pause. It will then encode a retry-at-once expectation and the "one such error" alert reasoning, both of which the code and D-183 have already replaced.
+
+### gap — the project test Deployment's setup sequence creates Hyperdrive with caching on, against the row D-205 amended
+Evidence: environments.md, "From a clean checkout": `npx wrangler hyperdrive create <name> --connection-string="<session-pooler URI>"`, with no flag that disables caching. The `HYPERDRIVE` row, as amended by D-205, says the config is created "with query caching disabled … (D-079)". The same command also puts the Database password on a command line, which D-103 rejected for the Operator's setup.
+Consequence: anyone who recreates the project test Deployment from this sequence gets a config that caches reads for 60 s. The deploy phase's visibility and account-check runs would then miss a revoke or an unsafe role for up to a minute, which D-079 exists to prevent.
+
+### gap — security.md still says MS SQL Server refuses write tiers until S-010 ships, and S-010 has shipped
+Evidence: security.md, "At higher tiers": "S-010 builds these lists, with their tests. Until S-010 ships, a Deployment above `read-only` on MS SQL Server is refused at start-up, as an invalid `PERMISSION_TIER`." S-010 was verified (commit db2c91b). `readTier` accepts all four tiers (`src/config.ts`), and `accountCheckSql` builds each tier's list (`src/engine/mssql.ts`). This is slice-level detail that is now out of date (checklist item 10).
+Consequence: a later slice-spec that reads this paragraph without checking the pipeline state will treat MS SQL Server write tiers as unsupported. It could then re-specify a start-up refusal, or leave out MS SQL Server write cases.
+
+### gap — Workers Free's daily log allowance has no number
+Evidence: operations.md, Workers Logs limits: "Workers Free also stops taking in logs once the account's daily allowance is used, so a busy day can lose Audit records." No figure is given. The project test Deployment runs on Workers Free (Host log retention row), and the expected volume is "1 per second sustained", about 86,400 Audit records a day before operational lines. S-009's fourth walkthrough also lists "the size of the daily allowance" as not settled.
+Consequence: the release test harness's volume runs, and the audit check that counts every record, may run on Free at a volume that uses up the allowance. A missing record would then read as a Server fault. Separately, the Deployment kit cannot tell a Free Operator at what volume Audit records start to drop (checklist item 8).
+
+### nit — `shortened` is set in two cases its definition leaves out
+Evidence: data-model.md: "`true` if the record exceeded 64 KiB and was cut". `src/audit.ts` also sets it when `request_text` is over 4,000 characters and when an input string or row key over 128 characters is bounded, whatever the record's size.
+Consequence: an audit consumer built from data-model.md would read `shortened` as "this record was over 64 KiB".
+
+### nit — `Encrypt` other than true is not exactly what the code refuses
+Evidence: security.md and environments.md say "`Encrypt` to anything but true" is a configuration error. `src/node-deps.ts` accepts `true`, `yes`, `mandatory` and `strict`, ignoring case.
+Consequence: a test written from the spec that expects `Encrypt=yes` to be refused would fail against correct code.
+
+### nit — the Statement execution row gives only Workers Paid's CPU limit
+Evidence: operations.md, Limits: "Workers allow 30 s of CPU per request by default". The row added by D-202 says "Free allows about 10 ms", and the bundle row now supports Free (D-101).
+Consequence: a reader of the Statement execution row alone would assume 30 s on every plan.
+
+### nit — the clean-checkout status says the local sequence was never run
+Evidence: environments.md: "nobody has run either sequence from a clean checkout … `.dev.vars.example` does not exist either". S-001's T-010 ran the local sequence from a fresh clone on 2026-10-19, and `.dev.vars.example` exists.
+Consequence: a new contributor or slice-spec repeats D-059's work, or distrusts a sequence that has been run.
+
+### nit — the Cloudflare deploy row describes the project's own path, not the Operator's
+Evidence: operations.md, Deployment: "`npm run deploy` (Wrangler). Settings are `vars` in `wrangler.jsonc`". The new paragraph beside it says what Operators do until the first tag. Operators' copy has no `deploy` script (D-112), and they use `npm run setup -- deploy` with `wrangler.<worker>.jsonc` (D-103).
+Consequence: the release work that Q-039 owes could build its CI and release notes around a command that Operators do not have.
+
+Checklist:
+1. Entities nobody named: no entity was added. "Change tool" is a domain term, not an entity, and the spec uses it as the domain model defines it. No finding.
+2. Fields that decide policy: `shortened`'s cut follows D-200 to D-202, and `unsafe_account` follows D-078. No field encodes a rule that no requirement or decision states. The `shortened` definition is narrower than the code (nit).
+3. Deletion and retention: unchanged. The Audit record's retention is the Host's (D-052), with Workers Logs' and Log Analytics' limits now current. No finding.
+4. Migrations against existing data: none. The new `reason_class` value and the wider `submitted_sql` leave `v` at 1, as the Migration rule allows. No finding.
+5. Variables with no source: every variable has a source, and every secret is marked. The password on the Hyperdrive command line is part of the gap on the setup sequence.
+6. Setup never run: the sequences exist as commands. Their status is out of date (nit), and the remote sequence contradicts D-079 (gap).
+7. Rules enforced only at the edge: the new rows name the Runtime adapter and the Visibility resolver, both server-side. Workers Paid for the write tiers is enforced only by the guide, which D-202 accepts with its alternatives rejected. No finding.
+8. Adjectives where numbers belong: Workers Free's daily allowance (gap). The rest carry numbers.
+9. Logging: the never-logged list stands. The Change tools' inputs follow Redaction (`changeInputs`). No finding.
+10. Slice-level detail: security.md's "Until S-010 ships" (gap). The tier test matrix and the citations of S-003, S-004 and S-006 were accepted at earlier gates and are still true.
+
+Verdict: fail (1 blocker, 3 gaps, 5 nits)
+
+Revision, 2026-12-26, after this fail. The blocker and all three gaps are fixed:
+- **blocker:** environments.md's `DATABASE_URL` row now follows D-183. A paused serverless database answers `connection` until it wakes, 44 seconds on `mcp-test`, and the sentence tells the Agent to wait a minute and try once more. security.md's error classes name D-183's sentence.
+- **gap, Hyperdrive:** the `HYPERDRIVE` row and the project test Deployment's sequence create the config through Cloudflare's API with caching disabled, with the password only in the request body, as `npm run setup` does (D-079, D-103).
+- **gap, higher tiers:** the "Until S-010 ships" sentence is removed, and the paragraph says S-010 built the lists.
+- **gap, Workers Free:** operations.md gives the allowance, 0.5 GB of logs per account per day, after which ingestion stops until 00:00 UTC (Cloudflare docs, read 2026-12-26).
+- **nit, `Encrypt`:** security.md and environments.md list the accepted values (`true`, `yes`, `mandatory`, `strict`, in any letter case), as `src/node-deps.ts` has them.
+
+The other four nits are left as they are.
+
+## Critique findings — system-spec, 2026-12-26, round 2
+
+A fresh critic checked each round-1 finding against the decision it cites and against the code. Then it reviewed the whole spec against the checklist, with most attention on the text D-205 added.
+
+Round-1 findings:
+- **blocker, D-183: resolved.** environments.md's `DATABASE_URL` row now says Tool calls end as `connection` while the database wakes (44 seconds on `mcp-test`), and that the sentence tells the Agent to wait a minute and try once more. This matches D-183 and `src/tools/answer.ts` line 23. security.md's error classes name D-183's sentence. `deploy/azure/operating.md` says the same, so "The Deployment kit says so" holds.
+- **gap, Hyperdrive caching: resolved as far as D-079 goes.** The `HYPERDRIVE` row now says the config is created through the API with caching disabled and the password only in the request body (D-079, D-103). That matches `deploy/cloudflare/lib/cloudflare.ts`, where `createHyperdrive` and `updateHyperdrive` both send `caching: { disabled: true }`. The clean-checkout sequence no longer creates the config with caching on. Its replacement step is not a command (gap below).
+- **gap, "Until S-010 ships": resolved.** The paragraph now reads "S-010 built these lists, with their tests". `readTier` (`src/config.ts`) accepts all four tiers.
+- **gap, Workers Free allowance: resolved.** operations.md gives 0.5 GB per account per day, with ingestion stopping until 00:00 UTC. The figure matches Cloudflare's Workers Logs page, read again today, which also gives 5 TB on Paid, 7 days' retention and the 256 KB line cap.
+- **nit, `Encrypt`: resolved** against `src/node-deps.ts`.
+
+The D-205 text re-checked against `src/`: the MS SQL Server error numbers and driver codes match `BY_NUMBER` and `CONNECTION_CODES` in `src/engine/mssql.ts`. The PostgreSQL classes match `classifyPostgresError` in `src/engine/postgres.ts`.
+
+### gap — the project test Deployment's clean-checkout sequence is no longer runnable as commands
+Evidence: environments.md, "From a clean checkout", the project test Deployment block. The Hyperdrive step is now a comment: "# Hyperdrive: create the config through Cloudflare's API with caching disabled, as npm run setup does (D-079, D-103); put the ID in wrangler.jsonc". It gives no endpoint, request body or credential source. `npm run setup` cannot stand in for it, because setup writes `wrangler.<worker>.jsonc`, never the project's `wrangler.jsonc` (D-103). The same block sets `SERVER_SECRET` but never `IDP_CLIENT_SECRET`. That secret is also a Wrangler secret (`wrangler.jsonc` line 29), and without it every MCP request gets 401 and `/authorize` answers 503 (D-017). Nothing on record defers either point: D-059 covers only the local sequence.
+Consequence: anyone who recreates the project test Deployment from this sequence, for example in a deploy phase or after losing the Cloudflare account, writes the API call themselves. The easy way to write it is `curl --data '{…"password":…}'`, which puts the password on a command line, the exact thing D-103 rejected. Leaving out `caching.disabled` brings back D-079's 60-second staleness. Without `IDP_CLIENT_SECRET`, the Deployment comes up with no working Sign-in. Checklist item 6 asks for the sequence as commands, and this step is not one.
+
+### nit — "A few such errors" where the alert threshold is a number
+Evidence: environments.md, `DATABASE_URL`: "A few such errors stay under the Database-errors alert's threshold". operations.md sets that threshold at more than 10 `connection` or `timeout` errors within 5 minutes.
+Consequence: the Deployment kit's wording for Operators cannot say when a pause will start to trigger the alert, for example with several Staff members asking during the 44 seconds the database takes to wake.
+
+### nit — `TrustServerCertificate` is refused for more than `true`
+Evidence: security.md and environments.md say a `DATABASE_URL` setting "`TrustServerCertificate` to true" is a configuration error. `src/node-deps.ts` accepts only `false` and `no`, ignoring case, and refuses every other value, `yes` included.
+Consequence: a test written from the spec that expects `TrustServerCertificate=yes`, or an unrecognised value, to be accepted would fail against correct code. This is the same pattern as round 1's `Encrypt` nit.
+
+Checklist:
+1. Entities nobody named: no entity added or renamed. The four OAuth values are covered by D-050. "Change tool" is used as the domain model defines it. No finding.
+2. Fields that decide policy: no new field. `unsafe_account`, `submitted_sql`, `inputs` and `rows` follow D-078, D-089 and D-082. `shortened`'s narrow definition is round 1's nit. No finding.
+3. Deletion and retention: unchanged. Each entity has a retention answer. The Audit record's retention is the Host's (D-052), with Workers Logs' 7 days and Free's daily allowance now given as numbers. No finding.
+4. Migrations against existing data: none added. The new `reason_class` value leaves `v` at 1, as the Migration rule allows. No finding.
+5. Variables with no source: every variable has a source, and every secret is marked. The `HYPERDRIVE` row now keeps the password off command lines. No finding.
+6. Setup never run: the status is stated, and its out-of-date wording is round 1's nit. The project test Deployment's sequence has a step that is not a command and omits `IDP_CLIENT_SECRET` (gap).
+7. Rules enforced only at the edge: every rule names a server-side component. The `DATABASE_URL` TLS rule is enforced in the Node adapter's settings parser. No finding.
+8. Adjectives where numbers belong: the Workers Free allowance now has a number. "A few such errors" (nit). No other finding.
+9. Logging: the never-logged list stands and names every token and secret. The Redaction parsers match D-082 and D-151. No finding.
+10. Slice-level detail: the "Until S-010 ships" sentence is gone. "S-010 built these lists" records history rather than planned work. No finding.
+
+Verdict: hold (0 blockers, 1 gap, 2 nits)
+
+Hold resolved by the product owner, 2026-12-26: "Defer with a Q (Recommended)" (D-207). The clean-checkout sequence for the project test Deployment is deferred on the record as Q-059. The sequence names Q-059 at the Hyperdrive step, and Q-059 states the rules for re-creating the Deployment. The two nits are left as they are.

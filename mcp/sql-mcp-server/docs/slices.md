@@ -34,7 +34,7 @@ After: S-003
 Delivers: the product owner, acting as a Staff member, runs the published container image on their own machine against MS SQL Server 2022 in Docker, and adds it to Claude Code, which can reach a local server. They sign in through Entra ID and ask which tables they may query. They get exactly what the Database account is granted, inside the Boundary, as S-002 gives on Cloudflare. Each question leaves one Audit record on the container's standard output, naming them. An account that holds anything past the read-only list is refused. This is how the image is checked, not a supported way for Staff members to use it (D-064). Claude and ChatGPT cannot reach it yet, because nothing runs on Azure, and it reads no rows.
 Traces: J-002, J-003, R-002, R-003, R-009, R-010
 After: S-002
-First build of the Node runtime adapter and the container image, published to GHCR (D-115). Adds MS SQL Server's Allow-list and its closed Database account check (security.md, D-122 to D-124), and MS SQL Server 2022 in Docker Compose. The account check's `public` defaults are measured before it ships (D-123): on SQL Server 2022 in Docker, and on `mcp-test` by running the check's query in the Azure portal's query editor, so no firewall rule is added (D-125). It ships as an image tag on GHCR, with no Deployment, and S-013 is the first live use of `mcp-test`. Split from the first S-006 (D-121), whose spec and critique record carry over.
+First build of the Node runtime adapter and the container image, published to GHCR (D-115). Adds MS SQL Server's Allow-list and its closed Database account check (security.md, D-122 to D-124), and MS SQL Server 2022 in Docker Compose. The account check's `public` defaults are measured before it ships (D-123): on SQL Server 2022 in Docker, and on `mcp-test` in two `sqlcmd` sessions, each through a client-IP firewall rule that is removed when the session ends (D-125, amended by D-127 and D-128). It ships as an image tag on GHCR, with no Deployment, and S-013 is the first live use of `mcp-test`. Split from the first S-006 (D-121), whose spec and critique record carry over.
 
 ## S-013 — Deploying an MS SQL Server Deployment on Azure
 Delivers: an Operator can deploy a public, read-only Deployment to Azure Container Apps with the two-stage Bicep kit and its guide, against Azure SQL Database. A Staff member can then sign in from Claude and from ChatGPT and see which tables are available, as S-006 gives locally. A grant or revoke shows on the next question, and each question's Audit record is in Log Analytics. They cannot yet read any rows, and nobody has timed the deployment. SQL Server outside Azure SQL Database waits for private networking (D-120).
@@ -64,7 +64,7 @@ Traces: J-002, J-007, J-008, R-009, R-010, R-011, R-014
 After: S-005, S-008, S-014
 
 ## S-010 — Changing and deleting a record
-Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. At read-only there is no write or delete tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170). S-009's audit check also passes over the records the matrix leaves, with no literal value from a write tool's inputs in any of them while Redaction is on.
+Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. At read-only there is no Change tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170). S-009's audit check also passes over the records the matrix leaves, with no literal value from a Change tool's inputs in any of them while Redaction is on.
 Traces: J-005, J-008, J-009, R-003, R-005, R-007, R-008, R-010, R-011
 After: S-009
 Combines the earlier S-010 and S-011 (D-168). Both tiers are checked by hand from Claude and from ChatGPT, and one round of that covers both.
@@ -161,3 +161,32 @@ Hold resolved by the product owner, 2026-12-13 (D-179): gap 1 "With Claude", gap
 Approved by the product owner, 2026-12-13: "Yes, approve all four", with D-178's choices, Azure first among them.
 
 Amendment, 2026-12-19, directed by the product owner. On S-009's reviewer (D-188): "I will act as an outside reviewer. I want a fresh Claude session to also review." On its Identity providers (D-189): "Entra ID only. Defer Google." S-009's `Delivers:` line no longer says the PRD's walkthrough metric is met, and the `Deferred:` line names Google. No slice was added, removed or reordered.
+
+Amendment, 2026-12-26 (D-205), directed by the product owner: "Go with your recommendation for all five". S-010's entry names Change tools, the name the domain model now uses in place of "write tool" (D-202). S-006's entry describes the `mcp-test` measurement as it was made (D-127, D-128), answering Q-042. This re-gate also covers the 2026-12-19 amendment above, which had not been gated. No slice was added, removed or reordered.
+
+## Critique findings — slices, 2026-12-26
+
+Re-gate by a fresh critic, against the slices checklist, with emphasis on the 2026-12-19 amendment (D-188, D-189) and the 2026-12-26 amendment (D-205). Checked against the PRD, the journeys, the domain model and the system spec as they stand on 2026-12-26. Size `product`, gap policy `hold`. The lint's STALE and "write tool" findings are not repeated.
+
+Checklist:
+1. Layers: none. S-009's amended `Delivers:` line still names what a Security reviewer can do, and who answered R-014's questions. S-010's names what a Staff member and an Operator can do. The rest are unchanged since the 2026-12-13 pass.
+2. Whole path: unchanged. S-009's walkthrough runs on reference Deployments that S-005, S-013 and S-014 put in place, and its two reports come from both test Deployments. S-010 still runs from the AI tool through the Change tools to both Databases.
+3. Deferral reasons: testing Sign-in with Google carries D-073 and D-189, both the product owner's, with the reason in each. The PRD's outside-reviewer walkthrough, which S-009 no longer claims, is owed on the record (D-188, Q-039). R-016, J-006 and the full tier keep D-169 and D-170.
+4. Deferrals that break what ships: none. S-001 and S-009's sign-in run use Entra ID, which D-073 made the tested provider, and any OpenID Connect provider with discovery is still accepted (D-189). S-009 remains usable without the outside reviewer, whose walkthrough is a release condition (Q-039), not a step in the slice.
+5. Size: no slice changed in scope. S-006's change is wording about how a built slice was checked.
+6. First slice: S-001 extends the skeleton's path. Unchanged.
+7. Sequencing against the PRD: S-009, a reviewer walkthrough on a read-only product, still comes before S-010, writes then deletes, as PRD steps 5 and 6 require. Step 7 is deferred in both documents.
+8. Coupling: none. The `After:` order is unchanged by either amendment.
+9. Partial journeys: S-009 now says J-007's PRD metric is not met, and that the walkthrough by someone outside the project is still owed (D-188, Q-039). The other splits are stated as before.
+
+Consistency: S-010's "Change tool" matches the domain model's term (D-202), and "write" survives only as the tiers' word, which that term's entry allows. "Delete tool" refers to `delete_rows`, a Change tool, and is not a rejected alias. S-006's note now follows D-127 and D-128, which answers Q-042. S-009 and the `Deferred:` line match D-188 and D-189. The system spec's D-205 changes (Audit record fields, Database error classes, the account checks, Workers Logs retention, the bundle limit) move no slice boundary and contradict no `Delivers:` line.
+
+### nit — S-006's note puts both `mcp-test` sessions under the defaults measurement, then calls S-013 the first live use
+Evidence: "The account check's `public` defaults are measured before it ships (D-123): on SQL Server 2022 in Docker, and on `mcp-test` in two `sqlcmd` sessions … and S-013 is the first live use of `mcp-test`." Under D-128 the first session measures the defaults and lists the ownership catalogs, and the second runs the shipped `EngineEdition = 5` statement; both are live sessions on `mcp-test`.
+Consequence: the next iteration's slice phase, or the retro, reads the backlog as saying the defaults were measured twice and the shipped statement was never confirmed on Azure SQL Database. S-006 is built and verified, so no phase this iteration acts on it.
+
+### nit — S-010 says an Operator can raise a Deployment to either tier, without the Workers Paid condition
+Evidence: "An Operator can raise a Deployment to either tier." operations.md and the Security material now say a tier above `read-only` on Cloudflare needs Workers Paid (D-202, D-203).
+Consequence: the next iteration's slice for R-016, the full tier's create, reads raising the tier on Cloudflare as independent of the plan. S-010 is built and verified, and the system spec carries the rule, so nothing built this iteration is affected.
+
+Verdict: pass (0 blockers, 0 gaps, 2 nits)

@@ -17,6 +17,7 @@ Out: AWS, PostgreSQL hosts other than Supabase, PostgreSQL on Azure, and MS SQL 
 Out: R-016 and J-006, creating a table and its Conversation visibility, deferred to a later iteration by the product owner (D-169). Until they ship, the full tier offers the read-write-and-delete tools and nothing more (D-170).
 In: Claude and ChatGPT as the supported AI tools (D-043).
 Out: Copilot and every other AI tool, deferred to a later iteration. The README says support is planned (D-043).
+Out: testing Sign-in with Google, deferred by the product owner (D-073, D-189). Any OpenID Connect provider that publishes discovery is still accepted; only Entra ID is tested.
 Out: every schema change this iteration. Creating a table is deferred (D-169), and altering, dropping, indexing and renaming were already out (D-030, answers Q-008).
 Out: creating an Object outside the Boundary. A create aimed outside it is a Refusal (D-031, answers Q-013).
 Out: a step in the Server where the Staff member approves a write, delete or create before it runs (D-032, answers Q-016).
@@ -31,7 +32,7 @@ Out: any control over results reaching the AI provider. The Security material di
 - Hidden object names in anything the Agent receives = 0, across the release's visibility test run. This covers tool descriptions, results, Refusals and Database errors, at every Permission tier and both Engines, and the source is that test run's report. Covers J-003, J-004, J-005.
 - Deployment time ≤ 60 minutes with no outside help. This applies to both supported pairings as a public Deployment (D-063, D-064). Measured from timed run-throughs by an engineer new to the project, working from the docs alone and recorded in the release's deployment trial log. Covers J-001.
 - Calls run without Sign-in = 0. Every call made with no Sign-in, both before sign-in is configured and after, is blocked with a reply that the connection is not authenticated, and leaves no Audit record (D-044). Source: the release's sign-in test run. Covers J-001, J-002.
-- Sign-in completes for each supported Identity provider (Q-006) from both Claude and ChatGPT (D-043). Source: the sign-in test run report. Covers J-002.
+- Sign-in completes through Entra ID, the one tested Identity provider (D-073, D-189), from both Claude and ChatGPT (D-043). Source: the sign-in test run report. Covers J-002.
 - Allow-list changes that need a redeploy or a reconnect before they take effect = 0. Source: the visibility test run, which grants and revokes SELECT on the Database account between Tool calls on one running Deployment (D-074). Covers J-003.
 - Writes, deletes or creates completed above the Deployment's Permission tier = 0, across the tier test matrix. The matrix runs each tier against a Database account granted every privilege on the test tables directly, never through a role that bypasses grants (D-077), and also re-runs it after the tier is raised and redeployed. Source: the tier test matrix report. Covers J-005, J-009.
 - Deferred with R-016 (D-169), and not measured this iteration. Created objects: queryable later in the same Conversation, including after it is reopened, in 100% of cases. Visible in any other Conversation before the Database administrator takes them over and grants them (D-076) in 0% of cases. The creation response says so in 100% of cases. Source: the full-tier test run report. Covers J-006.
@@ -63,7 +64,6 @@ Redaction (R-011) and the audit fields grow with each slice that adds a kind of 
 
 ## Open
 Which phase settles each question is recorded in the questions register. Listed here is what in this PRD waits on it.
-- Q-006: the Identity providers the sign-in metric is measured against.
 - Q-007: a metric for the cost of the Analyst queue, once a figure exists.
 - Q-014 was answered at architecture (D-048). Step 7 is deferred by choice (D-169), not for want of an answer.
 - Q-019 is answered for Entra ID (S-001 verification). Q-015 lapsed with D-074, because the Allow-list no longer travels with the AI tool.
@@ -110,3 +110,84 @@ Human gate, 2026-10-11: the product owner approved the PRD and confirmed the mod
 Amendment, 2026-10-20 (D-074): the Allow-list is the Database account's grants. The out-of-scope line for AI tools that cannot carry an Allow-list (D-040) is gone. The Allow-list and Created-object metrics measure grants. The Database administrator replaces the Organisation admin. The Open entry for Q-015 and Q-019 is updated.
 
 Amendment, 2026-12-11, directed by the product owner at the slices re-gate (D-169): "S-012 can be dropped and added to the PRD as deferred for future iterations." R-016 and J-006 are Out. The product owner chose that the full tier stays a setting and acts as read-write-and-delete until creating tables ships (D-170). The opening paragraph, the Scope lines, the Created-objects metric, sequencing step 7 and the Q-014 Open entry were revised to match.
+
+## Critique findings — prd, 2026-12-26
+
+Re-gate by a fresh critic, against the prd checklist, covering the whole PRD with emphasis on the 2026-12-11 amendment (D-169, D-170), and on consistency with the discovery document, the journeys and the domain model as they stand now, including the Change tool term (D-201, D-202). The lint's staleness finding is the reason for this gate and is not repeated.
+
+Checklist:
+1. Mechanism: none settled by this PRD alone. The two pairings name hosts (Supabase, Cloudflare, Azure), but R-001 itself names clouds and the choice is the product owner's on the record (D-063). The amendment adds no mechanism: it names no setting value, storage or protocol.
+2. Most expensive decision left downstream: how the Server tells Conversations apart (Q-014). Answered at architecture (D-048) and its use deferred with R-016 (D-169). What `full` does this iteration is decided (D-170), not left to architecture. Nothing is decided by omission.
+3. Scope edges: Google as an Identity provider is stated neither way. See the gap below. Everything else the amendment touches is stated: creating a table is Out (D-169), every other schema change is Out (D-030), and `full` offers the read-write-and-delete tools and nothing more (D-170).
+4. Success metrics: each has a number and a named report or log. The Created-objects metric is marked not measured this iteration (D-169). The sign-in metric's set of providers points at Q-006, whose recorded answer (D-048) no longer holds. See the gap below.
+5. Journey coverage: J-001 to J-005 and J-007 to J-009 each have a metric. J-006 is Out with R-016 (D-169), and its metric is kept but deferred.
+6. Claims about behaviour: nothing new. The amendment states product choices, not what users will do.
+7. Non-goals: present and specific. Each settles an argument.
+8. Contradiction with upstream: none that changes meaning. The domain model's Change tool entry says `full` "is meant to offer [schema changes] in a later release", which agrees with D-170. R-007's ordering still holds, because `full` includes every tier below it. Two wording nits are below.
+9. Restatement by paraphrase: none new. The amendment refers to R-016, J-006, D-169 and D-170 by ID. The Created-objects metric keeps R-016's terms, but it sets targets for the later iteration rather than retelling the requirement.
+
+### gap — the sign-in metric's Identity providers point at an answer two later decisions narrowed
+Evidence: Success metrics, "Sign-in completes for each supported Identity provider (Q-006)"; Open, "Q-006: the Identity providers the sign-in metric is measured against", listed as open. Q-006 is answered by D-048 ("any OpenID Connect provider with discovery is supported, and Entra ID and Google are tested at release"). D-073 and D-189 then dropped Google ("Entra ID only. Defer Google.") and say the PRD's sign-in metric is measured with Entra ID alone. The PRD cites neither. Its Scope has Out lines for the deferred AWS (D-063) and Copilot (D-043), but none for Google.
+Consequence: at the release check (Q-039) and in the next iteration's slicing, a reader who follows the PRD's own pointer gets D-048. Either they hold the release for a Google sign-in run that the product owner deferred, or they treat "each supported Identity provider" as every OpenID Connect provider, which no test run can show. The fix is to cite D-073 and D-189 in the metric, add a Scope Out line for Google, and drop Q-006 from Open.
+
+### nit — the Open section and one non-goal call answered questions open
+Evidence: Open, "Q-002, Q-009, Q-010, Q-011 … They are listed so that slicing knows they are still open". Those are answered by D-048, D-048, D-052 and D-055. The non-goal "How long records are kept is Q-010" also cites Q-010, which D-052 answers.
+Consequence: the next iteration's slicing would carry four settled questions as open.
+
+### nit — the tier wording sits apart from the domain model's
+Evidence: "read-write-and-delete" (This iteration, Scope, Sequencing step 7). The domain model writes the tier as "read, write and delete" (Permission tier) and as `read-write-delete` (Change tool). Sequencing step 6 says "Write, then delete, Typed tools", which reads as two steps. D-168 ships them as one slice, and the domain model now calls these tools Change tools.
+Consequence: Operator docs or the Security material that quote the PRD could print `read-write-and-delete` as the tier's value, and the Server refuses any value that is not a tier (D-200).
+
+### nit — a Scope line describes a create path that does not exist this iteration
+Evidence: "A create aimed outside it is a Refusal (D-031, answers Q-013)", in present tense under Scope. Creating anything is deferred (D-169).
+Consequence: the Security material for this iteration could list a create Refusal that no Tool call can produce. The line belongs with R-016's deferral.
+
+Verdict: hold (0 blockers, 1 gap, 3 nits)
+
+Hold resolved by the product owner, 2026-12-26: "Fix it (Recommended)" (D-206). The sign-in metric now names Entra ID as the one supported Identity provider (D-073, D-189), Scope gains an Out line for Google, and Q-006 leaves the Open list. The three nits are left as they are.
+
+## Critique findings — prd, 2026-12-26, round 2
+
+Second round of the re-gate, by a fresh critic. It checks the fix for round 1's gap (D-206) against D-048, D-073, D-189, the discovery document, the journeys and the domain model, then the whole PRD against the prd checklist. Round 1's three nits stand by choice and are not repeated. The lint's staleness finding is the reason for this gate and is not repeated.
+
+Round 1's gap: resolved in form. The metric now cites D-073 and D-189 in place of Q-006, Scope has an Out line for Google, and Q-006 is gone from Open, so nobody following the PRD lands on D-048's Google test. But the new wording goes further than those decisions. See the blocker below.
+
+Checklist:
+1. Mechanism: none settled by this PRD alone. The fix names a provider (Entra ID), and that is the product owner's on the record (D-073, D-189). It adds no protocol, storage or setting value.
+2. Most expensive decision left downstream: how the Server tells Conversations apart (Q-014), answered at architecture (D-048), with its use deferred with R-016 (D-169). Which Identity providers the Server accepts is decided too (D-048, kept by D-073 and D-189). Nothing is decided by omission.
+3. Scope edges: Google is now stated (Out). Identity providers other than Entra ID and Google, such as Okta or Auth0, are stated neither way. The metric's "the one supported Identity provider" reads as excluding them, while D-189 accepts them. That edge is part of the blocker below and is not counted again.
+4. Success metrics: each has a number or a pass condition and a named report or log. The sign-in metric is measured against Entra ID from Claude and ChatGPT, in the sign-in test run report.
+5. Journey coverage: J-001 to J-005 and J-007 to J-009 each have a metric. J-006 is Out with R-016 (D-169), and its metric is kept but deferred.
+6. Claims about behaviour: nothing new. The fix states product choices, not what users will do.
+7. Non-goals: present and specific. Each settles an argument.
+8. Contradiction with upstream: one, introduced by the fix. See the blocker below.
+9. Restatement by paraphrase: none new. The fix refers to D-073 and D-189 by ID.
+
+### blocker — the fix makes Entra ID the only supported Identity provider and puts Google out as a provider, where D-073 and D-189 only stop testing Google
+Evidence: Success metrics, "Sign-in completes through Entra ID, the one supported Identity provider (D-073, D-189)"; Scope, "Out: Google as an Identity provider, and testing Sign-in with it". The decisions it cites say less. D-073: "Release testing covers Microsoft Entra ID only … Any OpenID Connect provider that publishes discovery still works in principle". D-189: "Only Microsoft Entra ID is tested this release … Any OpenID Connect provider with discovery is still accepted, and nothing in the Server changes", and "The Security material says Google is untested". D-048 still answers Q-006 with "any OpenID Connect provider with discovery is supported", and the domain model's Identity provider entry points at Q-006. The README and S-005's guide say the same: any provider with discovery should work, and only Entra ID is tested.
+Consequence: J-002's exit "Their identity provider is not supported (Q-006); they cannot proceed and stop" now applies, by the PRD, to every organisation without Entra ID. The release check (Q-039) and the outside reviewer's walkthrough (J-007) will read the Security material and the README, which say other providers are accepted, against a PRD that says they are not. Either the release is held over a mismatch nobody decided, or someone rewrites those documents to say Entra-only. The next iteration's slicing will also count "Google as an Identity provider" as unbuilt work, when the Server already accepts Google and only the live run is missing. The fix stays within what the product owner chose ("Fix it", D-206), using D-189's own words: make the metric read "through Entra ID, the one tested Identity provider", and make the Scope line read "Out: testing Sign-in with Google, deferred (D-073, D-189). Any OpenID Connect provider with discovery is still accepted; only Entra ID is tested." D-206's rationale says "the one supported provider" too, and its correction goes in a new D-### appended to the decisions register.
+
+Verdict: fail (1 blocker, 0 gaps, 0 nits)
+
+Revision, 2026-12-26, after this fail (D-208): the metric names Entra ID as the one *tested* Identity provider, and the Scope line puts only testing with Google Out. It says any OpenID Connect provider with discovery is still accepted, as D-073 and D-189 do.
+
+## Critique findings — prd, 2026-12-26, round 3
+
+Third round of the re-gate, by a fresh critic. It checks the D-208 revision against D-048, D-073, D-189, D-206 and D-208, the discovery document, the journeys and the domain model, then the whole PRD against the prd checklist. Round 1's three nits stand by choice and are not repeated. The lint's staleness finding is the reason for this gate and is not repeated.
+
+Round 2's blocker: resolved. The metric now reads "Sign-in completes through Entra ID, the one tested Identity provider (D-073, D-189)", and the Scope line reads "Out: testing Sign-in with Google … Any OpenID Connect provider that publishes discovery is still accepted; only Entra ID is tested." That matches D-073 ("Release testing covers Microsoft Entra ID only … Any OpenID Connect provider that publishes discovery still works in principle") and D-189 ("Any OpenID Connect provider with discovery is still accepted"). It also agrees with D-048's answer to Q-006 ("any OpenID Connect provider with discovery is supported"), with only the Google test narrowed away. Nothing in the PRD now makes J-002's exit "Their identity provider is not supported (Q-006)" apply to organisations without Entra ID. The domain model's Identity provider entry ("Which providers are supported is Q-006") resolves through D-048 to the same answer. D-208 records the correction to D-206's rationale. It is `Decided by: model`, so the next blocking gate lists it for confirmation, and it does not change what the product owner chose ("Fix it").
+
+Round 1's gap: still resolved. The metric cites D-073 and D-189, not Q-006. Scope states Google either way (testing is Out). Q-006 is gone from Open, correctly, since D-048 answers it and D-073 and D-189 only narrow that answer's test set. The discovery document asks only which providers sign-in must support (Q-006), and the journeys depend on Q-019 for the AI tools' side, which the Open list records as answered for Entra ID. Neither contradicts the revision.
+
+Checklist:
+1. Mechanism: none settled by this PRD alone. The Scope line names OpenID Connect discovery, but it does so as the answer architecture already recorded (D-048, ADR-004), cited through D-073 and D-189, not as a new choice. The revision adds no storage, token format, library or setting value.
+2. Most expensive decision left downstream: how the Server tells Conversations apart (Q-014), answered at architecture (D-048), with its use deferred with R-016 (D-169). Which Identity providers are accepted and which are tested is decided (D-048, D-073, D-189). Nothing is decided by omission.
+3. Scope edges: Google is stated (testing Out, acceptance unchanged). Other OpenID Connect providers, such as Okta or Auth0, are now stated too: accepted, untested. No obvious edge the revision touches is silent.
+4. Success metrics: each has a number or a pass condition and a named report or log. The sign-in metric passes when Claude and ChatGPT both complete Sign-in through Entra ID, measured in the sign-in test run report.
+5. Journey coverage: J-001 to J-005 and J-007 to J-009 each have a metric. J-006 is Out with R-016 (D-169), and its metric is kept but deferred.
+6. Claims about behaviour: nothing new. The revision states which provider is tested, a product choice, not what users will do.
+7. Non-goals: present and specific. Each settles an argument. The revision did not touch them.
+8. Contradiction with upstream: none. The round-2 contradiction ("the one supported Identity provider") is gone, and "accepted … only Entra ID is tested" matches D-048 as narrowed by D-073 and D-189, J-002's exits and the domain model's Identity provider entry.
+9. Restatement by paraphrase: none new. The Scope line's second sentence echoes D-189, but it states this iteration's scope edge with the decision cited by ID. It does not retell a requirement, journey or term.
+
+Verdict: pass (0 blockers, 0 gaps, 0 nits)
