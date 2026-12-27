@@ -36,6 +36,12 @@ Check the target has every variable the system spec lists for it, including any
 this slice added. A variable that only exists on a developer's machine is
 discovered at the moment of deployment, which is the worst moment available.
 
+Give a secret to a command on standard input or in an environment variable,
+never as an argument. Arguments are written down — shell history, process
+lists, a tool's debug log (npm logs every `npx` command line) — and a secret
+written there outlives the deployment. After any command that handled one,
+look in those places, and delete what you find.
+
 Check the migrations. Run them where they are meant to run — before the code that
 needs them, or alongside it, as the system spec says — and know which are
 reversible before you start. A migration that drops a column is a decision to

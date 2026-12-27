@@ -108,6 +108,7 @@ theirs, not yours.
 The human may enter at any phase — "pick up where we left off", "just do the
 retro", "we already have a PRD, start from design". Honour it, reporting first
 any upstream artifact the findings mark absent or stale, then let them choose.
+`next` routes a stale artifact back to its own gate before any later phase.
 Log an explicit skip as `D-###`.
 
 If an artifact exists on disk but not in the state, adopt it: gate it as a fresh
@@ -115,19 +116,29 @@ draft rather than assuming it passed.
 
 ## Improving the process
 
-`improve` is in no size's phase list. It runs when there is something to run it
-on: `next` reports `improve_available` at the end of an iteration, listing the
-observations recorded under the same heading in two or more iterations. An empty
-list means nothing qualifies. A non-empty one is worth offering, whatever size
-the iteration was — a small change surfaces process problems as readily as a
-large one, and tying the proposal step to the largest ceremony level means it
-almost never runs.
+`improve` is in no size's phase list. At the end of an iteration `next` reports
+`improve_available`: the observations recorded under the same heading in two or
+more iterations. Offer it whenever that list is non-empty, whatever the size;
+small changes surface process problems as readily as large ones.
 
 ## When context runs long
 
-Stop mid-iteration rather than pushing through. Everything needed to resume is
-on disk, so the next context recovers by running `next`; there is nothing to
-carry across in conversation.
+Offer the human a fresh session when this conversation has been summarized, or
+when `next` reports `fresh_session`, a gate four rounds without a pass. A fresh
+context reads the record; a long one argues from its memory of it. If they
+accept, finish or abandon the step in hand, write `.sdlc/handoff.md` as
+`.sdlc/reference/state.md` gives it, call `wait`, and stop. When `next` reports
+`handoff`, read that file before anything else; the gate it names removes it.
+
+## Changing scope
+
+Requirements change; the record changes with them, on the human's `D-###`.
+Never delete a dropped requirement or journey: its block gets a `Retired:` line
+naming the decision. Take its slice out of `docs/slices.md`, then run
+`sdlc_lint.py retire S-### --by D-###`. A built slice's code comes out first;
+once live, pass `--removed-by` the slice that removes it. `next` then sends
+everything downstream of the edit back through its gate, and the lint names any
+document that still mentions what was dropped.
 
 ## What belongs to the human
 

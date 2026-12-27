@@ -250,7 +250,21 @@ sdlc_lint.py slice S-### --title "..." --brief "..."  declare a slice
 sdlc_lint.py commands --test "..." --test-one "... {test}"
 sdlc_lint.py gate PHASE --result R --by W      record a gate, advance
 sdlc_lint.py red T-### --test N --slice S      observe a test failing
+sdlc_lint.py retire S-### --by D-### [--removed-by S-###]  drop a slice
 ```
+
+**Dropping scope.** Tell the router what is no longer needed. Your decision is
+recorded as a `D-###`. Each dropped requirement or journey keeps its ID with a
+`Retired:` line, and the slice leaves the backlog and is retired. Then every
+later document is re-gated until nothing still describes it, so rerunning from
+the PRD or specs cannot bring it back. A slice already live is taken out by a
+slice of its own.
+
+**Long sessions.** When the conversation has been summarized, or a gate has
+gone four rounds without passing, the router offers a fresh session. If you
+agree, it writes `.sdlc/handoff.md` and stops. Start a new session, run the
+pipeline, and it picks the round up from that file. The file is removed once
+that gate is recorded.
 
 ## Current state
 

@@ -1,6 +1,6 @@
 ---
 name: domain-model
-description: Settle the vocabulary a product is described in: each term, what it excludes, and the competing names rejected for it. Part of the software development pipeline; invoked by the sdlc skill.
+description: "Settle the vocabulary a product is described in: each term, what it excludes, and the competing names rejected for it. Part of the software development pipeline; invoked by the sdlc skill."
 ---
 
 Read `.sdlc/CONTRACT.md` and your phase's entry in `.sdlc/pipeline.json` first.

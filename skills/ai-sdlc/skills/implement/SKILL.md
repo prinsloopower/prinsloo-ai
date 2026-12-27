@@ -24,6 +24,10 @@ Build the tasks in the slice spec you were given, and nothing else.
 
    The script runs the test itself and refuses to record anything if it passes.
    You do not report the failure; it is observed.
+   A test that guards behaviour already present cannot fail as written. Record
+   it with `--mutate FILE OLD NEW`, naming the one break it exists to catch;
+   the script applies it, observes the failure, and puts the file back. The
+   break is in the record, where review can judge whether it is the right one.
 4. Write the smallest code that makes it pass.
 5. Run the tests for the files you touched.
 6. Repeat until every task in the slice is done, then run the whole suite once.

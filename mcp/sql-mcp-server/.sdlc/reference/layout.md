@@ -21,6 +21,7 @@ that read across an iteration.
   metrics.jsonl    one line per phase
   verification/    human sign-off notes, one file per slice
   proposals/       proposed changes to the pipeline itself, awaiting approval
+  handoff.md       one round handed to a fresh session; removed by the gate it names
 
 inputs/            the raw material discovery was written from — notes,
                    transcripts, exports, screenshots. Nothing generated.

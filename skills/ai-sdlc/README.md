@@ -72,6 +72,7 @@ sdlc_lint.py init --product NAME               lay down .sdlc/
 sdlc_lint.py size feature                      set the ceremony level
 sdlc_lint.py slice S-### --title "..."         declare a slice to build
 sdlc_lint.py commands --test "..."             tell the gates how to run tests
+sdlc_lint.py retire S-### --by D-###           drop a slice the backlog no longer has
 ```
 
 `scripts/suite_lint.py` checks this plugin's own skills against the contract.

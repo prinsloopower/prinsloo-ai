@@ -1767,3 +1767,24 @@ Alternatives rejected: writing the API call and the missing secret step now, whi
 Decided by: model, confirmed by human ("Yes, approve all three and confirm D-208", 2026-12-26) | Date: 2026-12-26 | Phase: prd (re-gate for D-205, round 2)
 Rationale: the PRD's round-2 critique failed D-206's wording. D-206 called Entra ID "the one supported provider" and put "Google as an Identity provider" Out, but D-073 and D-189 drop only the Google test run: any OpenID Connect provider that publishes discovery is still accepted, and the README and the Security material say so. The PRD now says "the one tested Identity provider", and its Out line covers testing Sign-in with Google only. This corrects D-206's rationale, which reads "the one supported provider", without changing what the product owner chose there, which was to fix the gap.
 Alternatives rejected: editing D-206 in place (the register is append-only).
+
+## D-209 — This repository's pipeline runs ai-sdlc 1.2.0
+Decided by: human ("I approve all three.", 2026-12-26) | Date: 2026-12-26 | Phase: improve
+Rationale: the product owner approved P1 to P3 of `.sdlc/proposals/2026-12-26.md` and, in the same message, asked for two more changes.
+- **P4:** after a summarized conversation, or four rounds without a pass, the router offers a fresh session and hands over through `.sdlc/handoff.md`.
+- **P5:** any slice can be retired on a human decision. Dropped requirements and journeys are marked `Retired:`, and every later mention is reported.
+
+The scripts, the contract and the references in `.sdlc/` are replaced with the 1.2.0 copies. `pipeline.json`, the registers and the state are unchanged.
+
+D-204's `retire` command is now the plugin's, with two differences:
+- the decision it names must be the human's;
+- a built slice can be retired once its code is out, or, once live, by a slice that removes it.
+
+The state D-204 recorded for S-011 and S-012 reads the same.
+
+Consequences:
+- `next` routes the journeys regate first, then the domain model's, as P1's migration requires.
+- The three S-002 tests named in the proposal need `red --mutate` again before S-002's records are clean.
+- Every blocking gate lists the 26 unconfirmed model decisions until each is confirmed on its own line.
+
+Alternatives rejected: keeping this repository on its patched 1.1.0 copy, which would diverge from the plugin that `init` lays down.

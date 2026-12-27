@@ -73,6 +73,7 @@ requiring a token not listed here has invented one, and the suite lint says so.
 | `Delivers:` | slices | what a person can now do that they could not |
 | `After:` | slices | slices that must ship first |
 | `Deferred:` | the slice backlog | what is not being built this iteration |
+| `Retired:` | a dropped requirement or journey, and any later line that still names one | the `D-###` that dropped it; the ID is never reused |
 | `Verified by:` | tasks, deployments, the walking skeleton | the command or test that shows it is true |
 | `manual —` | a `Verified by:` with no test | what a person checks instead |
 | `Where:` | review findings | a `path:line` into the code |
@@ -81,7 +82,10 @@ requiring a token not listed here has invented one, and the suite lint says so.
 | `Try it:` | deployments | where a person goes to see the change |
 | `Evidence:` | reflections | the figure or finding it rests on |
 | `Recurrence:` | proposals | the reflection headings it answers |
-| `Decided by:` | decisions | `human`, or `model` for an unconfirmed one |
+| `Phase:` | the handoff | the gate, and slice, the next session picks up |
+| `Open:` | the handoff | where each finding still open is written |
+| `Next:` | the handoff | the first thing the next session does |
+| `Decided by:` | decisions | `human`, or `model`; a confirmed `model` adds `confirmed by human ("<their words>", <date>)` on the same line |
 
 Gate checklists are named after the **phase**, not the skill — `domain.md` for
 the `domain` phase, whose skill is `domain-model`. One skill serves two phases
@@ -108,7 +112,10 @@ Alternatives rejected: stateless JWTs (no revocation path).
 ```
 
 `Decided by: model` marks an assumption the human has not confirmed. Any blocking
-gate lists the outstanding ones for confirmation. Open questions go in
+gate lists the outstanding ones for confirmation: `next` gives them as
+`unconfirmed_decisions`. A confirmation is written on the `Decided by:` line
+itself, as `model, confirmed by human ("<their words>", <date>)`; the script
+reads nothing else. Open questions go in
 `questions.md` as `Q-###`, in the same way.
 
 ## The rest

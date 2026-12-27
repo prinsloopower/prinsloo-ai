@@ -55,6 +55,11 @@ BLOCK_RULES = {
 SLICE_ORDER = ["planned", "specified", "built", "reviewed", "deployed", "verified"]
 BUILT_ON = ("built", "reviewed", "deployed", "verified")
 
+# A gate that has not passed after this many rounds is offered a fresh session,
+# handed over through HANDOFF; see reference/state.md.
+ROUND_LIMIT = 4
+HANDOFF = ".sdlc/handoff.md"
+
 
 def line_token(tok):
     return re.compile(rf"^\s*{re.escape(tok)}\s*\S", re.MULTILINE)
@@ -134,7 +139,7 @@ def code_corpus(root):
     for p in root.rglob("*"):
         if p.is_file() and not SKIP_DIRS & set(p.parts):
             try:
-                parts.append(p.read_text(errors="ignore"))
+                parts.append(p.read_text(**UTF8))
             except OSError:
                 pass
     return "\n".join(parts)
@@ -167,11 +172,16 @@ def blocks(text):
     return list(zip(parts[1::2], parts[2::2]))
 
 
+UTF8 = {"encoding": "utf-8", "errors": "replace"}
+
+
 def read(path):
-    """Text of a file, or of every .md under a directory, concatenated."""
+    """Text of a file, or of every .md under a directory, concatenated. Always
+    UTF-8, whatever the platform default; an undecodable byte becomes U+FFFD
+    rather than stopping the pipeline."""
     if path.is_dir():
-        return "".join(f.read_text() for f in sorted(path.rglob("*.md")))
-    return path.read_text() if path.is_file() else ""
+        return "".join(f.read_text(**UTF8) for f in sorted(path.rglob("*.md")))
+    return path.read_text(**UTF8) if path.is_file() else ""
 
 
 def _own_content(text):
@@ -193,6 +203,17 @@ def _own_content(text):
     return CRITIQUE_HEADING.split(text)[0]
 
 
+CODE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
+HISTORY = re.compile(r"^#+\s*Critique findings.*?(?=^# |\Z)", re.DOTALL | re.MULTILINE)
+
+
+def prose(text):
+    """Text with code spans, fenced blocks and Critique findings sections removed:
+    an identifier such as T-SQL's CEILING, or a review quoting a name it is
+    discussing, is not a use of the domain word a rejected alias forbids."""
+    return CODE.sub(" ", HISTORY.sub(" ", text))
+
+
 def declared_ids(text):
     """IDs introduced by this document — those appearing in a heading."""
     return {m for h in HEADING.findall(_own_content(text)) for m in ID.findall(h)}
@@ -201,6 +222,39 @@ def declared_ids(text):
 def referenced_ids(text):
     """IDs this document claims to derive from."""
     return {m for line in TRACES.findall(_own_content(text)) for m in ID.findall(line)}
+
+
+RETIRED = re.compile(r"^\s*Retired:\s*(.+)$", re.MULTILINE)
+
+
+def retired_ids(texts):
+    """Requirements and journeys whose own block carries a Retired: line,
+    mapped to what that line says. They stay declared, since an ID is never
+    reused, but nothing downstream may still plan, trace or describe them."""
+    out = {}
+    for src in ("discovery", "journeys"):
+        for heading, body in blocks(texts.get(src, "")):
+            m = RETIRED.search(body)
+            if m:
+                for i in ID.findall(heading):
+                    if i.startswith(("R-", "J-")):
+                        out[i] = m.group(1).strip()
+    return out
+
+
+def remnant(text, rid):
+    """Whether a document still names a retired ID outside its own declaring
+    block and outside a Retired: line."""
+    inside = False
+    for line in prose(text).splitlines():
+        if HEADING.match(line):
+            inside = bool(re.search(rf"\b{re.escape(rid)}\b", line))
+            continue
+        if inside or RETIRED.match(line):
+            continue
+        if re.search(rf"\b{re.escape(rid)}\b", line):
+            return True
+    return False
 
 
 def upstream_hash(root, phases, phase):
@@ -279,8 +333,8 @@ def lint(root):
     if not pipeline_path.is_file() or not state_path.is_file():
         return None, ["pipeline not initialised: .sdlc/pipeline.json or state.json missing"]
 
-    pipeline = json.loads(pipeline_path.read_text())
-    state = json.loads(state_path.read_text())
+    pipeline = json.loads(pipeline_path.read_text(**UTF8))
+    state = json.loads(state_path.read_text(**UTF8))
     phases = {p["id"]: p for p in pipeline["phases"]}
     artifacts = state.get("artifacts", {})
     findings = []
@@ -295,8 +349,7 @@ def lint(root):
             findings.append(f"{pid}: status '{status}' but {out} does not exist")
 
         if status == "approved" and phase["depends_on"]:
-            current = upstream_hash(root, phases, phase)
-            if record.get("hash") and record["hash"] != current:
+            if record.get("hash") and record["hash"] != upstream_hash(root, phases, phase):
                 deps = ", ".join(phase["depends_on"])
                 findings.append(f"{pid}: STALE — upstream changed ({deps})")
 
@@ -310,7 +363,8 @@ def lint(root):
         for uid in sorted(unknown):
             findings.append(f"{pid}: traces {uid}, which is declared nowhere")
 
-    requirements = declared_ids(texts.get("discovery", ""))
+    retired = retired_ids(texts)
+    requirements = declared_ids(texts.get("discovery", "")) - set(retired)
     traced = set().union(*(referenced_ids(t) for t in texts.values())) if texts else set()
     for rid in sorted(requirements - traced):
         findings.append(f"discovery: {rid} is not traced by any downstream artifact")
@@ -351,7 +405,8 @@ def lint(root):
                                              re.MULTILINE) for i in ID.findall(line)}
         for src in ("discovery", "journeys"):
             for eid in sorted(declared_ids(texts.get(src, ""))):
-                if eid.startswith(("R-", "J-")) and eid not in planned | deferred:
+                if eid.startswith(("R-", "J-")) and eid not in planned | deferred \
+                        and eid not in retired:
                     findings.append(f"slices: {eid} is in neither a slice nor a "
                                     f"Deferred line")
 
@@ -367,6 +422,22 @@ def lint(root):
                                         f"declared before it")
             seen.extend(here)
 
+    # --- a retired requirement is gone from everything downstream ---------
+    retired_slices = {s["id"]: s["retired"] for s in state.get("slices", [])
+                      if s.get("retired")}
+    live_specs = {f"{p.parent.name}": read(p) for p in sorted(
+        (root / "docs" / "slices").glob("*/spec.md"))
+        if p.parent.name not in retired_slices} if (root / "docs" / "slices").is_dir() else {}
+    for where, text in list(texts.items()) + sorted(live_specs.items()):
+        for rid, why in sorted(retired.items()):
+            if remnant(text, rid):
+                findings.append(f"{where}: still names {rid}, retired ({why}) — "
+                                f"drop it, or carry it on a Retired: line")
+    for sid, rec in sorted(retired_slices.items()):
+        if re.search(rf"^##\s+{re.escape(sid)}\b", slices_text, re.MULTILINE):
+            findings.append(f"slices: declares {sid} again, which {rec['by']} "
+                            f"retired — an ID is not reused")
+
     rejected = rejected_names(texts.get("domain", ""))
 
     # --- slice specs -------------------------------------------------------
@@ -375,7 +446,9 @@ def lint(root):
     slices_dir = root / "docs" / "slices"
     upstream = set().union(*(set(sentences(t)) for t in texts.values())) if texts else set()
     for spec in sorted(slices_dir.glob("*/spec.md")) if slices_dir.is_dir() else []:
-        sid, text = spec.parent.name, spec.read_text()
+        sid, text = spec.parent.name, spec.read_text(**UTF8)
+        if sid in retired_slices:
+            continue
 
         if not line_token("Delivers:").search(text):
             findings.append(f"{sid}: no Delivers line — nothing states what a "
@@ -387,7 +460,7 @@ def lint(root):
                     findings.append(f"{sid}: {tid} has no Verified by line")
 
         for name in sorted(rejected):
-            if re.search(rf"\b{re.escape(name)}\b", text, re.I):
+            if re.search(rf"\b{re.escape(name)}\b", prose(text), re.I):
                 findings.append(f"{sid}: uses '{name}', a name the domain model "
                                 f"rejected")
 
@@ -408,26 +481,34 @@ def lint(root):
 
     # --- a deployment records how to undo itself ---------------------------
     for s in state.get("slices", []):
-        if s.get("status") not in ("deployed", "verified"):
+        if s.get("status") not in ("deployed", "verified") or s.get("retired"):
             continue
         doc = slices_dir / s["id"] / "deploy.md"
         if not doc.is_file():
             findings.append(f"{s['id']}: marked {s['status']} with no deploy.md")
             continue
-        body = doc.read_text()
+        body = doc.read_text(**UTF8)
         for tok in ("Verified by:", "Rollback:", "Try it:"):
             if not line_token(tok).search(body):
                 findings.append(f"{s['id']}: deploy.md has no '{tok.rstrip(':')}' line")
 
     # --- reviews cite code that exists -------------------------------------
     for review in sorted(slices_dir.glob("*/review.md")) if slices_dir.is_dir() else []:
-        sid, text = review.parent.name, review.read_text()
+        sid, text = review.parent.name, review.read_text(**UTF8)
         if not line_token("Verdict:").search(text):
             findings.append(f"{sid}: review.md has no Verdict line")
         for where in re.findall(r"^\s*Where:\s*(\S+)", text, re.MULTILINE):
             target = root / where.split(":")[0].strip("`")
             if not target.exists():
                 findings.append(f"{sid}: review cites {where}, which does not exist")
+
+    # --- a handoff says where the round stands and what comes next ---------
+    handoff = read(root / HANDOFF)
+    if handoff.strip():
+        for tok in ("Phase:", "Open:", "Next:"):
+            if not line_token(tok).search(handoff):
+                findings.append(f"handoff: no '{tok.rstrip(':')}' line — the next "
+                                f"session cannot pick the round up from it")
 
     # --- reflections rest on evidence --------------------------------------
     reflections = read(root / ".sdlc" / "reflections.md")
@@ -447,7 +528,7 @@ def lint(root):
                 seen.setdefault(line.lstrip("# ").strip().lower(), set()).add(current)
 
         for prop in sorted(proposals.glob("*.md")):
-            for heading, body in blocks(prop.read_text()):
+            for heading, body in blocks(prop.read_text(**UTF8)):
                 if heading_depth(heading) != 2:
                     continue
                 name = heading.lstrip("# ").strip()
@@ -493,7 +574,7 @@ def lint(root):
     if "domain" in order:
         for pid in order[order.index("domain") + 1:]:
             for name in sorted(rejected):
-                if re.search(rf"\b{re.escape(name)}\b", texts.get(pid, ""), re.I):
+                if re.search(rf"\b{re.escape(name)}\b", prose(texts.get(pid, "")), re.I):
                     findings.append(
                         f"{pid}: uses '{name}', a name the domain model rejected")
 
@@ -564,8 +645,8 @@ SLICE_DONE = {"slice-spec": "specified", "build": "built", "review": "reviewed",
 
 def load(root):
     base = root / ".sdlc"
-    pipeline = json.loads((base / "pipeline.json").read_text())
-    state = json.loads((base / "state.json").read_text())
+    pipeline = json.loads((base / "pipeline.json").read_text(**UTF8))
+    state = json.loads((base / "state.json").read_text(**UTF8))
     # `wait` marks the instant control passed to the human. Whatever call
     # comes next — from any command, not just `next` — is the resume: fold
     # the elapsed span into this phase's paused time and clear the marker,
@@ -641,7 +722,49 @@ def describe(pipeline, phase, root, size=None, slice_id=None):
     }
 
 
+def unconfirmed_decisions(root):
+    """IDs of decisions marked `Decided by: model` with no confirmation on
+    that line. A confirmation reads `confirmed by` on the same line, the form
+    CONTRACT.md gives; nothing else counts, because nothing else can be read."""
+    text = read(root / ".sdlc" / "decisions.md")
+    out = []
+    for block in re.split(r"(?m)^(?=## D-\d+)", text):
+        head = re.match(r"## (D-\d+)", block)
+        line = re.search(r"(?m)^Decided by:\s*(.*)$", block)
+        if head and line and line.group(1).lower().startswith("model") \
+                and "confirmed by" not in line.group(1).lower():
+            out.append(head.group(1))
+    return out
+
+
+def is_stale(root, pipeline, pid, record):
+    """An approved artifact whose upstream changed since its gate: the
+    recorded hash no longer matches. lint() reports it; next routes it."""
+    phase = entry(pipeline, pid)
+    if record.get("status") != "approved" or not record.get("hash") \
+            or not (phase or {}).get("depends_on"):
+        return False
+    phases = {p["id"]: p for k in ("phases", "slice_phases", "iteration_phases",
+                                   "on_demand_phases") for p in pipeline.get(k, [])}
+    return record["hash"] != upstream_hash(root, phases, phase)
+
+
 def next_step(root, pipeline, state):
+    """What runs now, plus two notes for the router: a handoff waiting to be
+    read, or a gate that has gone ROUND_LIMIT rounds without passing in one
+    session, which is the point to offer a fresh one."""
+    step = _next_step(root, pipeline, state)
+    if (root / HANDOFF).is_file():
+        step["handoff"] = HANDOFF
+    else:
+        long = [f"{k.rstrip('|').replace('|', ' ')}: {n} rounds without a pass"
+                for k, n in state.get("rounds", {}).items() if n >= ROUND_LIMIT]
+        if long:
+            step["fresh_session"] = long
+    return step
+
+
+def _next_step(root, pipeline, state):
     if not state.get("size"):
         return {"action": "size", "reason": "no size set for this iteration"}
     if state.get("blocked_on"):
@@ -666,6 +789,8 @@ def next_step(root, pipeline, state):
                                   f"slice and none is declared"}
             # The slice block runs once per slice, in backlog order.
             for sl in slices:
+                if sl.get("retired"):
+                    continue
                 st = sl.get("status", "planned")
                 for sp in pipeline["slice_phases"]:
                     if sp["id"] not in order:
@@ -684,18 +809,27 @@ def next_step(root, pipeline, state):
                                                 if not cmds.get(k)]}
                         step = describe(pipeline, sp, root, size, sl["id"])
                         step["gap_policy"] = size.get("gap_policy")
-                        return step
+                        return with_unconfirmed(root, step)
             while i < len(order) and order[i] in slice_ids:
                 i += 1
             continue
-        if artifacts.get(pid, {}).get("status") != "approved":
+        if artifacts.get(pid, {}).get("status") != "approved" \
+                or is_stale(root, pipeline, pid, artifacts.get(pid, {})):
             step = describe(pipeline, entry(pipeline, pid), root, size)
             step["gap_policy"] = size.get("gap_policy")
-            return step
+            return with_unconfirmed(root, step)
         i += 1
 
     return {"action": "iteration-complete",
             "improve_available": recurrence_ready(root)}
+
+
+def with_unconfirmed(root, step):
+    """A blocking gate lists the unconfirmed model decisions for the human
+    (CONTRACT.md), so the step that ends in one carries them."""
+    if (step.get("gate_spec") or {}).get("blocking"):
+        step["unconfirmed_decisions"] = unconfirmed_decisions(root)
+    return step
 
 
 def recurrence_ready(root):
@@ -758,11 +892,88 @@ def add_slice(root, sid, title, traces, brief=None):
         inputs_dir.mkdir(exist_ok=True)
         brief_path = f"inputs/{sid}-request.md"
         (root / brief_path).write_text(
-            f"# {sid} — the request as the human stated it\n\n{brief.strip()}\n")
+            f"# {sid} — the request as the human stated it\n\n{brief.strip()}\n",
+            encoding="utf-8")
     result = {"added": sid, "next": next_step(root, pipeline, state)}
     if brief_path:
         result["recorded_brief"] = brief_path
     return result, 0
+
+
+def handoff_for(root, pid, slice_id):
+    """Whether the waiting handoff names this gate: its Phase line carries
+    the phase id, and the slice when there is one."""
+    m = re.search(r"^\s*Phase:\s*(.+)$", read(root / HANDOFF), re.MULTILINE)
+    if not m:
+        return False
+    words = m.group(1).replace(",", " ").split()
+    return pid in words and (slice_id is None or slice_id in words)
+
+
+def retire_slice(root, sid, decision, removed_by=None):
+    """Take a slice out of the plan on a recorded human decision.
+
+    adopt_slices keeps every slice it already knows, by design, so a slice the
+    human dropped would otherwise stay in state and block the iteration's end.
+    A slice not yet built just goes. One already built has code behind it:
+    while that code is unreleased it is removed first; once it is live,
+    taking it out is a change of its own, declared as the slice --removed-by
+    names, and built and deployed like any other.
+    """
+    pipeline, state = load(root)
+    sl = next((x for x in state.get("slices", []) if x["id"] == sid), None)
+    if sl is None:
+        return {"error": f"{sid} is not a known slice"}, 2
+    if sl.get("retired"):
+        return {"error": f"{sid} is already retired by {sl['retired']['by']}"}, 2
+    backlog = read(root / "docs" / "slices.md")
+    if re.search(rf"^##\s+{re.escape(sid)}\b", backlog, re.MULTILINE):
+        return {"error": f"{sid} is still declared in docs/slices.md"}, 2
+    decisions = read(root / ".sdlc" / "decisions.md")
+    if not re.match(r"^D-\d+$", decision) or not re.search(
+            rf"^##\s+{re.escape(decision)}\b", decisions, re.MULTILINE):
+        return {"error": f"{decision} is not a decision in .sdlc/decisions.md"}, 2
+    if decision in unconfirmed_decisions(root):
+        return {"error": f"{decision} is decided by the model alone; dropping "
+                         f"scope is the human's decision"}, 2
+    status = sl.get("status", "planned")
+    if removed_by:
+        if not re.search(rf"^##\s+{re.escape(removed_by)}\b", backlog, re.MULTILINE):
+            return {"error": f"{removed_by} is not declared in docs/slices.md"}, 2
+    elif status in ("deployed", "verified"):
+        return {"error": f"{sid} is {status}: what it delivers is live, so "
+                         f"taking it out is a change of its own — declare the "
+                         f"slice that removes it and pass --removed-by S-###"}, 2
+    elif status in BUILT_ON:
+        mine = [t for t, r in red_records(root).items() if r.get("slice") == sid]
+        left = tests_present(root, mine)
+        if left:
+            return {"error": f"{sid} is {status} and its tests are still in the "
+                             f"code; remove its code and tests first, or pass "
+                             f"--removed-by S-###",
+                    "tests": left}, 2
+    sl["retired"] = {"by": decision, "from": status,
+                     "on": dt.datetime.now(dt.timezone.utc).date().isoformat()}
+    if removed_by:
+        sl["retired"]["removed_by"] = removed_by
+    save(root, state)
+    return {"retired": sid, "by": decision,
+            "next": next_step(root, pipeline, state)}, 0
+
+
+def tests_present(root, names):
+    """Which of these test names still appear in a test file: one walk."""
+    if not names:
+        return []
+    found = set()
+    for path in root.rglob("*"):
+        if SKIP_DIRS & set(path.parts) or "node_modules" in path.parts:
+            continue
+        if path.is_file() and path.suffix not in (".pyc", ".json") and any(
+                part in ("test", "tests", "spec", "__tests__") for part in path.parts):
+            body = read(path)
+            found |= {n for n in names if re.search(rf"\b{re.escape(n)}\b", body)}
+    return sorted(found)
 
 
 def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
@@ -815,7 +1026,8 @@ def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
         rework = sl.setdefault("rework", {})
         if result == "pass":
             sl["status"] = SLICE_DONE[pid]
-        else:
+        elif result == "fail":
+            # A hold is the gate working, not the phase failing (gates.md).
             rework[pid] = rework.get(pid, 0) + 1
             if result == "fail" and spec.get("runner") == "output-verdict":
                 # A verdict gate judges the *preceding* phase's output — its
@@ -843,11 +1055,15 @@ def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
         n_rework = art.get("rework", 0)
         if result == "pass":
             art["status"] = "approved"
-            art["hash"] = upstream_hash(root, {p["id"]: p for p in pipeline["phases"]},
-                                        phase) if phase.get("depends_on") else None
+            # A dependency can sit in any phase list: improve depends on retro,
+            # which is an iteration phase, not one of `phases`.
+            every = {p["id"]: p for key in ("phases", "slice_phases", "iteration_phases",
+                                            "on_demand_phases") for p in pipeline.get(key, [])}
+            art["hash"] = upstream_hash(root, every, phase) if phase.get("depends_on") else None
         else:
             art["status"] = "draft"
-            n_rework = art["rework"] = n_rework + 1
+            if result == "fail":
+                n_rework = art["rework"] = n_rework + 1
         art["gate"] = record
         if result == "pass" and phase.get("adopts") == "slices":
             adopt_slices(root, state, phase["output"])
@@ -855,6 +1071,20 @@ def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
     state["blocked_on"] = f"{pid}: {note}" if result == "hold" else None
     if result == "pass":
         state["phase"] = None
+
+    # Rounds this gate has gone without a pass, in the current session. A
+    # handoff naming this gate is consumed by it: the fresh session starts
+    # its own count, and the file, which served one handover, is removed.
+    key = f"{pid}|{slice_id or ''}"
+    rounds = state.setdefault("rounds", {})
+    handed = handoff_for(root, pid, slice_id)
+    if handed:
+        rounds.pop(key, None)
+        (root / HANDOFF).unlink()
+    if result == "pass":
+        rounds.pop(key, None)
+    else:
+        rounds[key] = rounds.get(key, 0) + 1
 
     out = phase.get("output")
     if out and slice_id:
@@ -867,12 +1097,14 @@ def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
         "gate": result,
         "duration_s": duration,
         "rework_count": n_rework,
-        "defects_found": count_findings(target),
+        "defects_found": count_findings(target, on_pass=result == "pass"),
         "output_bytes": (len(read(target)) if target and target.exists() else 0),
     }
     if tokens is not None:
         line["tokens"] = tokens
         line["tokens_source"] = "human-reported"
+    if handed:
+        line["handoff"] = True
     with (root / ".sdlc" / "metrics.jsonl").open("a") as f:
         f.write(json.dumps(line) + "\n")
 
@@ -900,11 +1132,26 @@ def _critique_section(text):
     return (len(part) > 1), (part[-1] if len(part) > 1 else text)
 
 
-def count_findings(target):
-    """Blockers and gaps written into the artifact by its gate."""
+VERDICT_COUNTS = re.compile(r"Verdict:\W*(\w+)[^\n(]*\((\d+) blockers?(?:, (\d+) gaps?)?", re.IGNORECASE)
+
+
+def count_findings(target, on_pass=False):
+    """Blockers and gaps the latest gate reported: the counts on the last
+    Verdict line in the artifact, which the critique and the code review both
+    write, whatever form their findings take. Without one, the headings under
+    the last Critique findings section. On a pass, only a Verdict line that is
+    itself a pass counts (gaps deferred under auto_defer); one left by an
+    earlier hold or fail was recorded when that gate was."""
     if not target or not target.exists():
         return 0
-    _, section = _critique_section(read(target))
+    text = read(target)
+    verdicts = VERDICT_COUNTS.findall(text)
+    if verdicts:
+        word, blockers, gaps = verdicts[-1]
+        if on_pass and word.lower() != "pass":
+            return 0
+        return int(blockers) + int(gaps or 0)
+    _, section = _critique_section(text)
     return len(SEVERITY.findall(section))
 
 
@@ -918,7 +1165,7 @@ def critique_format_issue(pid, text):
     why — this is the one place that mismatch gets said out loud.
     """
     has_wrapper, section = _critique_section(text)
-    if not has_wrapper:
+    if not has_wrapper or VERDICT_COUNTS.search(text):
         return None
     if _MENTIONS_SEVERITY.search(section) and not SEVERITY.search(section):
         return (f"{pid}: Critique findings section mentions blocker/gap but "
@@ -950,6 +1197,8 @@ def test_body(root, name):
     "cannot find it" and "it does not exist" have to be treated the same.
     """
     for path in sorted(root.rglob("*")):
+        if "node_modules" in path.parts:
+            continue
         if not path.is_file() or not any(
                 part in ("test", "tests", "spec", "__tests__")
                 for part in path.parts) or path.suffix in (".pyc", ".json"):
@@ -972,7 +1221,7 @@ def test_body(root, name):
     return None
 
 
-def record_red(root, task, test, slice_id):
+def record_red(root, task, test, slice_id, mutate=None):
     pipeline, _ = load(root)
     template = pipeline.get("commands", {}).get("test_one")
     if not template:
@@ -981,8 +1230,26 @@ def record_red(root, task, test, slice_id):
                          "{test} where the test's name goes."}, 2
 
     cmd = template.replace("{test}", test)
-    proc = subprocess.run(cmd, shell=True, cwd=root, capture_output=True,
-                          text=True, timeout=600)
+    original = None
+    if mutate:
+        # A test guarding behaviour that is already right passes as written. It is
+        # shown able to fail by breaking that behaviour once, here, and the file is
+        # put back whatever happens; the record names the break.
+        target, old, new = (root / mutate[0]).resolve(), mutate[1], mutate[2]
+        if root.resolve() not in target.parents or not target.is_file():
+            return {"error": f"--mutate: {mutate[0]} is not a file in this project"}, 2
+        original = target.read_bytes()
+        text = original.decode("utf-8")
+        if text.count(old) != 1:
+            return {"error": f"--mutate: {mutate[0]} must contain the old text exactly "
+                             f"once; found {text.count(old)}"}, 2
+        target.write_bytes(text.replace(old, new).encode("utf-8"))
+    try:
+        proc = subprocess.run(cmd, shell=True, cwd=root, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=600)
+    finally:
+        if original is not None:
+            target.write_bytes(original)
     if proc.returncode == 0:
         return {"error": f"{test} passed. A test that has never been seen to "
                          f"fail has not been shown to check anything — write "
@@ -997,12 +1264,22 @@ def record_red(root, task, test, slice_id):
                          f"otherwise record as red.",
                 "exit": proc.returncode}, 2
 
+    output = (proc.stdout or "") + (proc.stderr or "")
+    if test not in output:
+        # A runner that fails before reaching the test (a bad command, a file that
+        # does not load) exits non-zero too, and never prints the test's name.
+        return {"error": f"the test command failed, but its output never names "
+                         f"{test}, so the failure was not the test's. Run the "
+                         f"command and fix what it reports.",
+                "command": cmd, "exit": proc.returncode, "output": output[-400:]}, 2
+
     record = {
         "slice": slice_id, "task": task, "test": test,
         "exit": proc.returncode, "command": cmd,
         "at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "file": located[0],
         "digest": located[1],
+        **({"mutation": {"file": mutate[0], "old": mutate[1], "new": mutate[2]}} if mutate else {}),
     }
     with (root / ".sdlc" / "red.jsonl").open("a") as f:
         f.write(json.dumps(record) + "\n")
@@ -1041,11 +1318,11 @@ def init(root, product):
     (root / "docs").mkdir(exist_ok=True)
 
     for name in ("CONTRACT.md", "pipeline.json"):
-        (base / name).write_text((assets / name).read_text())
+        (base / name).write_text((assets / name).read_text(**UTF8), encoding="utf-8")
     for f in sorted((assets / "reference").glob("*.md")):
-        (base / "reference" / f.name).write_text(f.read_text())
+        (base / "reference" / f.name).write_text(f.read_text(**UTF8), encoding="utf-8")
     for f in sorted(Path(__file__).resolve().parent.glob("*.py")):
-        (base / "scripts" / f.name).write_text(f.read_text())
+        (base / "scripts" / f.name).write_text(f.read_text(**UTF8), encoding="utf-8")
     for name in REGISTERS:
         (base / name).touch()
 
@@ -1110,6 +1387,15 @@ def main():
     r.add_argument("task", help="T-###")
     r.add_argument("--test", required=True, help="the test's name in the code")
     r.add_argument("--slice", dest="slice_id", required=True)
+    r.add_argument("--mutate", nargs=3, metavar=("FILE", "OLD", "NEW"),
+                   help="for a test guarding behaviour already right: break FILE by "
+                        "replacing OLD (exactly once) with NEW, record the failure, restore")
+
+    rt = sub.add_parser("retire", help="drop a slice from the plan")
+    rt.add_argument("id", help="S-###")
+    rt.add_argument("--by", required=True, help="the human's D-### that dropped it")
+    rt.add_argument("--removed-by", default=None,
+                    help="for a slice already built: the S-### that takes it out")
 
     args = ap.parse_args()
     root = args.root
@@ -1155,7 +1441,7 @@ def main():
 
     if args.cmd == "commands":
         path = root / ".sdlc" / "pipeline.json"
-        pipeline = json.loads(path.read_text())
+        pipeline = json.loads(path.read_text(**UTF8))
         cmds = pipeline.setdefault("commands", {})
         for key, val in (("test", args.test), ("test_one", args.test_one),
                          ("lint", args.lint)):
@@ -1169,7 +1455,12 @@ def main():
         return 0
 
     if args.cmd == "red":
-        result, code = record_red(root, args.task, args.test, args.slice_id)
+        result, code = record_red(root, args.task, args.test, args.slice_id, args.mutate)
+        print(json.dumps(result, indent=2))
+        return code
+
+    if args.cmd == "retire":
+        result, code = retire_slice(root, args.id, args.by, args.removed_by)
         print(json.dumps(result, indent=2))
         return code
 

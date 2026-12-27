@@ -1,6 +1,6 @@
 ---
 name: design
-description: Write screen designs and a style guide: layout, every state a screen can be in, and design tokens with concrete values. Part of the software development pipeline; invoked by the sdlc skill.
+description: "Write screen designs and a style guide: layout, every state a screen can be in, and design tokens with concrete values. Part of the software development pipeline; invoked by the sdlc skill."
 ---
 
 Read `.sdlc/CONTRACT.md` and your phase's entry in `.sdlc/pipeline.json` first.

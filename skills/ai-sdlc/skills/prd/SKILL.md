@@ -1,6 +1,6 @@
 ---
 name: prd
-description: Write a product requirements document: what is in and out of scope, success metrics with a source, sequencing, and non-goals. Part of the software development pipeline; invoked by the sdlc skill.
+description: "Write a product requirements document: what is in and out of scope, success metrics with a source, sequencing, and non-goals. Part of the software development pipeline; invoked by the sdlc skill."
 ---
 
 Read `.sdlc/CONTRACT.md` and your phase's entry in `.sdlc/pipeline.json` first.

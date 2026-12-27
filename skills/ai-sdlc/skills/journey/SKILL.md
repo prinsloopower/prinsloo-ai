@@ -1,6 +1,6 @@
 ---
 name: journey
-description: Write user journeys: start-to-finish accounts of someone trying to get something done, including the points where they give up. Part of the software development pipeline; invoked by the sdlc skill.
+description: "Write user journeys: start-to-finish accounts of someone trying to get something done, including the points where they give up. Part of the software development pipeline; invoked by the sdlc skill."
 ---
 
 Read `.sdlc/CONTRACT.md` and your phase's entry in `.sdlc/pipeline.json` first.

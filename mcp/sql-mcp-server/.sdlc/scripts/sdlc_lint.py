@@ -16,7 +16,7 @@ Usage:  sdlc_lint.py [--root .] [--json]            the checks
 Exit:   0 clean, 1 findings, 2 pipeline not initialised.
 """
 
-import argparse, datetime as dt, hashlib, json, locale, re, subprocess, sys
+import argparse, datetime as dt, hashlib, json, re, subprocess, sys
 from pathlib import Path
 
 try:  # do not traceback when piped into head or grep
@@ -54,6 +54,11 @@ BLOCK_RULES = {
 
 SLICE_ORDER = ["planned", "specified", "built", "reviewed", "deployed", "verified"]
 BUILT_ON = ("built", "reviewed", "deployed", "verified")
+
+# A gate that has not passed after this many rounds is offered a fresh session,
+# handed over through HANDOFF; see reference/state.md.
+ROUND_LIMIT = 4
+HANDOFF = ".sdlc/handoff.md"
 
 
 def line_token(tok):
@@ -219,27 +224,46 @@ def referenced_ids(text):
     return {m for line in TRACES.findall(_own_content(text)) for m in ID.findall(line)}
 
 
-def legacy_text(path):
-    """A file decoded as releases before UTF-8 reading did: the platform's
-    default encoding, with universal newlines."""
-    raw = path.read_bytes().decode(locale.getpreferredencoding(False), "replace")
-    return raw.replace("\r\n", "\n").replace("\r", "\n")
+RETIRED = re.compile(r"^\s*Retired:\s*(.+)$", re.MULTILINE)
 
 
-def upstream_hash(root, phases, phase, legacy=False):
-    """Hash of every dependency's output, in declared order. `legacy` decodes as
-    releases before UTF-8 reading did, so hashes stored then still match until
-    the phase is next gated."""
+def retired_ids(texts):
+    """Requirements and journeys whose own block carries a Retired: line,
+    mapped to what that line says. They stay declared, since an ID is never
+    reused, but nothing downstream may still plan, trace or describe them."""
+    out = {}
+    for src in ("discovery", "journeys"):
+        for heading, body in blocks(texts.get(src, "")):
+            m = RETIRED.search(body)
+            if m:
+                for i in ID.findall(heading):
+                    if i.startswith(("R-", "J-")):
+                        out[i] = m.group(1).strip()
+    return out
+
+
+def remnant(text, rid):
+    """Whether a document still names a retired ID outside its own declaring
+    block and outside a Retired: line."""
+    inside = False
+    for line in prose(text).splitlines():
+        if HEADING.match(line):
+            inside = bool(re.search(rf"\b{re.escape(rid)}\b", line))
+            continue
+        if inside or RETIRED.match(line):
+            continue
+        if re.search(rf"\b{re.escape(rid)}\b", line):
+            return True
+    return False
+
+
+def upstream_hash(root, phases, phase):
+    """Hash of every dependency's output, in declared order."""
     h = hashlib.sha256()
     for dep in phase["depends_on"]:
         out = phases[dep].get("output")
         if out:
-            text = read(root / out)
-            if legacy:
-                p = root / out
-                files = sorted(p.rglob("*.md")) if p.is_dir() else [p] if p.is_file() else []
-                text = "".join(legacy_text(f) for f in files)
-            h.update(text.encode())
+            h.update(read(root / out).encode())
     return "sha256:" + h.hexdigest()[:16]
 
 
@@ -296,9 +320,7 @@ def stale_verified_by(root, sid, text):
                                 f"so nothing shows it can")
             elif red.get("digest"):
                 now = test_body(root, item)
-                # A digest recorded before UTF-8 reading still counts if it matches then.
-                if now and now[1] != red["digest"] \
-                        and (test_body(root, item, legacy=True) or now)[1] != red["digest"]:
+                if now and now[1] != red["digest"]:
                     findings.append(f"{sid}: {raw} changed after it was "
                                     f"recorded failing — the failure that "
                                     f"was observed was a different test")
@@ -327,9 +349,7 @@ def lint(root):
             findings.append(f"{pid}: status '{status}' but {out} does not exist")
 
         if status == "approved" and phase["depends_on"]:
-            current = upstream_hash(root, phases, phase)
-            if record.get("hash") and record["hash"] != current \
-                    and record["hash"] != upstream_hash(root, phases, phase, legacy=True):
+            if record.get("hash") and record["hash"] != upstream_hash(root, phases, phase):
                 deps = ", ".join(phase["depends_on"])
                 findings.append(f"{pid}: STALE — upstream changed ({deps})")
 
@@ -343,7 +363,8 @@ def lint(root):
         for uid in sorted(unknown):
             findings.append(f"{pid}: traces {uid}, which is declared nowhere")
 
-    requirements = declared_ids(texts.get("discovery", ""))
+    retired = retired_ids(texts)
+    requirements = declared_ids(texts.get("discovery", "")) - set(retired)
     traced = set().union(*(referenced_ids(t) for t in texts.values())) if texts else set()
     for rid in sorted(requirements - traced):
         findings.append(f"discovery: {rid} is not traced by any downstream artifact")
@@ -384,7 +405,8 @@ def lint(root):
                                              re.MULTILINE) for i in ID.findall(line)}
         for src in ("discovery", "journeys"):
             for eid in sorted(declared_ids(texts.get(src, ""))):
-                if eid.startswith(("R-", "J-")) and eid not in planned | deferred:
+                if eid.startswith(("R-", "J-")) and eid not in planned | deferred \
+                        and eid not in retired:
                     findings.append(f"slices: {eid} is in neither a slice nor a "
                                     f"Deferred line")
 
@@ -400,6 +422,22 @@ def lint(root):
                                         f"declared before it")
             seen.extend(here)
 
+    # --- a retired requirement is gone from everything downstream ---------
+    retired_slices = {s["id"]: s["retired"] for s in state.get("slices", [])
+                      if s.get("retired")}
+    live_specs = {f"{p.parent.name}": read(p) for p in sorted(
+        (root / "docs" / "slices").glob("*/spec.md"))
+        if p.parent.name not in retired_slices} if (root / "docs" / "slices").is_dir() else {}
+    for where, text in list(texts.items()) + sorted(live_specs.items()):
+        for rid, why in sorted(retired.items()):
+            if remnant(text, rid):
+                findings.append(f"{where}: still names {rid}, retired ({why}) — "
+                                f"drop it, or carry it on a Retired: line")
+    for sid, rec in sorted(retired_slices.items()):
+        if re.search(rf"^##\s+{re.escape(sid)}\b", slices_text, re.MULTILINE):
+            findings.append(f"slices: declares {sid} again, which {rec['by']} "
+                            f"retired — an ID is not reused")
+
     rejected = rejected_names(texts.get("domain", ""))
 
     # --- slice specs -------------------------------------------------------
@@ -409,6 +447,8 @@ def lint(root):
     upstream = set().union(*(set(sentences(t)) for t in texts.values())) if texts else set()
     for spec in sorted(slices_dir.glob("*/spec.md")) if slices_dir.is_dir() else []:
         sid, text = spec.parent.name, spec.read_text(**UTF8)
+        if sid in retired_slices:
+            continue
 
         if not line_token("Delivers:").search(text):
             findings.append(f"{sid}: no Delivers line — nothing states what a "
@@ -441,7 +481,7 @@ def lint(root):
 
     # --- a deployment records how to undo itself ---------------------------
     for s in state.get("slices", []):
-        if s.get("status") not in ("deployed", "verified"):
+        if s.get("status") not in ("deployed", "verified") or s.get("retired"):
             continue
         doc = slices_dir / s["id"] / "deploy.md"
         if not doc.is_file():
@@ -461,6 +501,14 @@ def lint(root):
             target = root / where.split(":")[0].strip("`")
             if not target.exists():
                 findings.append(f"{sid}: review cites {where}, which does not exist")
+
+    # --- a handoff says where the round stands and what comes next ---------
+    handoff = read(root / HANDOFF)
+    if handoff.strip():
+        for tok in ("Phase:", "Open:", "Next:"):
+            if not line_token(tok).search(handoff):
+                findings.append(f"handoff: no '{tok.rstrip(':')}' line — the next "
+                                f"session cannot pick the round up from it")
 
     # --- reflections rest on evidence --------------------------------------
     reflections = read(root / ".sdlc" / "reflections.md")
@@ -674,7 +722,49 @@ def describe(pipeline, phase, root, size=None, slice_id=None):
     }
 
 
+def unconfirmed_decisions(root):
+    """IDs of decisions marked `Decided by: model` with no confirmation on
+    that line. A confirmation reads `confirmed by` on the same line, the form
+    CONTRACT.md gives; nothing else counts, because nothing else can be read."""
+    text = read(root / ".sdlc" / "decisions.md")
+    out = []
+    for block in re.split(r"(?m)^(?=## D-\d+)", text):
+        head = re.match(r"## (D-\d+)", block)
+        line = re.search(r"(?m)^Decided by:\s*(.*)$", block)
+        if head and line and line.group(1).lower().startswith("model") \
+                and "confirmed by" not in line.group(1).lower():
+            out.append(head.group(1))
+    return out
+
+
+def is_stale(root, pipeline, pid, record):
+    """An approved artifact whose upstream changed since its gate: the
+    recorded hash no longer matches. lint() reports it; next routes it."""
+    phase = entry(pipeline, pid)
+    if record.get("status") != "approved" or not record.get("hash") \
+            or not (phase or {}).get("depends_on"):
+        return False
+    phases = {p["id"]: p for k in ("phases", "slice_phases", "iteration_phases",
+                                   "on_demand_phases") for p in pipeline.get(k, [])}
+    return record["hash"] != upstream_hash(root, phases, phase)
+
+
 def next_step(root, pipeline, state):
+    """What runs now, plus two notes for the router: a handoff waiting to be
+    read, or a gate that has gone ROUND_LIMIT rounds without passing in one
+    session, which is the point to offer a fresh one."""
+    step = _next_step(root, pipeline, state)
+    if (root / HANDOFF).is_file():
+        step["handoff"] = HANDOFF
+    else:
+        long = [f"{k.rstrip('|').replace('|', ' ')}: {n} rounds without a pass"
+                for k, n in state.get("rounds", {}).items() if n >= ROUND_LIMIT]
+        if long:
+            step["fresh_session"] = long
+    return step
+
+
+def _next_step(root, pipeline, state):
     if not state.get("size"):
         return {"action": "size", "reason": "no size set for this iteration"}
     if state.get("blocked_on"):
@@ -719,18 +809,27 @@ def next_step(root, pipeline, state):
                                                 if not cmds.get(k)]}
                         step = describe(pipeline, sp, root, size, sl["id"])
                         step["gap_policy"] = size.get("gap_policy")
-                        return step
+                        return with_unconfirmed(root, step)
             while i < len(order) and order[i] in slice_ids:
                 i += 1
             continue
-        if artifacts.get(pid, {}).get("status") != "approved":
+        if artifacts.get(pid, {}).get("status") != "approved" \
+                or is_stale(root, pipeline, pid, artifacts.get(pid, {})):
             step = describe(pipeline, entry(pipeline, pid), root, size)
             step["gap_policy"] = size.get("gap_policy")
-            return step
+            return with_unconfirmed(root, step)
         i += 1
 
     return {"action": "iteration-complete",
             "improve_available": recurrence_ready(root)}
+
+
+def with_unconfirmed(root, step):
+    """A blocking gate lists the unconfirmed model decisions for the human
+    (CONTRACT.md), so the step that ends in one carries them."""
+    if (step.get("gate_spec") or {}).get("blocking"):
+        step["unconfirmed_decisions"] = unconfirmed_decisions(root)
+    return step
 
 
 def recurrence_ready(root):
@@ -778,36 +877,6 @@ def adopt_slices(root, state, out):
     return [s["id"] for s in found]
 
 
-def retire_slice(root, sid, decision):
-    """Mark a slice the backlog dropped as retired, so `next` stops offering it.
-
-    adopt_slices keeps every slice it already knows, by design, so a slice
-    the human removed from the backlog would otherwise stay `planned` and
-    block the iteration's end. Only a slice never built may be retired, only
-    once the backlog no longer declares it, and only on a recorded decision.
-    """
-    pipeline, state = load(root)
-    sl = next((x for x in state.get("slices", []) if x["id"] == sid), None)
-    if sl is None:
-        return {"error": f"{sid} is not a known slice"}, 2
-    if sl.get("retired"):
-        return {"error": f"{sid} is already retired by {sl['retired']['by']}"}, 2
-    if sl.get("status", "planned") not in ("planned", "specified"):
-        return {"error": f"{sid} is {sl['status']}: only a slice never built "
-                         f"can be retired"}, 2
-    backlog = read(root / "docs" / "slices.md")
-    if re.search(rf"^##\s+{re.escape(sid)}\b", backlog, re.MULTILINE):
-        return {"error": f"{sid} is still declared in docs/slices.md"}, 2
-    decisions = read(root / ".sdlc" / "decisions.md")
-    if not re.match(r"^D-\d+$", decision) or not re.search(
-            rf"^##\s+{re.escape(decision)}\b", decisions, re.MULTILINE):
-        return {"error": f"{decision} is not a decision in .sdlc/decisions.md"}, 2
-    sl["retired"] = {"by": decision,
-                     "on": dt.datetime.now(dt.timezone.utc).date().isoformat()}
-    save(root, state)
-    return {"retired": sid, "by": decision}, 0
-
-
 def add_slice(root, sid, title, traces, brief=None):
     pipeline, state = load(root)
     if any(x["id"] == sid for x in state.setdefault("slices", [])):
@@ -829,6 +898,82 @@ def add_slice(root, sid, title, traces, brief=None):
     if brief_path:
         result["recorded_brief"] = brief_path
     return result, 0
+
+
+def handoff_for(root, pid, slice_id):
+    """Whether the waiting handoff names this gate: its Phase line carries
+    the phase id, and the slice when there is one."""
+    m = re.search(r"^\s*Phase:\s*(.+)$", read(root / HANDOFF), re.MULTILINE)
+    if not m:
+        return False
+    words = m.group(1).replace(",", " ").split()
+    return pid in words and (slice_id is None or slice_id in words)
+
+
+def retire_slice(root, sid, decision, removed_by=None):
+    """Take a slice out of the plan on a recorded human decision.
+
+    adopt_slices keeps every slice it already knows, by design, so a slice the
+    human dropped would otherwise stay in state and block the iteration's end.
+    A slice not yet built just goes. One already built has code behind it:
+    while that code is unreleased it is removed first; once it is live,
+    taking it out is a change of its own, declared as the slice --removed-by
+    names, and built and deployed like any other.
+    """
+    pipeline, state = load(root)
+    sl = next((x for x in state.get("slices", []) if x["id"] == sid), None)
+    if sl is None:
+        return {"error": f"{sid} is not a known slice"}, 2
+    if sl.get("retired"):
+        return {"error": f"{sid} is already retired by {sl['retired']['by']}"}, 2
+    backlog = read(root / "docs" / "slices.md")
+    if re.search(rf"^##\s+{re.escape(sid)}\b", backlog, re.MULTILINE):
+        return {"error": f"{sid} is still declared in docs/slices.md"}, 2
+    decisions = read(root / ".sdlc" / "decisions.md")
+    if not re.match(r"^D-\d+$", decision) or not re.search(
+            rf"^##\s+{re.escape(decision)}\b", decisions, re.MULTILINE):
+        return {"error": f"{decision} is not a decision in .sdlc/decisions.md"}, 2
+    if decision in unconfirmed_decisions(root):
+        return {"error": f"{decision} is decided by the model alone; dropping "
+                         f"scope is the human's decision"}, 2
+    status = sl.get("status", "planned")
+    if removed_by:
+        if not re.search(rf"^##\s+{re.escape(removed_by)}\b", backlog, re.MULTILINE):
+            return {"error": f"{removed_by} is not declared in docs/slices.md"}, 2
+    elif status in ("deployed", "verified"):
+        return {"error": f"{sid} is {status}: what it delivers is live, so "
+                         f"taking it out is a change of its own — declare the "
+                         f"slice that removes it and pass --removed-by S-###"}, 2
+    elif status in BUILT_ON:
+        mine = [t for t, r in red_records(root).items() if r.get("slice") == sid]
+        left = tests_present(root, mine)
+        if left:
+            return {"error": f"{sid} is {status} and its tests are still in the "
+                             f"code; remove its code and tests first, or pass "
+                             f"--removed-by S-###",
+                    "tests": left}, 2
+    sl["retired"] = {"by": decision, "from": status,
+                     "on": dt.datetime.now(dt.timezone.utc).date().isoformat()}
+    if removed_by:
+        sl["retired"]["removed_by"] = removed_by
+    save(root, state)
+    return {"retired": sid, "by": decision,
+            "next": next_step(root, pipeline, state)}, 0
+
+
+def tests_present(root, names):
+    """Which of these test names still appear in a test file: one walk."""
+    if not names:
+        return []
+    found = set()
+    for path in root.rglob("*"):
+        if SKIP_DIRS & set(path.parts) or "node_modules" in path.parts:
+            continue
+        if path.is_file() and path.suffix not in (".pyc", ".json") and any(
+                part in ("test", "tests", "spec", "__tests__") for part in path.parts):
+            body = read(path)
+            found |= {n for n in names if re.search(rf"\b{re.escape(n)}\b", body)}
+    return sorted(found)
 
 
 def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
@@ -927,6 +1072,20 @@ def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
     if result == "pass":
         state["phase"] = None
 
+    # Rounds this gate has gone without a pass, in the current session. A
+    # handoff naming this gate is consumed by it: the fresh session starts
+    # its own count, and the file, which served one handover, is removed.
+    key = f"{pid}|{slice_id or ''}"
+    rounds = state.setdefault("rounds", {})
+    handed = handoff_for(root, pid, slice_id)
+    if handed:
+        rounds.pop(key, None)
+        (root / HANDOFF).unlink()
+    if result == "pass":
+        rounds.pop(key, None)
+    else:
+        rounds[key] = rounds.get(key, 0) + 1
+
     out = phase.get("output")
     if out and slice_id:
         out = out.replace("{slice}", slice_id)
@@ -944,6 +1103,8 @@ def record_gate(root, pid, result, by, note, slice_id, quote, tokens):
     if tokens is not None:
         line["tokens"] = tokens
         line["tokens_source"] = "human-reported"
+    if handed:
+        line["handoff"] = True
     with (root / ".sdlc" / "metrics.jsonl").open("a") as f:
         f.write(json.dumps(line) + "\n")
 
@@ -1024,7 +1185,7 @@ DEF = re.compile(r"^\s*(?:async\s+)?(?:def|function|func|fn|it|test|describe|"
                  r"public|private|sub)\b|^\s*\w+\s*[:=]\s*(?:async\s*)?\(")
 
 
-def test_body(root, name, legacy=False):
+def test_body(root, name):
     """The source of one test, as (path, digest).
 
     Located by name, then taken to the next definition at the same indent or
@@ -1042,7 +1203,7 @@ def test_body(root, name, legacy=False):
                 part in ("test", "tests", "spec", "__tests__")
                 for part in path.parts) or path.suffix in (".pyc", ".json"):
             continue
-        lines = (legacy_text(path) if legacy else read(path)).splitlines()
+        lines = read(path).splitlines()
         start = next((i for i, l in enumerate(lines)
                       if re.search(rf"\b{re.escape(name)}\b", l)), None)
         if start is None:
@@ -1216,10 +1377,6 @@ def main():
                          "inputs/, since a patch-sized iteration has no "
                          "discovery phase to record it otherwise")
 
-    rt = sub.add_parser("retire", help="retire a slice the backlog dropped")
-    rt.add_argument("id", help="S-###")
-    rt.add_argument("--by", required=True, help="the D-### that dropped it")
-
     c = sub.add_parser("commands", help="set the commands the gates run")
     c.add_argument("--test", default=None, help="runs the whole suite")
     c.add_argument("--test-one", default=None,
@@ -1233,6 +1390,12 @@ def main():
     r.add_argument("--mutate", nargs=3, metavar=("FILE", "OLD", "NEW"),
                    help="for a test guarding behaviour already right: break FILE by "
                         "replacing OLD (exactly once) with NEW, record the failure, restore")
+
+    rt = sub.add_parser("retire", help="drop a slice from the plan")
+    rt.add_argument("id", help="S-###")
+    rt.add_argument("--by", required=True, help="the human's D-### that dropped it")
+    rt.add_argument("--removed-by", default=None,
+                    help="for a slice already built: the S-### that takes it out")
 
     args = ap.parse_args()
     root = args.root
@@ -1271,11 +1434,6 @@ def main():
         print(json.dumps(result, indent=2))
         return code
 
-    if args.cmd == "retire":
-        result, code = retire_slice(root, args.id, args.by)
-        print(json.dumps(result, indent=2))
-        return code
-
     if args.cmd == "slice":
         result, code = add_slice(root, args.id, args.title, args.traces, args.brief)
         print(json.dumps(result, indent=2))
@@ -1298,6 +1456,11 @@ def main():
 
     if args.cmd == "red":
         result, code = record_red(root, args.task, args.test, args.slice_id, args.mutate)
+        print(json.dumps(result, indent=2))
+        return code
+
+    if args.cmd == "retire":
+        result, code = retire_slice(root, args.id, args.by, args.removed_by)
         print(json.dumps(result, indent=2))
         return code
 

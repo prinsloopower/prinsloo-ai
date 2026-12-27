@@ -1,6 +1,6 @@
 ---
 name: critique
-description: Review one pipeline document against its checklist and return a verdict: pass, send back for revision, or stop for a human decision. Invoked by the sdlc skill after each step.
+description: "Review one pipeline document against its checklist and return a verdict: pass, send back for revision, or stop for a human decision. Invoked by the sdlc skill after each step."
 ---
 
 Read `.sdlc/CONTRACT.md` first, for the line tokens, and
@@ -49,6 +49,11 @@ system spec will encode it as fact"* from *"R-004 could be clearer."*
 | `blocker` | A later phase will produce wrong work, not merely incomplete work. |
 | `gap` | Content is missing, so a later phase will invent it. |
 | `nit` | Cosmetic. Recorded, never affects the verdict. |
+
+Prose that still describes something the record dropped is a `blocker`: a
+requirement or journey whose block upstream carries a `Retired:` line, or a
+slice the backlog no longer declares. A rerun from this document rebuilds it.
+The lint finds the IDs; you find the words.
 
 Missing content is **not** a gap when the artifact defers it explicitly, with a
 `Q-###` or a `D-###`. Deferring a decision on the record is how this pipeline is

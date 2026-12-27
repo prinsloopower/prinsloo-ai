@@ -49,10 +49,10 @@ INTERNAL_VOCAB = {"iteration", "phase", "gate", "gated", "baton", "hold",
 
 def check(root):
     findings, pending = [], []
-    pipeline = json.loads((root / "sdlc" / "assets" / "pipeline.json").read_text())
-    spine = (root / "sdlc" / "assets" / "CONTRACT.md").read_text()
+    pipeline = json.loads((root / "sdlc" / "assets" / "pipeline.json").read_text(encoding="utf-8"))
+    spine = (root / "sdlc" / "assets" / "CONTRACT.md").read_text(encoding="utf-8")
     refdir = root / "sdlc" / "assets" / "reference"
-    refs = {f".sdlc/reference/{f.name}": f.read_text()
+    refs = {f".sdlc/reference/{f.name}": f.read_text(encoding="utf-8")
             for f in sorted(refdir.glob("*.md"))} if refdir.is_dir() else {}
     contract = spine + "".join(refs.values())
     checklists = root / "critique" / "references"
@@ -98,7 +98,7 @@ def check(root):
         path = root / skill / "SKILL.md"
         if not path.is_file():
             continue
-        stated = PRODUCES.search(path.read_text())
+        stated = PRODUCES.search(path.read_text(encoding="utf-8"))
         if not stated:
             findings.append(f"{skill}: no Produces line, so a cold agent must "
                             f"resolve its output from pipeline.json")
@@ -134,8 +134,8 @@ def check(root):
     for skill, phase in sorted(phase_by_skill.items()):
         path = root / skill / "SKILL.md"
         if path.is_file() and phase["id"] not in whole:
-            audit(path.read_text(), phase, skill)
-            for ref in sorted(set(re.findall(r"`(docs/[^`]+)`", path.read_text()))):
+            audit(path.read_text(encoding="utf-8"), phase, skill)
+            for ref in sorted(set(re.findall(r"`(docs/[^`]+)`", path.read_text(encoding="utf-8")))):
                 if phase["id"] in whole:
                     continue
                 if not ref.startswith((phase.get("output") or "\0").split("{")[0]):
@@ -145,10 +145,10 @@ def check(root):
     for phase in every_phase:
         cl = checklists / f"{phase['id']}.md"
         if cl.is_file():
-            audit(cl.read_text(), phase, f"checklist {phase['id']}")
+            audit(cl.read_text(encoding="utf-8"), phase, f"checklist {phase['id']}")
 
     # --- every reference has a reader --------------------------------------
-    skill_text = {p.parent.name: p.read_text() for p in sorted(root.glob("*/SKILL.md"))}
+    skill_text = {p.parent.name: p.read_text(encoding="utf-8") for p in sorted(root.glob("*/SKILL.md"))}
     for ref in refs:
         if not any(ref in t for t in skill_text.values()):
             findings.append(f"reference: {ref} is named by no skill, so nothing "
@@ -156,7 +156,7 @@ def check(root):
 
     # --- per-skill checks --------------------------------------------------
     for path in sorted(root.glob("*/SKILL.md")):
-        skill, text = path.parent.name, path.read_text()
+        skill, text = path.parent.name, path.read_text(encoding="utf-8")
         lines = text.count("\n")
 
         name = FRONT_NAME.search(text)

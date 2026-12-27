@@ -18,9 +18,10 @@ the time spent waiting on the human to answer, approve, or merge something.
 `wait` is closed by whatever call comes next, so nothing has to mark a resume;
 a phase that never calls `wait` gets the older, uncorrected figure, which is
 cycle time rather than process time and says so nowhere but here.
-`rework_count` is how many times this phase has been sent back; `defects_found`
-counts the blockers and gaps its gate wrote into the artifact, whichever phase
-introduced them; `output_bytes` is the size of what it produced.
+`rework_count` is how many times this phase has failed its gate; `defects_found`
+counts the blockers and gaps on its gate's own Verdict line, whichever phase
+introduced them; `output_bytes` is the size of what it produced. `handoff: true`
+marks a gate whose round was picked up from a handoff by a fresh session.
 
 There is no token count, because nothing in the pipeline can observe one. A
 figure a model writes about its own consumption is invented, and this register
