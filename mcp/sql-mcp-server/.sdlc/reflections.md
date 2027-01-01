@@ -271,3 +271,39 @@ Evidence:
 
 Cost: none. This is recorded so that `improve` reads the headings these changes answered as closed, not as quiet.
 Candidate change: none.
+
+# Iteration 4 — 2027-01-01
+
+The closing round. After D-209, every upstream document went back through its gate. No slice was built, and the product owner then closed the project (D-217). Figures come from the 16 gate lines recorded since D-209.
+
+## Upstream corrections cascade into re-gates
+Evidence:
+- Seven phases were gated again: 16 lines, with 3 fails, 6 holds and 7 passes. They recorded 22 blockers and gaps.
+- Most of them were documents that had fallen behind the code or a later decision, left from iterations 2 and 3. The rest were mistakes in the corrections themselves.
+- The critics also found one fault a user would meet: the Azure guide told Operators to raise a tier that the kit's image rejects (Q-064).
+
+Cost: a round of critiques and approvals that changed no code.
+Candidate change: none new. P3 of 2026-12-26 made this cost certain instead of avoidable, and this round paid what earlier ones had parked.
+
+## A hold is resolved by fixing every finding
+Evidence: all six holds ended with every finding fixed. At the PRD, architecture, system spec and slices, the product owner approved the fixes without another critique (D-212, D-214 to D-216).
+Cost: each of those four needed a `D-###` to say so.
+Candidate change: none proposed, because the project is closing. For the next project: a hold could offer "approve with these fixes" as one of its answers.
+
+## The lint slows as the record grows
+Evidence:
+- In iteration 3, one `next` took 18 min 27 s.
+- In this round, the slices critic gave up on the lint after two minutes, so its review went without it. The router used a fast read-only wrapper around the script instead.
+
+Cost: the pipeline's most-used command was avoided instead of run.
+Candidate change: walk the tree once per slice, without entering `node_modules`. Proposed in `proposals/2027-01-01.md`.
+
+## Duration measures the calendar, not the work
+Evidence: 9 of the 16 lines have no duration.
+Cost: the round's working time is not known.
+Candidate change: none proposed.
+
+## What stayed open
+Evidence: Q-039 and Q-053 would block a release, and no release is planned (D-217). Q-007, Q-028, Q-040, Q-043, Q-058, Q-059, Q-062 and Q-063 are among those still open, and none blocks anything.
+Cost: none while the project is closed. `docs/slices.md`, "Owed, with no slice yet", is the list to start from if it reopens.
+Candidate change: none.

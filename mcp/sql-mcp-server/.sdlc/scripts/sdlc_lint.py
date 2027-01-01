@@ -16,7 +16,7 @@ Usage:  sdlc_lint.py [--root .] [--json]            the checks
 Exit:   0 clean, 1 findings, 2 pipeline not initialised.
 """
 
-import argparse, datetime as dt, hashlib, json, re, subprocess, sys
+import argparse, datetime as dt, hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 
 try:  # do not traceback when piped into head or grep
@@ -133,10 +133,17 @@ SKIP_DIRS = {".git", "docs", ".sdlc", "node_modules", "__pycache__", ".venv",
              "dist", "build", ".pytest_cache"}
 
 
+def walk(root):
+    """Every file under root, without entering .git or node_modules."""
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in (".git", "node_modules")]
+        yield from (Path(d) / f for f in files)
+
+
 def code_corpus(root):
     """Everything in the repo that is not a pipeline document."""
     parts = []
-    for p in root.rglob("*"):
+    for p in walk(root):
         if p.is_file() and not SKIP_DIRS & set(p.parts):
             try:
                 parts.append(p.read_text(**UTF8))
@@ -285,6 +292,7 @@ def stale_verified_by(root, sid, text):
     findings = []
     corpus = None
     reds = None
+    files = None
     for line in re.findall(r"^\s*Verified by:\s*(.+)$", text, re.MULTILINE):
         if line.strip().lower().startswith("manual"):
             continue
@@ -319,7 +327,9 @@ def stale_verified_by(root, sid, text):
                 findings.append(f"{sid}: {raw} was never recorded failing, "
                                 f"so nothing shows it can")
             elif red.get("digest"):
-                now = test_body(root, item)
+                if files is None:
+                    files = test_files(root)
+                now = test_body(root, item, files)
                 if now and now[1] != red["digest"]:
                     findings.append(f"{sid}: {raw} changed after it was "
                                     f"recorded failing — the failure that "
@@ -966,12 +976,8 @@ def tests_present(root, names):
     if not names:
         return []
     found = set()
-    for path in root.rglob("*"):
-        if SKIP_DIRS & set(path.parts) or "node_modules" in path.parts:
-            continue
-        if path.is_file() and path.suffix not in (".pyc", ".json") and any(
-                part in ("test", "tests", "spec", "__tests__") for part in path.parts):
-            body = read(path)
+    for path, body in test_files(root):
+        if not SKIP_DIRS & set(path.parts):
             found |= {n for n in names if re.search(rf"\b{re.escape(n)}\b", body)}
     return sorted(found)
 
@@ -1185,7 +1191,14 @@ DEF = re.compile(r"^\s*(?:async\s+)?(?:def|function|func|fn|it|test|describe|"
                  r"public|private|sub)\b|^\s*\w+\s*[:=]\s*(?:async\s*)?\(")
 
 
-def test_body(root, name):
+def test_files(root):
+    """(path, text) of every test file, in order: one walk."""
+    return [(p, read(p)) for p in sorted(walk(root))
+            if p.is_file() and p.suffix not in (".pyc", ".json")
+            and {"test", "tests", "spec", "__tests__"} & set(p.parts)]
+
+
+def test_body(root, name, files=None):
     """The source of one test, as (path, digest).
 
     Located by name, then taken to the next definition at the same indent or
@@ -1196,14 +1209,10 @@ def test_body(root, name):
     collected no tests exits non-zero exactly as a failing one does, so
     "cannot find it" and "it does not exist" have to be treated the same.
     """
-    for path in sorted(root.rglob("*")):
-        if "node_modules" in path.parts:
+    for path, text in test_files(root) if files is None else files:
+        if name not in text:
             continue
-        if not path.is_file() or not any(
-                part in ("test", "tests", "spec", "__tests__")
-                for part in path.parts) or path.suffix in (".pyc", ".json"):
-            continue
-        lines = read(path).splitlines()
+        lines = text.splitlines()
         start = next((i for i, l in enumerate(lines)
                       if re.search(rf"\b{re.escape(name)}\b", l)), None)
         if start is None:

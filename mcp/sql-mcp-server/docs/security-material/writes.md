@@ -1,6 +1,6 @@
 # Changes: what the Agent may change, and what it leaves behind
 
-This section answers two of the four questions a Security reviewer asks, listed on [this folder's first page](README.md#the-four-questions), *what the Agent can run* and *what is logged*, for the three tools that change rows. It covers what this release does. Reads through `query` are in [queries.md](queries.md), and what the Agent can see is in [visibility.md](visibility.md).
+This section answers two of the four questions a Security reviewer asks, listed on [this folder's first page](README.md#the-four-questions), *what the Agent can run* and *what is logged*, for the three tools that change rows. It covers the Server's code as it stands. The Azure kit installs an earlier image, release 0.3.1, which has none of these tools and runs only at `read-only`. Reads through `query` are in [queries.md](queries.md), and what the Agent can see is in [visibility.md](visibility.md).
 
 ## In short
 

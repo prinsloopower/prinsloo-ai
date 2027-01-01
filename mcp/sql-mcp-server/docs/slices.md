@@ -64,7 +64,7 @@ Traces: J-002, J-007, J-008, R-009, R-010, R-011, R-014
 After: S-005, S-008, S-014
 
 ## S-010 — Changing and deleting a record
-Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. On Cloudflare the change tiers need the paid Workers plan, which the Server cannot check (D-202). On Azure, the kit gives them only from the release that holds this slice (Q-064). At read-only there is no Change tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170). S-009's audit check also passes over the records the matrix leaves, with no literal value from a Change tool's inputs in any of them while Redaction is on.
+Delivers: at the read-and-write tier, a Staff member on either Engine can ask the Agent to insert a row or update one by its key in a Visible table. At the read-write-and-delete tier they can also delete one by its key. An Operator can raise a Deployment to either tier. On Cloudflare the change tiers need the paid Workers plan, which the Server cannot check (D-202). On Azure, the kit's image does not hold this slice, so an Operator using the kit cannot raise the tier (D-217). At read-only there is no Change tool, and at read-and-write there is no delete tool. Each tier holds even when the Database account could do more, as the tier test matrix shows on both Engines, along with no Hidden object names at these tiers. Nobody can create a table (D-169). A Deployment set to the full tier gets exactly the read-write-and-delete tools, and the tier test matrix covers that setting too (D-170). S-009's audit check also passes over the records the matrix leaves, with no literal value from a Change tool's inputs in any of them while Redaction is on.
 Traces: J-005, J-008, J-009, R-003, R-005, R-007, R-008, R-010, R-011
 After: S-009
 Combines the earlier S-010 and S-011 (D-168). Both tiers are checked by hand from Claude and from ChatGPT, and one round of that covers both.
@@ -73,9 +73,9 @@ Deferred: R-016, J-006 — the earlier S-012, by the product owner (D-169). R-00
 
 ## Owed, with no slice yet
 
-Every slice above is built and verified. This work is on the record, and no slice delivers it.
+Every slice above is built and verified. The product owner closed the project on 2027-01-01 with no further release (D-217), so nothing below is scheduled. It is kept for whoever takes the project up again.
 
-The release waits for:
+A further release would need:
 - the three items of Q-039. Its trial and walkthrough need people, not code; its tagged release needs building;
 - S-009's approval condition, before that walkthrough: Entra ID must require user assignment for `sql-mcp-test`. It is a setting, and it was not met when S-010 was verified (.sdlc/verification/S-009.md, S-010.md);
 - an image that holds S-010, published and named in the Azure kit's `release.json`, with the clean copy exported again (Q-064);
@@ -85,7 +85,7 @@ The release waits for:
 
 Decided, and not built: the lower cap on Audit records on Azure (D-167). Until it is, the record of a long query or a wide change can be missed there (J-008, D-196).
 
-Put off, and ready to take up: a Claude skill for deploying on Cloudflare. D-178 had it wait until the Azure one passed its trial, which it did on 2026-12-19.
+Put off: a Claude skill for deploying on Cloudflare. D-178 had it wait until the Azure one passed its trial, which it did on 2026-12-19.
 
 Open questions whose answer may need code:
 - rotating `SERVER_SECRET` on a Deployment setup made on Cloudflare (Q-040);
@@ -294,3 +294,5 @@ Checklist:
 Verdict: hold (0 blockers, 4 gaps, 3 nits)
 
 Revised 2027-01-01, after this critique. All four gaps and three nits are addressed: S-010's entry for the first gap and the first nit, and "Owed, with no slice yet" for the rest. The Azure kit's image is logged as Q-064. No second critique was run (D-216).
+
+Amended 2027-01-01, after the gate, when the product owner closed the project (D-217): S-010's entry says the Azure kit cannot raise the tier, and the owed work is no longer scheduled.

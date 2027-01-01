@@ -385,3 +385,4 @@ Raised by: slices re-gate (D-216) | Blocks: the release; J-009 on Azure
 - publish an image that holds S-010 as a release of its own, name it in `release.json` and export the clean copy again, without waiting for the rest of Q-039. Recommended;
 - wait for Q-039's tagged release. Until then, have the guide say that raising the tier does not work yet.
 Either way, the version that holds S-010 needs its own benchmark run (D-186).
+Answered by the product owner, 2027-01-01 (D-217): no new Azure release. The guide and the Security material now say that the kit's image has no Change tools.

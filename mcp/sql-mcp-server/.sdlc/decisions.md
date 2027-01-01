@@ -1823,3 +1823,16 @@ Alternatives rejected: a second critique before approval; building the local rol
 Decided by: human ("yes, approve the slice backlog with these additions", 2027-01-01) | Date: 2027-01-01 | Phase: slices (re-gate after D-209)
 Rationale: the critique of 2027-01-01 held on four gaps and three nits. All seven are fixed as it asked, in S-010's entry and in the list of work no slice delivers. The Azure kit's outdated image is logged as Q-064, and when to publish a new one is still open. The product owner was told that nobody but the model would check the final wording, and approved. This skips the critique for this gate only.
 Alternatives rejected: a second critique before approval.
+
+## D-217 — The project closes with no further release
+Decided by: human ("I don't want a fresh release to Azure. I want to close off this project with only the necessary documentation and AI-SDLC framework updates.", 2027-01-01) | Date: 2027-01-01 | Phase: close-off
+Rationale: the product owner's answer to Q-064. What follows from it:
+- **The Azure kit stays on 0.3.1.** Its operator guide told Operators to raise the Permission tier, which stops a Deployment on that image from serving. The guide and the Security material's page on changes now say so, in this folder and in the clean copy alike.
+- **What a release would need is not scheduled.** That covers Q-039's trial, walkthrough and tagged release, the load and latency checks (Q-053), D-167's cap, and the open questions the backlog lists. They stay on the record, unanswered.
+- **Known limits stay as documented.** An Audit record over about 16 KB can still be split on Azure (D-167).
+Alternatives rejected: publishing an image that holds S-010, which the model recommended.
+
+## D-218 — This repository's pipeline runs ai-sdlc 1.2.1
+Decided by: human ("yes, apply the script fix, commit and upload 1.2.1", 2027-01-01) | Date: 2027-01-01 | Phase: improve (close-off)
+Rationale: the product owner approved P1 of `.sdlc/proposals/2027-01-01.md`. The lint now walks the tree once per slice and does not enter `node_modules`, so `next` answers in seconds, with the same findings. Only the script changes; the contract, the references, the graph and the registers do not.
+Alternatives rejected: closing the project on 1.2.0, which would leave the next project with the slow script.

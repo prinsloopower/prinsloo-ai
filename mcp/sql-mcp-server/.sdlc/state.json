@@ -689,5 +689,5 @@
   "open_questions": [],
   "phase": null,
   "rounds": {},
-  "waiting_since": "2027-01-01T16:40:00+00:00"
+  "phase_paused_s": 2964
 }
