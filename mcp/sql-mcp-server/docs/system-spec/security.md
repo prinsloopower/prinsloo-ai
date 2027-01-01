@@ -18,9 +18,10 @@ Organised by R-014's four questions, the shape the Security material also takes;
 
 These carry forward the architecture's Integrations rows.
 
-- **Client ID Metadata Document.** The `client_id` must be an `https://` URL on port 443, with a path and no fragment, userinfo or query. The fetch follows no redirects, sends no cookies or credentials, gives up after 3 seconds, and reads at most 16 KiB. The response must be `application/json`, and its `client_id` must equal the URL. On containers, the connection is refused unless every resolved address is public, checked at connect time so a DNS answer cannot change between check and use. A host written as an IP literal is checked against the same list: no loopback, RFC 1918, link-local (including 169.254.169.254), CGNAT, ULA, multicast, unspecified (`0.0.0.0/8`, `::`) or reserved (`240.0.0.0/4`) addresses. An IPv4-mapped IPv6 address is judged by the IPv4 rules, in the lookup and as a literal (D-131, D-143). On Workers the platform's own egress applies, and private ranges are not reachable. Any failure ends the registration with `invalid_client`, saying the document could not be fetched.
-- **Identity provider.** Discovery, keys and token calls each give up after 5 seconds. Discovery and keys are cached per isolate or process for 10 minutes. A key ID not in the cache causes one refetch, at most once a minute. Any failure tells the Staff member that the Identity provider named by `IDP_ISSUER` did not answer.
-- **Database.** Connecting gives up after 5 seconds. Statements get no Server-side time limit (D-003). On MS SQL Server the connection is always encrypted, and the server's certificate is checked against the runtime's trusted CAs. A `DATABASE_URL` that sets `Encrypt` to anything other than `true`, `yes`, `mandatory` or `strict` (in any letter case), or `TrustServerCertificate` to true, is a configuration error naming `DATABASE_URL`, so no setting turns the check off (D-129). Whether PostgreSQL through Hyperdrive needs a matching rule is still open (Q-043).
+- **Client ID Metadata Document.** The `client_id` must be an `https://` URL on port 443, with a path and no fragment, userinfo or query. The fetch follows no redirects, sends no cookies or credentials, gives up after 3 seconds, and reads at most 16 KiB. The response must be `application/json`, and its `client_id` must equal the URL. On containers, the connection is refused unless every resolved address is public, checked at connect time so a DNS answer cannot change between check and use. A metadata URL whose host is an IP literal or `localhost` is refused before any fetch, on both clouds. The list the container checks against is: no loopback, RFC 1918, link-local (including 169.254.169.254), CGNAT, ULA, multicast, unspecified (`0.0.0.0/8`, `::`) or reserved (`240.0.0.0/4`) addresses. An IPv4-mapped IPv6 address is judged by the IPv4 rules (D-131, D-143). On Workers the platform's own egress applies, and private ranges are not reachable. The document is fetched again at each step that names the client, and a failure is answered without a reason: `/authorize` shows the browser that the AI tool's sign-in request is not valid, and `/token` answers 401 `invalid_client`, for a code and for a renewal alike. When a fetch was tried and failed, the operational line `cimd_fetch_failed` gives the host and the reason. Whether a renewal should survive an outage at the document's host is open (Q-062).
+- **Identity provider.** Discovery, keys and token calls each give up after 5 seconds. Discovery and keys are cached per isolate or process for 10 minutes. A key ID not in the cache causes one refetch, at most once a minute. If one fails during Sign-in, the Staff member is told that the Identity provider named by `IDP_ISSUER` did not answer. If one fails during a renewal, `/token` answers 503 `temporarily_unavailable`, so the AI tool can keep its Refresh token (D-070). On containers these calls pass the same address guard, an IP-literal host included, so a provider on a private network is refused (D-128).
+- **Database.** Connecting gives up after 5 seconds. Statements get no Server-side time limit (D-003). On MS SQL Server the connection is always encrypted, and the server's certificate is checked against the runtime's trusted CAs. A `DATABASE_URL` that sets `Encrypt` to anything other than `true`, `yes`, `mandatory` or `strict` (in any letter case), or `TrustServerCertificate` to anything other than `false` or `no`, is a configuration error naming `DATABASE_URL`, so no setting turns the check off (D-129). Whether PostgreSQL through Hyperdrive needs a matching rule is still open (Q-043).
+- **Reaching Azure SQL Database.** The Database server's "Allow Azure services" firewall rule must be on for as long as any Deployment uses that server, because nothing narrower can name the Container App (ADR-002, D-116). It is not a leftover of setup, so setup's `remove` leaves it on (D-179). The temporary rule for the Operator's own computer is a separate one, which setup removes when it finishes (ADR-009). What the lasting rule exposes is under Accepted threats.
 
 ## What the Agent can see
 
@@ -83,7 +84,7 @@ Each case is judged for `session_user`, the login role, whose memberships includ
 - `read-write-delete` adds `DELETE` to those;
 - `full` has the same list as `read-write-delete`, because this iteration it acts as that tier (D-170).
 
-An account that holds less than its list still passes. So to raise a tier, the Operator redeploys before the Database administrator grants; to lower one, the Database administrator revokes before the Operator redeploys. On MS SQL Server this order replaces J-009's (Q-052). The tier test matrix's account holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the test tables, and nothing wider such as `ALTER` or `CONTROL`, which no tier's list admits. It is therefore refused on MS SQL Server at `read-only` and `read-write`, and passes at `read-write-delete` and `full`. On PostgreSQL it passes at every tier, and the tier alone holds.
+An account that holds less than its list still passes. So to raise a tier, the Operator redeploys before the Database administrator grants; to lower one, the Database administrator revokes before the Operator redeploys. J-009 gives the same order. The tier test matrix's account holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the test tables, and nothing wider such as `ALTER` or `CONTROL`, which no tier's list admits. It is therefore refused on MS SQL Server at `read-only` and `read-write`, and passes at `read-write-delete` and `full`. On PostgreSQL it passes at every tier, and the tier alone holds.
 
 Once creating a table ships, `full` will also need `CREATE TABLE` and a schema the account owns for its Created objects (D-076, Q-029, D-169). S-010 built these lists, with their tests.
 
@@ -105,7 +106,7 @@ A Database error gets one `reason_class`, and the Agent gets that class's fixed 
 
 | rule | enforced in |
 |---|---|
-| The Typed tools registered for a Deployment are exactly those its Permission tier allows. A higher tier's tool does not exist for the Agent at all (R-007) | MCP endpoint |
+| The Typed tools registered for a Deployment are exactly those its Permission tier allows. A higher tier's tool is never listed (R-007). Naming it in a call is still a Tool call, refused with class `tier` and audited (D-196; components.md, MCP endpoint) | MCP endpoint |
 | A Typed tool's Statement is parameterised. Inputs never become SQL text, and identifiers are quoted by the Engine's own rules after being checked against the Visible objects | Typed tools |
 | An Agent-written query passes all three layers of the Query check, or is never sent (ADR-005, D-013) | Query check |
 | The Database account's grants cap everything above (D-004). The Deployment kit tells the Operator to grant no more than the tier needs | Database |
@@ -140,7 +141,7 @@ The Agent's SQL can never name a user-defined function, operator or cast target.
 
 ## What is logged
 
-**Logged:** one Audit record per Tool call (data-model.md). Separately, operational lines with `"type":"op"`: configuration errors, Identity provider and metadata-fetch failures, and start-up. These name the event, the variable or host involved, and the Tool call `id` if there is one.
+**Logged:** one Audit record per Tool call (data-model.md). Separately, operational lines with `"type":"op"`: configuration errors, Identity provider and metadata-fetch failures, and faults in the Server's own work. These name the event, the variable or host involved, and the Tool call `id` if there is one.
 
 **Never logged, in Audit records or operational lines:**
 - result rows or any value read from the Database (R-011);
@@ -155,8 +156,10 @@ The Agent's SQL can never name a user-defined function, operator or cast target.
 
 ## Secrets
 
-- They live only in the platform's secret store: Wrangler secrets or Azure Key Vault. They never go in `wrangler.jsonc`, the templates' defaults or the repository. `.dev.vars` is gitignored.
-- **Rotating `SERVER_SECRET`.** The Operator sets the new value as `SERVER_SECRET` and the old one as `SERVER_SECRET_PREVIOUS`, then redeploys. Tokens of every kind still verify, and new ones are issued under the new key. After 30 days, the Refresh token lifetime, the Operator removes `SERVER_SECRET_PREVIOUS`. At that point, dynamic Client registrations and Conversation tokens issued before the rotation stop working: AI tools re-register by themselves, and Created objects drop out of older Conversations. The Security material says so.
+- They live only in the platform's secret store. On Cloudflare that is Wrangler secrets, and the Hyperdrive config for the Database password. On Azure it is a Key Vault made for the Deployment. They never go in `wrangler.jsonc`, the templates' defaults or the repository. `.dev.vars` is gitignored.
+- **No secret goes on a command line.** The setup commands send each one through standard input or in a request body (ADR-009, D-103).
+- **Who can read the vault on Azure.** Stage 1 gives two roles on that vault alone: the Container App's managed identity may read secrets, and the Operator who deploys may read and write them (D-117).
+- **Rotating `SERVER_SECRET`.** The Operator sets the new value as `SERVER_SECRET` and the old one as `SERVER_SECRET_PREVIOUS`, then redeploys. Tokens of every kind still verify, and new ones are issued under the new key. After 30 days, the Refresh token lifetime, the Operator removes `SERVER_SECRET_PREVIOUS`. At that point, dynamic Client registrations and Conversation tokens issued before the rotation stop working: AI tools re-register by themselves, and Created objects drop out of older Conversations. The Security material says so. This needs the old value. A Deployment made by the Cloudflare setup command has no copy of it, so there every rotation works like a leaked secret's (Q-040).
 - **Conversation tokens in both rotation rules** matter only once creating a table ships (D-169). Until then none exist, and the Security material leaves them out.
 - **A leaked `SERVER_SECRET`.** The Operator rotates without setting `SERVER_SECRET_PREVIOUS`. Every Staff member signs in again, and every Conversation token is void.
 - `IDP_CLIENT_SECRET` and the Database password rotate at their source, followed by a redeploy. No token depends on them.
@@ -171,8 +174,16 @@ The Agent's SQL can never name a user-defined function, operator or cast target.
 
 - D-051: an Authorization code can be replayed within its 60 seconds, and Refresh tokens and dynamic Client registrations cannot be revoked one at a time. These follow from having no store (ADR-004).
 - D-056: the platform's own request logs hold connector URLs.
+- D-116: the login endpoint of an Azure Database server is open to other organisations' Azure-hosted clients, as ADR-002's consequence says. Their only obstacle there is authentication. Private networking would close it, and is deferred (D-064).
 - D-057: the Server applies no rate limit. A flood of unauthenticated calls, or of `/register` and metadata fetches, costs the Operator compute but stores nothing and reaches no Database.
 - Already on record: results reach the AI provider (D-036), and Request text cannot be verified (ADR-011).
+
+Amended 2027-01-01, at the re-gate after D-209. No rule changes. The text now covers what the code and earlier decisions already do:
+- Azure's lasting firewall rule, as a rule and as an accepted threat (D-116, D-179);
+- what a failed metadata fetch answers at each step (Q-062), and that a private Identity provider is refused on containers (D-128);
+- `TrustServerCertificate`'s accepted values;
+- where the Database password is kept on Cloudflare, who can read the vault on Azure, how setup sends secrets (D-103, D-117), and what a planned rotation needs (Q-040);
+- J-009's order, which now agrees with this file (Q-052).
 
 Amended 2026-12-26 by D-205: the wording owed to S-002, S-003, S-006 and S-007 (Q-030, Q-033, Q-043, Q-049, D-151):
 - the PostgreSQL account check's cases, ownership through membership, and the Boundary's letter case;
@@ -365,3 +376,78 @@ Checklist:
 Verdict: hold (0 blockers, 1 gap, 2 nits)
 
 Hold resolved by the product owner, 2026-12-26: "Defer with a Q (Recommended)" (D-207). The clean-checkout sequence for the project test Deployment is deferred on the record as Q-059. The sequence names Q-059 at the Hyperdrive step, and Q-059 states the rules for re-creating the Deployment. The two nits are left as they are.
+
+## Critique findings — system-spec, 2027-01-01
+
+A fresh critic read all four files and `git diff docs/system-spec`. Each line changed on 2027-01-01 was checked against the decision or question it cites and against `src/`, `deploy/`, `scripts/` and `test/`. The whole spec was then compared with the amended domain model, PRD and architecture, and with the checklist. Nothing was run: the finding about setup comes from reading the code. Apart from the clean-checkout status and the pointers below, the changed lines hold. That covers:
+- **Tokens:** `typ`, `jti`, `idp_refresh_exp` and the dropped `cookie` label.
+- **Audit record:** every case that sets `shortened`, and Azure's split lines.
+- **Configuration errors:** the 503 on Sign-in paths, and `PORT`.
+- **`TrustServerCertificate`** and Google's scopes.
+- **Metadata fetch:** the answer at each step.
+- **Identity provider:** the 503 on renewal, and the address guard.
+- **Azure:** the lasting and temporary firewall rules, and the two vault roles.
+- **Secrets and rotation:** how setup sends secrets, and what a rotation needs.
+- **Release:** the registry and `release.json`.
+
+### gap — the local clean-checkout sequence no longer works as written, and the new status line says it did without saying what changed
+Evidence: environments.md, "From a clean checkout", Status: "the local sequence was run from a fresh clone on 2026-10-19, and every step worked as written … It has not been repeated since." That run used commit 05ed77a (docs/slices/S-001/spec.md, T-010). Two later changes break two of its steps:
+- **`npm test`.** The sequence starts only PostgreSQL (`npm run db:up`). Since S-006, `vitest run` includes the `mssql` project (`vitest.config.ts`), and those tests have no skip. Without `npm run db:mssql:seed` they fail: `adminPool` throws "test/mssql/certs/ca.crt is missing" (`test/mssql/connection.ts`). docs/development.md has the seed step. The sequence here does not, although the `local` row above it now names that command.
+- **`npm run smoke`.** `wrangler dev` uses `localConnectionString`, which signs in as `postgres:postgres` (`wrangler.jsonc`), a superuser. At 05ed77a, `/healthz` only pinged the Database. Since S-002 (d005923), it runs the Database account check, and `bypassesGrants` refuses a superuser (`src/app.ts`, `src/visibility.ts`). So `/healthz` answers 503 `database: unsafe`, and the smoke test's first check needs 200 and `database: ok` (`scripts/smoke.mjs`). operations.md's configuration table says the local account is "a local role with test grants", which the sequence never makes.
+
+Consequence: a new contributor, or the CI that Q-039 owes, follows the sequence and gets a failing suite and a failing smoke check on a correct Server. Every local Tool call also answers 503, so a later slice's local check by hand cannot work from this sequence. The easy wrong fix is to loosen the account check.
+
+For the fix:
+- Add `npm run db:mssql:seed` before `npm test`, with its need for `openssl`, as docs/development.md has it.
+- Either give the local sequence a role that passes the account check, or say that the smoke check's `/healthz` line is expected to fail locally, and why. A new local role also needs `wrangler.jsonc` and a seed step changed, so record that as a Q-### if it is not done now.
+- Change the status to say that the 2026-10-19 run came before both changes.
+- docs/development.md has the same smoke problem. The fix touches neither the variables table nor the limits, so docs/settings.md does not change.
+
+### nit — security.md does not say what happens when the Agent names a tool above the tier
+Evidence: security.md, "What it can run": "A higher tier's tool does not exist for the Agent at all (R-007)". The amended components.md, MCP endpoint, adds: "A call that names one anyway is a Refusal with an Audit record, made before the Database is read (D-196)." The code does this (`aboveTier`, `src/mcp.ts`). The system spec has only the `tier` value in data-model.md's `reason_class`, with no explanation.
+Consequence: a slice-spec for the next tiered tool, such as create table, could read this row as leaving such a call to the MCP SDK's unknown-tool error. That leaves no Audit record, which D-196 rejected because of R-010.
+For the fix: add components.md's sentence to the row, citing D-196.
+
+### nit — three new pointers lead to text that does not say what they are cited for
+Evidence:
+- environments.md, `DATABASE_URL`: "The Database server's firewall must let the Container App in (security.md, Database)". operations.md, Azure row: "the firewall rule that security.md's Database rule names". security.md's **Database** bullet says nothing about a firewall. The rule is in the next bullet, **Reaching Azure SQL Database**.
+- environments.md, `SERVER_SECRET`: "made by the setup command, which never shows it (D-106)". D-106 says this of the Database account's password only. D-102 has setup make `SERVER_SECRET`, and Q-040 records that it is never shown.
+
+Consequence: small. An Operator deploying by hand, or a slice-spec for Q-040's `rotate` form, follows the pointer and does not find the rule.
+For the fix: point both to "Reaching Azure SQL Database", and cite D-102 and Q-040 for `SERVER_SECRET`.
+
+### nit — the rollback cells were not fully brought in line with the setup commands
+Evidence: operations.md, Deployment table.
+- **Cloudflare:** the rollback command gained `--name <worker>`, but "`npx wrangler deployments list` shows past ones" did not. Without it, Wrangler takes the name from `wrangler.jsonc`, not from the Operator's `wrangler.<worker>.jsonc`. The Cloudflare guide gives `--name` on both.
+- **Azure:** the deploy cell now starts with `npm run setup:azure`, but the rollback cell says only "stage 2 again with the previous SHA tag". On a Deployment setup made, a later `apply` returns to the image in `release.json` (deploy/azure/operating.md, section 9).
+
+Consequence: a deploy phase working from this table could list another Worker's versions, or have a rollback undone by the next `apply`.
+For the fix: add `--name <worker>` to the list command, and one clause on `apply` to the Azure cell.
+
+### nit — the list of operational lines does not match the events the Server writes
+Evidence: security.md, "What is logged": "operational lines … configuration errors, Identity provider and metadata-fetch failures, and start-up." No start-up line exists, apart from `config_invalid` when a setting is wrong. The list leaves out `signin_error` and `server_fault`, which operations.md's monitoring table calls a human for. This text predates the amendment.
+Consequence: the outside reviewer's walkthrough (Q-039), or a slice that adds an event, would expect a start-up line that never comes, and would not find Server faults declared as logged.
+For the fix: replace "and start-up" with "and faults in the Server's own work".
+
+Checklist:
+1. Entities nobody named: none added. The four OAuth values rest on D-050, and the rest are domain terms. No finding.
+2. Fields that decide policy: none new. `jti` and `idp_refresh_exp` follow D-070, and `shortened` follows D-196, D-200 and the code. No finding.
+3. Deletion and retention: every entity has an answer. The Audit record's now differs by cloud, as D-052 and the domain model say. No finding.
+4. Migrations against existing data: none. Listing fields the code already carries leaves `v` at 1. No finding.
+5. Variables with no source: every variable has a source, and every secret is marked. One citation is off (nit on pointers).
+6. Setup never run: the local sequence has a recorded run, but two of its steps no longer pass (gap). The project test Deployment's sequence is deferred as Q-059.
+7. Rules enforced only at the edge: every rule names a server-side component, and no rule relies on the AI tool. Workers Paid above `read-only` is enforced only by the guide, which D-202 accepts. No finding.
+8. Adjectives where numbers belong: none. "A few such errors" is now 10 within 5 minutes, which matches the alert's threshold. The load targets have numbers and are marked as not measured (Q-053).
+9. Logging: the never-logged list stands and covers tokens, secrets, rows and driver text. The list of what is logged is slightly wrong (nit).
+10. Slice-level detail: none new that would go stale. The tier test matrix text was accepted at earlier gates and agrees with the PRD's metric. No finding.
+
+Verdict: hold (0 blockers, 1 gap, 4 nits)
+
+Revision, 2027-01-01 (D-215), finding by finding:
+- **Gap, local sequence:** environments.md adds the SQL Server step, and its status says what fails locally and why. A limited local role is Q-063.
+- **Nit, tools above the tier:** "What it can run" gives the Refusal and its record (D-196).
+- **Nit, pointers:** both name "Reaching Azure SQL Database", and `SERVER_SECRET` cites D-102 and Q-040.
+- **Nit, rollback:** operations.md names the Worker in both commands, and says what a later `apply` does on Azure.
+- **Nit, logged events:** faults in the Server's own work replace start-up.
+
+No second critique was run (D-215).

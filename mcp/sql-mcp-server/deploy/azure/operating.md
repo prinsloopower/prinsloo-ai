@@ -2,7 +2,7 @@
 
 This page is for an Operator or a Security reviewer who wants to know what a Deployment on Azure is made of, or who runs one. To make one, follow [guide.md](guide.md): its setup command does sections 1 to 7 below for you, and section 12 when you remove it. Those sections say what each step is for, and how to do it by hand.
 
-The Deployment serves MS SQL Server from an Azure Container App, running the published image `ghcr.io/prinsloopower/sql-mcp`. It is public, and read-only unless you raise its Permission tier (section 8). This release supports Azure SQL Database only: SQL Server on a virtual machine or on your own premises needs private networking, which a later release adds.
+The Deployment serves MS SQL Server from an Azure Container App, running the published image `ghcr.io/prinsloopower/sql-mcp`. It is public and read-only: the image this kit installs has no tools that change rows (section 8). This release supports Azure SQL Database only: SQL Server on a virtual machine or on your own premises needs private networking, which a later release adds.
 
 It is made in two stages, each one `az deployment group create` with a Bicep template from this folder:
 - **Stage 1** ([base.bicep](base.bicep)) makes the Log Analytics workspace, the Container Apps environment, a managed identity and a Key Vault. It fixes the Deployment's URL, so Sign-in can be registered before anything runs.
@@ -289,6 +289,8 @@ Send Staff members [staff.md](../cloudflare/staff.md), with the address `<public
 On MS SQL Server, the AI tool answers questions from the rows of the tables a Staff member may query.
 
 Grants take effect on the Server's next Tool call, with no redeploy. An AI tool can answer from what it already said in a conversation without calling the Server, so check a grant or a revoke in a new conversation. To take a table back, `REVOKE SELECT ON sales.orders FROM sqlmcp_reader;`.
+
+**Changes need a newer image than this kit installs.** The kit installs release 0.3.1, the image [release.json](release.json) names, which was made before the tools that change rows. Leave `permissionTier` empty on it. With any higher tier, the Deployment answers 503 until you empty the value and run stage 2 again. No release with those tools is planned. The rest of this section describes the Server's code in this folder, for anyone who publishes an image of their own from it.
 
 **Allowing changes.** By default the Deployment is `read-only`: the Agent can list tables and query them, and nothing else. A higher Permission tier, `permissionTier`, offers it tools that change rows:
 

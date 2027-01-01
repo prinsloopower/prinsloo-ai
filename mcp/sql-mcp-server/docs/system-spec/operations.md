@@ -2,18 +2,18 @@
 
 ## Deployment
 
-A release is a git tag `vX.Y.Z`. CI builds two artifacts from it: the Worker bundle, and the container image tagged `X.Y.Z` and with the commit SHA (ADR-002). The registry is chosen in PRD sequencing step 5, the first step that builds the image. A release ships only if `npm test`, `npm run typecheck` and the smoke test against the project test Deployment all pass.
+A release is a git tag `vX.Y.Z`. CI builds two artifacts from it: the Worker bundle, and the container image tagged `X.Y.Z` and with the commit SHA (ADR-002). The image goes to GHCR as the public `ghcr.io/prinsloopower/sql-mcp` (D-115). A release ships only if `npm test`, `npm run typecheck` and the smoke test against the project test Deployment all pass.
 
-Neither the tag nor CI exists yet. Until the first release is tagged, Operators deploy from a clone of the default branch, and upgrade with `git pull` and a redeploy. A commit that changes a token's `v` says so in its message (D-104). The tagged release is owed before the release ships (Q-039).
+Neither the tag nor CI exists yet. Until the first release is tagged, Operators deploy from a clone of the default branch, and upgrade with `git pull` and a redeploy. The image is built and pushed by hand, and the Azure kit's `release.json` names the SHA tag to deploy (D-104, D-184). A commit that changes a token's `v` says so in its message (D-104). The tagged release is owed before the release ships (Q-039).
 
 | cloud | deploy | rollback |
 |---|---|---|
-| Cloudflare | `npm run deploy` (Wrangler). Settings are `vars` in `wrangler.jsonc`, secrets come from `wrangler secret put` | `npx wrangler rollback <version-id>`. Wrangler prints the version ID on every deploy, and `npx wrangler deployments list` shows past ones |
-| Azure | `az deployment group create` in two stages (D-117): stage 1 makes the Log Analytics workspace, the Container Apps environment, the managed identity and the Key Vault. The Operator then writes the secrets, and stage 2 makes or updates the Container App with the image's commit SHA tag and the parameters. Every stage-2 deploy forces a new revision, so secrets are read again (security.md, D-121) | stage 2 again with the previous SHA tag. The `X.Y.Z` tag moves while images are pushed by hand (D-104) |
+| Cloudflare | `npm run setup` the first time, then `npm run setup -- deploy`. Settings are `vars` in the Operator's `wrangler.<worker>.jsonc`, and the secrets are Wrangler secrets (D-102, D-103). The project test Deployment alone uses `npm run deploy` with `wrangler.jsonc` | `npx wrangler rollback <version-id> --name <worker>`. Wrangler prints the version ID on every deploy, and `npx wrangler deployments list --name <worker>` shows past ones |
+| Azure | `npm run setup:azure` plans and then applies every step here, and a Claude skill can run it (D-177). By hand, turn on the firewall rule in security.md, "Reaching Azure SQL Database", then run `az deployment group create` in two stages (D-117): stage 1 makes the Log Analytics workspace, the Container Apps environment, the managed identity and the Key Vault. The Operator then writes the secrets, and stage 2 makes or updates the Container App with the image's commit SHA tag and the parameters. Every stage-2 deploy forces a new revision, so secrets are read again (security.md, D-121) | stage 2 again with the previous SHA tag, set in the app's parameter file. On a Deployment setup made, a later `apply` returns to the image that the kit's `release.json` names, and its plan shows that first. The `X.Y.Z` tag moves while images are pushed by hand (D-104) |
 
 Every Server setting change is a redeploy (Deployment, in the domain model). Rolling back the code never needs a data step, because the Server keeps no data. Rolling back one release is always safe for tokens, because of the two-release format rule (data-model.md). Rolling back further, across a release that raised `v`, voids the newer tokens: every Staff member signs in again, and Created objects drop out of the Conversations that used them. The rollback procedure checks the release notes for a `v` change first.
 
-After every deploy, the Operator runs `npm run smoke -- <url>`. The Deployment kit's docs give the same five checks as `curl` commands for Operators without Node.
+After every deploy, the Operator runs `npm run smoke -- <url>`. Each setup command also runs these checks itself. The Deployment kit's docs give the same checks as `curl` commands for Operators without Node.
 
 **TLS-intercepting software.** Antivirus web shields and corporate proxies that re-sign HTTPS can corrupt the chunked 401 response. The smoke test then reports an empty error body even though the Deployment is correct. This was seen on 2026-10-17 with Norton Safe Web. The fix is to exclude the Deployment's host from HTTPS scanning, and the Deployment kit's troubleshooting section says so. Staff members on managed machines can hit the same thing, and see it as a failed connection in their AI tool.
 
@@ -21,11 +21,11 @@ After every deploy, the Operator runs `npm run smoke -- <url>`. The Deployment k
 
 | setting | local | project test Deployment | Operator Deployment default |
 |---|---|---|---|
-| PERMISSION_TIER | as the test needs | `read-only` until step 6 | `read-only` (D-019) |
+| PERMISSION_TIER | as the test needs | `read-only`, raised only for a tier test run and then lowered again (D-196) | `read-only` (D-019) |
 | ROW_LIMIT | 500 | 500 | 500 |
 | REDACTION | `on` | `on` | `on` (D-007) |
 | BOUNDARY | the sample Database's schemas | `{"schemas":["sqlmcp_test"]}` on both test Deployments (D-060, D-065) | unset: no exclusion, the grants alone decide (D-075) |
-| Database account | a local role with test grants | `sqlmcp_reader`, granted only on `sqlmcp_test` (D-077) | a dedicated account the Database administrator grants; never a role that bypasses grants |
+| Database account | the tests make limited roles of their own; `wrangler dev` still signs in as `postgres`, which the Server refuses (Q-063) | `sqlmcp_reader`, granted only on `sqlmcp_test` (D-077) | a dedicated account the Database administrator grants; never a role that bypasses grants |
 | IDP_ISSUER | a test provider, or unset to exercise D-017 | the product owner's Entra ID tenant (D-073) | the organisation's provider |
 | Host log retention | n/a | Workers Logs: 7 days. The account is on Workers Free, and S-003's T-012 measured 6 to 9 days | Operator's own policy (D-052). On Azure, the Bicep template takes it as a required parameter with no default, so the choice cannot be skipped. The template sets the workspace's retention, which accepts 30 to 730 days, so an Azure Operator whose policy needs less than 30 days cannot meet it with the template. Log Analytics also lets a single table keep records from 4 days to 12 years, which the template does not set (Microsoft docs, read 2026-12-19). On Cloudflare, Workers Logs keeps 7 days on every plan, and the period cannot be changed |
 
@@ -63,20 +63,30 @@ Nothing in the Server pages anyone. Alerting is the Host platform's job, configu
 | Identity provider call | 5 s | Sign-in fails, naming the provider |
 | Client ID Metadata Document fetch | 3 s; 16 KiB | registration fails, `invalid_client` |
 | Database connect | 5 s | Database error, `connection` |
-| Statement execution | none from the Server (D-003). The Database's own settings and the platform's limits apply: Workers allow 30 s of CPU per request by default, though waiting on the Database is not CPU time; Azure Container Apps ingress ends a request after 240 s, which cannot be configured | Database error, `timeout`, or a dropped connection the AI tool reports |
+| Statement execution | none from the Server (D-003). The Database's own settings and the platform's limits apply: Workers Paid allows 30 s of CPU per request by default and Free about 10 ms, though waiting on the Database is not CPU time; Azure Container Apps ingress ends a request after 240 s, which cannot be configured | Database error, `timeout`, or a dropped connection the AI tool reports |
 | Rate | none (D-057) | — |
 | Workers plan for a Permission tier above `read-only` | Workers Paid (D-202). Free allows about 10 ms of CPU per request, and cutting the widest Change tool call's Audit record takes about 14 ms | the Cloudflare guide says so; the Server does not check the plan |
 | Worker bundle | under 3 MiB gzipped, Workers Free's limit, because the Deployment kit supports Free (D-101). 595.70 KiB gzipped at S-004's deploy, with the PostgreSQL parser's WebAssembly | the release build fails, once one exists (D-104, Q-039) |
 
+Two rows need more than the table says:
+- **Client ID Metadata Document fetch.** The same limits hold at every step that names the client, not only the first. security.md gives the answer at each step. This row and its copy in the shipped settings reference change together, with Q-062's answer.
+- **Audit record line.** On Azure, a line over about 16 KB arrives in pieces. D-167 decides a lower cap there, which is not built yet.
+
 ### Expected volume and targets
 
-These are the sizes the release test harness checks one Deployment against:
+These are the sizes the release test harness is to check one Deployment against. No run has measured them yet, and which slice does is open (Q-053):
 - up to 200 Staff members on one Deployment;
 - up to 5 Tool calls per second at peak, and 1 per second sustained;
 - the Server's own overhead per Tool call (arrival to response, minus time inside the Database): p95 at most 150 ms on Workers and at most 100 ms on Azure Container Apps;
 - `/healthz` p95 at most 500 ms, including one Database round trip.
 
 Beyond this, an organisation runs more Deployments (ADR-012). On Azure, the Container App runs 1 replica by default, and the Bicep template allows up to 3, scaling at 70% CPU.
+
+Amended 2027-01-01, at the re-gate after D-209. No limit or threshold changes:
+- each cloud's deploy row starts with its setup command (D-102, D-177), and Azure's names the firewall rule (D-116);
+- the image's registry and how it is published are stated (D-115, D-184);
+- Workers Free's CPU limit is given beside Paid's (D-202);
+- the load targets are marked as not yet measured (Q-053), and Azure's split of long log lines as not yet handled (D-167).
 
 Amended 2026-12-26 by D-205, answering Q-038's operations items and Q-056:
 - the release model until the first tag (D-104);

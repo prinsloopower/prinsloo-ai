@@ -4,9 +4,14 @@ A Deployment has no store of its own (ADR-004, ADR-006, ADR-007), so most entiti
 
 Every token carries a format version `v`. A format change ships across two releases. Release N learns to read `v+1` but still issues `v`. Release N+1 issues `v+1` and still reads `v`. Every release therefore reads the version before and after the one it issues. Upgrading or rolling back one release at a time never voids a token. Rolling back two or more releases across a change does void tokens issued under the newer version, which means every Staff member signs in again and Created objects drop out of the Conversations that used them. The release notes of any release that raises `v` say so.
 
-Keys come from the deployment secret (`SERVER_SECRET`, environments.md) through HKDF-SHA-256, with one label per use: `enc` for encrypted tokens (JWE, `dir` + `A256GCM`), `sig` for signed tokens (JWS, `HS256`), and `cookie`. Rotation is described in security.md.
+Keys come from the deployment secret (`SERVER_SECRET`, environments.md) through HKDF-SHA-256, with one label per use: `enc` for encrypted tokens (JWE, `dir` + `A256GCM`) and `sig` for signed tokens (JWS, `HS256`). Each token names its kind in its protected header (`typ`), so one kind never passes as another. Rotation is described in security.md.
 
 Four entities are not domain terms: the OAuth values a stateless authorization server needs (Client registration, Authorization request, Authorization code, Refresh token). They exist to serve ADR-004, not as product concepts (D-050).
+
+Amended 2027-01-01, at the re-gate after D-209. No entity or rule changes; the text is brought in line with the code and the register:
+- the fields `jti` and `idp_refresh_exp`, which the code already carries, are listed, and the unused `cookie` key label is gone;
+- `shortened` names every case that sets it, and the Audit record says what Azure does with a long line (D-167);
+- the Audit record's retention says that Cloudflare fixes it (D-052).
 
 Amended 2026-12-26 by D-205: the Audit record's `query` inputs and `rows` (D-082), `submitted_sql` for every unsent query (D-089), and the `unsafe_account` Refusal class (D-078), answering Q-030, Q-033 and Q-056.
 
@@ -22,7 +27,7 @@ The access token the Server issues once a Staff member completes Sign-in, presen
 |---|---|---|
 | v | integer | format version; 1 |
 | sub | string | the Identity provider's subject for the Staff member; becomes the Audit record's Staff member identity |
-| name | string | display name from the ID token (`name`, else `preferred_username`, else `email`); for Audit records only, never used in a decision |
+| name | string | display name from the ID token (`name`, else `preferred_username`, else `email`, else `sub`); for Audit records only, never used in a decision |
 | iss | string | the Identity provider issuer it came from; must equal the Deployment's `IDP_ISSUER` when presented |
 | aud | string | the exact resource URL signed in to, normally `<origin>/mcp`; must equal the request's resource URL |
 | client_id | string | the Client registration it was issued to |
@@ -57,8 +62,9 @@ Who an AI tool is, as the Server knows it. There are two forms (ADR-004):
 |---|---|---|
 | v | integer | 1 |
 | redirect_uris | string[] | 1–5 entries; each `https://`, or `http://localhost`/`http://127.0.0.1` with any port |
-| client_name | string | up to 100 characters; shown nowhere except the Server's operational log |
+| client_name | string | up to 100 characters; shown nowhere |
 | iat | integer | |
+| jti | string | 16 random bytes, so that two identical registrations in the same second get different `client_id`s |
 
 Every client is public: `token_endpoint_auth_method` is `none`, and PKCE S256 is required.
 Retention: a registration does not expire. It stops working when `SERVER_SECRET` rotates past its key (D-051).
@@ -95,6 +101,7 @@ A JWE handed to the AI tool's redirect URI and exchanged at `/token`.
 | client_id, redirect_uri, resource, code_challenge | string | all checked again at `/token` |
 | id_exp | integer | the ID token's `exp`, which becomes Sign-in's `exp` |
 | idp_refresh | string | optional; carried into the Refresh token |
+| idp_refresh_exp | integer | optional; when the Identity provider's refresh token expires, if the provider says, which caps the Refresh token's `exp` |
 | exp | integer | 60 seconds after issue |
 
 Retention: 60 seconds. Single use cannot be enforced without a store. PKCE limits a stolen code to whoever also holds the verifier (D-051).
@@ -158,8 +165,9 @@ One JSON line per Tool call on standard output (ADR-013). The top-level `type` i
 | submitted_sql | string | for an Agent-written query that was not sent, whether refused or ended before sending (D-089), redacted when Redaction is on |
 | outcome | object | `{kind: "ok" \| "refusal" \| "database_error", row_count, cut_short, reason_class, reason}` |
 | duration_ms | integer | arrival to response |
-| shortened | boolean | `true` if the record exceeded 64 KiB and was cut: the longest SQL strings and input values first, each ending with `…[cut]`, then, when that is not enough, a Change tool's last rows or keys, left out whole and counted in one marker, `…[cut: N more]` (S-010) |
+| shortened | boolean | `true` if anything in the record was cut. `request_text` over 4,000 characters, and a string input or a row's column name over 128, are always cut. A record still over 64 KiB is then cut further: the longest SQL strings and input values first, each ending with `…[cut]`, then, when that is not enough, a Change tool's last rows or keys, left out whole and counted in one marker, `…[cut: N more]` (S-010) |
 
 `reason_class` is one of `hidden_object`, `query_check`, `tier`, `boundary`, `invalid_input`, `unsafe_account` (D-078) for a Refusal, and `permission`, `constraint`, `timeout`, `connection`, `other` for a Database error. `reason` is the text the Agent was given, which is already free of Hidden object names (D-005).
-Retention: whatever the Host log facility keeps, set by the Operator's own policy (D-052). The Server sets none. When a Staff member leaves, their records stay for that period. Deleting a person's records is the Operator's task, done in the Host log facility.
+On Azure, a line over about 16 KB reaches Log Analytics as several rows that do not parse. D-167 decides a lower cap there, which is not built yet.
+Retention: whatever the Host log facility keeps. On Azure the Operator sets it by their own policy; on Cloudflare it is fixed (D-052, operations.md). The Server sets none. When a Staff member leaves, their records stay for that period. Deleting a person's records is the Operator's task, done in the Host log facility.
 Migration: new. Adding a field leaves `v` unchanged. Renaming or removing one raises `v`, and the Security material lists each version's fields.
