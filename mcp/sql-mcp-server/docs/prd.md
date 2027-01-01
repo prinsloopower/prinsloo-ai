@@ -11,10 +11,11 @@ adds to the Security material.
 
 ## Scope
 In: R-001, R-002, R-003, R-004, R-005, R-006, R-007, R-008, R-009, R-010, R-011, R-012, R-013, R-014, R-015, R-017
-In: two cloud and Engine pairings: PostgreSQL hosted on Supabase, served from Cloudflare; MS SQL Server served from Azure (D-063).
+In: two cloud and Engine pairings: PostgreSQL hosted on Supabase, served from Cloudflare; MS SQL Server hosted on Azure SQL Database, served from Azure (D-063, D-120).
 In: public Deployments on both pairings. Out: private Deployments, deferred (D-064, narrowing D-018 and D-041).
-Out: AWS, PostgreSQL hosts other than Supabase, PostgreSQL on Azure, and MS SQL Server on Cloudflare (D-063). R-001's AWS part waits for a later iteration.
+Out: AWS, PostgreSQL hosts other than Supabase, PostgreSQL on Azure, and MS SQL Server on Cloudflare (D-063). MS SQL Server hosted anywhere but Azure SQL Database (D-120). R-001's AWS part waits for a later iteration.
 Out: R-016 and J-006, creating a table and its Conversation visibility, deferred to a later iteration by the product owner (D-169). Until they ship, the full tier offers the read-write-and-delete tools and nothing more (D-170).
+In: every Permission tier on both pairings, on condition that a tier above read-only on Cloudflare runs on a paid Workers plan (D-202).
 In: Claude and ChatGPT as the supported AI tools (D-043).
 Out: Copilot and every other AI tool, deferred to a later iteration. The README says support is planned (D-043).
 Out: testing Sign-in with Google, deferred by the product owner (D-073, D-189). Any OpenID Connect provider that publishes discovery is still accepted; only Entra ID is tested.
@@ -27,14 +28,14 @@ Out: views and functions as Objects. Tables and their columns only, this iterati
 Out: any control over results reaching the AI provider. The Security material discloses it instead (D-036, answers Q-018).
 
 ## Success metrics
-- Answer correctness ≥ 90% on the benchmark question set, for each Engine, measured by the benchmark run report each release produces (D-037, answers Q-003 and Q-012). Covers J-004.
+- Answer correctness ≥ 90% on the benchmark question set, for each Engine, measured by the benchmark run report each release produces, or carries forward where D-186 allows it (D-037, answers Q-003 and Q-012). Covers J-004.
 - Benchmark questions still refused after three Agent-written queries ≤ 5%, from the same benchmark run report (D-042). Covers J-004.
 - Hidden object names in anything the Agent receives = 0, across the release's visibility test run. This covers tool descriptions, results, Refusals and Database errors, at every Permission tier and both Engines, and the source is that test run's report. Covers J-003, J-004, J-005.
-- Deployment time ≤ 60 minutes with no outside help. This applies to both supported pairings as a public Deployment (D-063, D-064). Measured from timed run-throughs by an engineer new to the project, working from the docs alone and recorded in the release's deployment trial log. Covers J-001.
+- Deployment time ≤ 60 minutes with no outside help. This applies to both supported pairings as a public Deployment (D-063, D-064). Measured from timed run-throughs by an engineer new to the project, working from the docs alone, and recorded in the release's deployment trial log. On Azure, that engineer may use Claude through the kit's deploy skill, which counts as part of the kit and not as outside help (D-211). Covers J-001.
 - Calls run without Sign-in = 0. Every call made with no Sign-in, both before sign-in is configured and after, is blocked with a reply that the connection is not authenticated, and leaves no Audit record (D-044). Source: the release's sign-in test run. Covers J-001, J-002.
 - Sign-in completes through Entra ID, the one tested Identity provider (D-073, D-189), from both Claude and ChatGPT (D-043). Source: the sign-in test run report. Covers J-002.
 - Allow-list changes that need a redeploy or a reconnect before they take effect = 0. Source: the visibility test run, which grants and revokes SELECT on the Database account between Tool calls on one running Deployment (D-074). Covers J-003.
-- Writes, deletes or creates completed above the Deployment's Permission tier = 0, across the tier test matrix. The matrix runs each tier against a Database account granted every privilege on the test tables directly, never through a role that bypasses grants (D-077), and also re-runs it after the tier is raised and redeployed. Source: the tier test matrix report. Covers J-005, J-009.
+- Writes, deletes or creates completed above the Deployment's Permission tier = 0, across the tier test matrix. The matrix runs each tier against a Database account granted `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the test tables directly, never through a role that bypasses grants (D-077), and re-runs it after the tier is raised and redeployed. On PostgreSQL the tier alone must hold at every tier. On MS SQL Server the Deployment must refuse that account at every tier below read-write-and-delete, with nothing written (D-171). Source: the tier test matrix report. Covers J-005, J-009.
 - Deferred with R-016 (D-169), and not measured this iteration. Created objects: queryable later in the same Conversation, including after it is reopened, in 100% of cases. Visible in any other Conversation before the Database administrator takes them over and grants them (D-076) in 0% of cases. The creation response says so in 100% of cases. Source: the full-tier test run report. Covers J-006.
 - Tool calls with a matching Audit record that names the Staff member = 100%. Audit records holding a result row = 0. With Redaction on, literal values in logged SQL and Typed tool inputs = 0. Source: an audit check over every Audit record the release test runs leave on the Host. Covers J-008.
 - A Security reviewer outside the project answers all four of R-014's questions correctly for a reference Deployment, from the Security material and that Deployment's settings alone. Target 4 of 4, recorded in a reviewer walkthrough each release. Covers J-007.
@@ -44,7 +45,7 @@ No metric is set against the cost of the Analyst queue, because no figure exists
 ## Sequencing
 1. **A Deployment that blocks every call until Sign-in.** The first reachable Server already obeys D-017 and D-044, so there is never a window where the Database is exposed. This is the walking skeleton, on whichever cloud and Engine architecture picks first. Its Security material starts here (D-014).
 2. **Sign-in (J-002), with the Audit record, before any Tool call runs a Statement.** R-009 rules out the reverse order, and R-010 means no signed-in Tool call goes unrecorded.
-3. **Visibility (Boundary, Allow-list, D-012) before the first read reaches a Staff member.** Reads shipped before visibility would expose the schema that the second problem in discovery is about. Hidden-object handling in Refusals and Database errors (D-005) ships with it, not after.
+3. **Visibility (Boundary, Allow-list, D-075) before the first read reaches a Staff member.** Reads shipped before visibility would expose the schema that the second problem in discovery is about. Hidden-object handling in Refusals and Database errors (D-005) ships with it, not after.
 4. **Agent-written queries with the Query check, Row limit and Cut-short result (J-004).** This is the first slice a Staff member can use, and the benchmark measures it.
 5. **The MS SQL Server pairing on Azure, read-only (D-063). Private Deployments are deferred (D-064).** These come before any write, so the deployment trial (R-013) and a reviewer walkthrough can run on a product that can only read. That is the configuration a reviewer is most likely to approve first (J-007 exits).
 6. **Write, then delete, Typed tools and their Permission tiers (J-005, J-009).** Each tier ships only with its tier test matrix, because R-008 cannot be shown without it.
@@ -57,7 +58,7 @@ Redaction (R-011) and the audit fields grow with each slice that adds a kind of 
 - No Engines beyond MS SQL Server and PostgreSQL, including MySQL, Oracle and SQLite.
 - No user interface of the Server's own. Staff members work only through their AI tool, Operators through configuration and docs, and Database administrators through their own database tools.
 - No undo, previous-value reporting or one-row limit on Typed tools (D-016).
-- No sending Audit records off the Host, so no SIEM or log-shipping integration (D-006). How long records are kept is Q-010.
+- No sending Audit records off the Host, so no SIEM or log-shipping integration (D-006). How long records are kept is the Operator's policy, not a setting of the Server, and on Cloudflare the Host fixes it (D-052).
 - No time or concurrency limits on Agent-written queries (D-003).
 - No calling stored procedures or user-defined functions, through Typed tools or Agent-written queries (D-038). The Engine's built-in functions, such as aggregates and date functions, are not affected.
 - No per-person or per-group Permission tier, even on request. Tiers are per Deployment by design (answer 6).
@@ -67,7 +68,8 @@ Which phase settles each question is recorded in the questions register. Listed 
 - Q-007: a metric for the cost of the Analyst queue, once a figure exists.
 - Q-014 was answered at architecture (D-048). Step 7 is deferred by choice (D-169), not for want of an answer.
 - Q-019 is answered for Entra ID (S-001 verification). Q-015 lapsed with D-074, because the Allow-list no longer travels with the AI tool.
-- Q-002, Q-009, Q-010, Q-011: nothing in this PRD. They are listed so that slicing knows they are still open.
+- Q-039: the deployment trial by an engineer new to the project, and the walkthrough by a Security reviewer outside it. Both metrics stay unmet until these are run; the product owner's own runs do not count towards them (D-100, D-173, D-188).
+- Q-002, Q-009, Q-010 and Q-011 are answered (D-048, D-052, D-055), and nothing in this PRD waits on them.
 
 ## Critique findings
 
@@ -191,3 +193,31 @@ Checklist:
 9. Restatement by paraphrase: none new. The Scope line's second sentence echoes D-189, but it states this iteration's scope edge with the decision cited by ID. It does not retell a requirement, journey or term.
 
 Verdict: pass (0 blockers, 0 gaps, 0 nits)
+
+Amendment, 2026-12-30, at the re-gate after the journeys and the domain model changed. Each change follows a decision already recorded.
+
+- Scope: MS SQL Server means Azure SQL Database (D-120, answers Q-061); tiers above read-only on Cloudflare need a paid Workers plan (D-202).
+- Metrics: a patch release may carry the last benchmark report (D-186); Claude driving setup on Azure is not outside help (D-179).
+- Open: the two outside runs the release still owes are listed (Q-039); Q-002, Q-009, Q-010 and Q-011 are shown as answered.
+- Sequencing step 3 cites D-075, which restates D-012.
+
+## Critique findings — prd, 2026-12-30
+
+Critique in fresh context. The three nits left standing on 2026-12-26 are not repeated. The rest of the 2026-12-30 amendment is accurate.
+
+### blocker — the tier metric's test account is one MS SQL Server refuses to serve
+Evidence: Success metrics, "The matrix runs each tier against a Database account granted every privilege on the test tables directly". On MS SQL Server each tier refuses an account holding more than the tier needs (D-171); the domain model's Database account, J-001 step 2 and J-009 step 3 agree. The system spec's matrix account holds only SELECT, INSERT, UPDATE and DELETE, and is refused there at read-only and read-write. This predates the amendment.
+Consequence: a slice-spec that takes the matrix from this metric would build an account that gets a 503 on every MS SQL Server call, so the metric would read 0 without testing the tier. The system-spec re-gate would find its correct paragraph in conflict with its input.
+For the fix: name the four grants; on PostgreSQL the tier alone must hold at every tier; on MS SQL Server the Deployment must refuse that account below read-write-and-delete, with nothing written.
+
+### gap — D-179 is stretched from one trial to the release's deployment-time metric
+Evidence: "On Azure, Claude driving the setup command counts as part of the docs, not as outside help (D-179)". D-179 says Claude, through the kit's skill, counts as part of the kit, and narrows D-100 and D-173 for S-014's trial only.
+Consequence: whoever judges the outside engineer's trial (Q-039) would accept a run with Claude as meeting the metric, which nobody has decided.
+For the fix: the product owner decides whether that trial may use Claude through the kit's skill.
+
+Verdict: fail (1 blocker, 1 gap, 0 nits)
+
+Amendment, 2026-12-30, directed by the product owner after this critique. Both findings are fixed; no critique has been run on the result.
+
+- The tier test metric names the four privileges the test account holds, and what each Engine must do with it (D-171).
+- The deployment-time metric lets the outside engineer use Claude through the kit's deploy skill on Azure (D-211). It replaces the wording that stretched D-179.

@@ -638,7 +638,7 @@ This reads D-037's "one AI tool and model" as this harness with one model. Claud
 Alternatives rejected: the Claude API's MCP connector (ties the harness to one provider); manual runs in Claude or ChatGPT (cannot be rerun identically); an LLM grader (its grade can itself be wrong, and it costs more); a smaller first set of about 15 Questions.
 
 ## D-092 — Choices made specifying S-004
-Decided by: model | Date: 2026-10-25 | Phase: slice-spec (S-004)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-10-25 | Phase: slice-spec (S-004)
 Rationale: the S-004 spec needs answers D-037, D-042 and D-091 do not give:
 - **No refusal fallbacks.** If a safety classifier declines, the Question ends as an error. A fallback would answer with a different model than the one the report names.
 - **Effort and caps.** Effort is `high`, Claude Sonnet 5.5's default, stated explicitly so a rerun matches. Thinking is adaptive, with `max_tokens` 16,000 and 20 model turns per Question.
@@ -656,7 +656,7 @@ Rationale: the S-004 spec needs answers D-037, D-042 and D-091 do not give:
 Alternatives rejected: a separate benchmark schema outside the project test Deployment's Boundary (it would need a second Boundary or a Deployment of its own); judging by exact strings (rounding differences would count as wrong answers).
 
 ## D-093 — Choices made revising S-004's spec after its first critique
-Decided by: model | Date: 2026-10-25 | Phase: slice-spec (S-004)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-10-25 | Phase: slice-spec (S-004)
 Rationale: the gate-1 critique showed the benchmark would partly measure the model's guesses, and could not tell releases or noise apart:
 - **Definitions live in the Questions,** not the system prompt. Each Question that needs a definition states it: shipped orders, after discounts, any status, Johannesburg time. That is what a careful Staff member would type, and it keeps the system prompt free of a Semantic model (D-037).
 - **The sample Database removes ambiguity:**
@@ -767,7 +767,7 @@ Rationale: the product owner's answer, "Add a setup script". `npm run setup` ask
 Alternatives rejected: docs, a config template and the SQL script alone, which leave the Operator to type each Wrangler command and its secrets by hand.
 
 ## D-103 — How S-005's setup command handles its files and the Database account's password
-Decided by: model | Date: 2026-10-31 | Phase: slice-spec (S-005)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-10-31 | Phase: slice-spec (S-005)
 Rationale: choices the spec makes that the answers above leave open:
 - **The Operator's config** is written to `wrangler.<worker name>.jsonc` at the package root, which `.gitignore` covers. The project's own `wrangler.jsonc` stays the project test Deployment's.
 - **The Database account's password** goes only in the body of a request to Cloudflare's Hyperdrive API, authorised with the token Wrangler's sign-in holds, read through `wrangler auth token`. Wrangler's `hyperdrive create` and `update` take it only as an argument (Wrangler 4.149), where it would show in the process list. Revised after the spec's first critique, which found this route.
@@ -778,12 +778,12 @@ This departs from D-102's "each step is a Wrangler command" in one place, the Hy
 Alternatives rejected: overwriting `wrangler.jsonc`, which would lose the project's own config; Wrangler's own Hyperdrive commands, which put the password on a command line; asking the Operator for a separate Cloudflare API token, which is one more credential to create inside the hour; a fixed role name, which collides with an existing Deployment's account in the same Database.
 
 ## D-104 — Until the first release is tagged, Operators deploy from the default branch
-Decided by: model | Date: 2026-10-31 | Phase: slice-spec (S-005)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-10-31 | Phase: slice-spec (S-005)
 Rationale: operations.md's release model, a `vX.Y.Z` tag that CI builds, does not exist yet: there is no tag and no CI. S-005's kit therefore deploys from a clone of the repository's default branch. An Operator upgrades with `git pull`, then redeploys with their config. Rollback is `wrangler rollback`. The token format's `v` has been 1 since it was written (`src/signin/tokens.ts`), so no rollback yet crosses a format change. Until releases carry notes, a commit that changes `v` says so in its message, and the guide tells Operators to look for it. The tagged release is owed before the release ships (Q-039).
 Alternatives rejected: building the tag-and-CI release inside S-005, which is not what the slice delivers and would set S-006's container release for it; leaving the ref unstated.
 
 ## D-105 — The Database account script lists what the new role can read, and the guide says to set a Boundary if it is not empty
-Decided by: model | Date: 2026-10-31 | Phase: slice-spec (S-005)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-10-31 | Phase: slice-spec (S-005)
 Rationale: S-002's deploy record asks S-005 to settle Supabase's grants to `PUBLIC`, which an Operator Deployment with no Boundary would show. On the AI Golf App project, on 2026-10-31, a login role with no grants could read no table or view outside the schemas granted to it, so the kit's default of no Boundary (D-075) shows nothing. Other Supabase versions or extensions may differ. So the script's last statement lists every table, view and column the new role can read outside the system schemas. If that is not empty, the guide tells the Operator to name their own schemas in the Boundary when setup asks.
 Alternatives rejected: defaulting the Boundary to `public`, which contradicts D-075 and hides the Operator's other schemas; excluding Supabase's own schemas in the Server, a Server change with a list Supabase can change; saying nothing, which S-002's record ruled out.
 
@@ -808,7 +808,7 @@ The gate is recorded as passed on these fixes. Code review and the trial are the
 Alternatives rejected: a fourth critique, which each earlier round showed would likely find something in the newest fixes; accepting both gaps.
 
 ## D-108 — Choices made building S-005's setup command
-Decided by: model | Date: 2026-11-01 | Phase: build (S-005)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-11-01 | Phase: build (S-005)
 Rationale: details the spec leaves open, settled while building T-001 to T-007:
 - **The Operator's file is first written at step 3,** before the Database account's SQL is shown, not at step 5. It records the role's name without a Hyperdrive config id. A rerun can then tell an orphaned role (D-107) from a new one, even after the setup process ended.
 - **A new Worker skips `wrangler secret list`.** Setup knows from step 2 that no Worker exists, so it puts `SERVER_SECRET` straight away.
@@ -819,7 +819,7 @@ Rationale: details the spec leaves open, settled while building T-001 to T-007:
 Alternatives rejected: writing the file only at step 5, which loses the orphaned role; strict GUID checking of the tenant, which refuses tenant domain names Entra accepts.
 
 ## D-109 — Review 1's rework: one Database account SQL that resets only the role setup marked, and secrets read from the Worker's settings
-Decided by: model | Date: 2026-11-01 | Phase: review rework (S-005)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-11-01 | Phase: review rework (S-005)
 Rationale: S-005's first code review failed on three blockers (docs/slices/S-005/review.md). Fixing them needed these choices:
 - **One SQL for every run.** `database-account.sql` creates the role and marks it with a comment naming its Deployment. Run again with the same Deployment's mark, it sets the new password. Any other existing role is refused and left untouched. Every run prints it: the first run, a rerun after any stop, a reused Hyperdrive config and the `password` form. A rerun can then never give another Deployment's role a new password, and never prints an `ALTER ROLE` for a role that does not exist.
 - **SERVER_SECRET's presence is read from the Worker's settings,** which list secrets by name, and no longer from `wrangler secret list`. A failure to read them stops setup, and is never taken as "no secret". This supersedes D-108's bullet on `secret list`.
@@ -829,7 +829,7 @@ Rationale: S-005's first code review failed on three blockers (docs/slices/S-005
 Alternatives rejected: separate CREATE and ALTER scripts, chosen by setup's guess at whether the role exists, which is what let a rerun take over another Deployment's role; keeping `wrangler secret list` and stopping on its failure, which keeps two answers to one question.
 
 ## D-110 — Review 2's rework: adoption asked first and restoring everything, the role mark naming the account, and the spec brought in line
-Decided by: model | Date: 2026-11-01 | Phase: review rework (S-005)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-11-01 | Phase: review rework (S-005)
 Rationale: the product owner answered review 2's hold with "Fix all, then one last check". The fixes needed these choices:
 - **Adoption is asked before the questions,** when no config file for that Worker name is on disk. Adopting then asks nothing else: the file is rebuilt from the Worker's settings and its Hyperdrive config, and the Database account is read from that config's user. A fresh install's defaults can then never replace an adopted Deployment's Boundary or Row limit. A new Deployment answers the extra question by pressing Enter.
 - **The role's mark names the Worker and its Cloudflare account,** because a Worker name is unique only within an account. The removal SQL drops the role only if it carries that mark.
@@ -854,7 +854,7 @@ Rationale: the product owner's answers before the T-008 trial: "Operator kit + c
 Alternatives rejected: a branch of this repository, which keeps the pipeline one click away; copying once by hand, which drifts; leaving the IDs, which then point at documents that are not there.
 
 ## D-112 — Review 4's rework of the clean copy: what the export keeps, what may differ, and what is accepted
-Decided by: model | Date: 2026-11-01 | Phase: review rework (S-005, T-009)
+Decided by: model, confirmed by human ("Confirm all", 2026-11-07) | Date: 2026-11-01 | Phase: review rework (S-005, T-009)
 Rationale: review 4 failed T-009 on one blocker. Fixing it, and its gaps, needed these choices:
 - **The export stages, then swaps.** A copy is built and checked in a temporary folder. Only one that passes replaces the target, so a refused copy never reaches the committed folder.
 - **An earlier copy is recognised by its contents:** `src/worker.ts` and the kit's guide present, and no `release/`, `.sdlc/`, `.git` or `bench/`. The LICENSE's holder no longer decides it. A re-export keeps `node_modules/`, `.dev.vars`, `.wrangler/` and any Operator file, `wrangler.<worker>.jsonc`, which are a tried copy's local state.
@@ -1093,7 +1093,7 @@ Alternatives rejected: a hand-written ADO parser, which could disagree with the 
 
 
 ## D-131 — The container's fetch guard also refuses the unspecified and reserved ranges
-Decided by: model | Date: 2026-11-08 | Phase: build (S-006, T-003)
+Decided by: model, confirmed by human ("Yes", 2026-11-17) | Date: 2026-11-08 | Phase: build (S-006, T-003)
 Rationale: security.md's Fetches rule lists loopback, RFC 1918, link-local, CGNAT, ULA and multicast. The guard also refuses `0.0.0.0/8`, `240.0.0.0/4` (which holds `255.255.255.255`) and `::`, because a connection to the unspecified address reaches the host itself, and the reserved range reaches nothing. This only narrows what may be fetched. IPv4-mapped IPv6 addresses are matched against the IPv4 rules, in the lookup and as literals. A refused fetch rejects as `fetch failed`, as an unreachable host does, so the Sign-in broker logs it as `network`.
 Alternatives rejected: the spec's list alone, which would let `https://0.0.0.0/` reach the container's own ports.
 
@@ -1174,7 +1174,7 @@ Rationale: Q-049. The product owner confirms D-131: the container's fetch guard 
 Alternatives rejected: recording that the code and the material go further than the spec, which leaves the spec narrower than the Server for every later engine; editing security.md from the review, which changes a gated artifact outside its phase.
 
 ## D-144 — Choices made specifying S-013
-Decided by: model | Date: 2026-11-18 | Phase: slice-spec (S-013)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-11-18 | Phase: slice-spec (S-013)
 Rationale: choices the spec makes that the system spec and D-113 to D-122 leave open:
 - **The image deployed is S-006's,** `d1501a4`'s SHA tag, because S-013 changes no Server code. If a task does change `src/`, `package.json` or the `Dockerfile`, the deploy phase publishes a new SHA tag first.
 - **Forced revisions** come from single revision mode and a revision suffix taken from the parameter `deployStamp`, which defaults to `utcNow()`. Bicep allows `utcNow()` only as a parameter default. Every stage-2 deploy therefore makes a new revision, which D-121 and security.md require, and a rollback by SHA tag makes one too.
@@ -1211,7 +1211,7 @@ The six nits are fixed too:
 Alternatives rejected: leaving the suffix format to build; resource-group-only Operators always waiting 7 days; teaching the export nested ignored paths; accepting the secret re-read as text-only proof; failing the whole suite without the Azure CLI; a separate test command for the templates.
 
 ## D-146 — S-013's per-run parameters stay out of parameter files, and stage 1's role is Owner or Contributor with an assignment role
-Decided by: model | Date: 2026-11-19 | Phase: slice-spec (S-013)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-11-19 | Phase: slice-spec (S-013)
 Rationale: the fixes for S-013's spec critique gate 2 blockers:
 - **`deployStamp`, `rotating` and `recoverVault` are never set in a parameter file.** A `deployStamp` in the Operator's file would override the `utcNow` default, so later stage-2 runs would reuse one suffix and make no new revision, and rotated secrets would never be re-read. `rotating` and `recoverVault` are for one run, so the guide passes them as `--parameters name=value` beside the `.bicepparam` file for that run only. This amends D-144's parameter-files line and D-145's.
 - **Stage 1 needs Owner, or Contributor together with User Access Administrator or Role Based Access Control Administrator,** on the resource group. User Access Administrator grants only `Microsoft.Authorization/*` and read, so on its own it cannot create the deployment or its resources.
@@ -1228,7 +1228,7 @@ The gate's three nits are fixed with it:
 Alternatives rejected: a per-run switch the guide reminds the Operator to repeat (option A); detecting the previous secret at deploy time (option B).
 
 ## D-148 — Choices made building S-013
-Decided by: model | Date: 2026-12-03 | Phase: build (S-013)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-03 | Phase: build (S-013)
 Rationale: choices the build makes that the spec leaves open:
 - **The minimum Azure CLI is 2.54.0.** Its release notes (14 November 2023, under ARM) say "`az deployment group create`: Support supplemental parameters when used with `.bicepparam` parameter file", read at https://learn.microsoft.com/en-us/cli/azure/release-notes-azure-cli on 2026-12-03. 2.47.0 first took `.bicepparam` files, and 2.53.0 made `--template-file` optional with one. The notes do not say a combination was refused before 2.54.0; it is the first release that names it. The build machine runs 2.93.0.
 - **Resource names** come from the app name: `log-<app>`, `cae-<app>` and `id-<app>`, with the vault's from D-119. Neither template takes a location: both use the resource group's.
@@ -1241,7 +1241,7 @@ Rationale: choices the build makes that the spec leaves open:
 Alternatives rejected: a `location` parameter; a placeholder retention such as 90 that deploys unchanged; `az monitor scheduled-query create`, which installs an extension on first use.
 
 ## D-149 — The Azure guide changes after the first live Deployment (S-013 T-006)
-Decided by: model | Date: 2026-12-05 | Phase: build (S-013)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-05 | Phase: build (S-013)
 Rationale: deploying `sql-mcp-test` by the guide met four faults an Operator would meet too. Each is fixed in the guide, with a test recorded red first:
 - **The reader's password is generated,** `openssl rand -base64 30 | tr -dc 'A-Za-z0-9'`, not chosen. A password pasted into PowerShell's `Read-Host -AsSecureString` was stored as its first character, and a later one typed twice did not match; both showed only as a refused login. Letters and digits need no escaping in the SQL or the connection string. (`azure_guide_generates_reader_password_and_quotes_it`)
 - **The connection string quotes the password in braces,** `Password={...}`, so a `;` in a password chosen by hand cannot end it. Checked against `mssql`'s parser: `;`, quotes and `=` survive, and `}` is written `}}`. (same test)
@@ -1252,7 +1252,7 @@ The same run confirmed the guide where it had not been run before: the `Requests
 Alternatives rejected: PowerShell versions of the secret commands, which double what an Operator reads and keep the paste risk; a `/healthz` that names a refused login, which changes the Server and its Security material in a deploy-kit slice.
 
 ## D-150 — The S-013 review's fixes
-Decided by: model | Date: 2026-12-05 | Phase: review (S-013)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-05 | Phase: review (S-013)
 Rationale: the review held on three gaps, and the product owner asked for them and the nits to be fixed. Each gap has a test recorded red first:
 - **The guide's `public` grants query leaves out Microsoft-shipped objects** (`OBJECTPROPERTY(major_id, 'IsMSShipped') = 0`). Without it, every Azure SQL Database returns `sys.database_firewall_rules` (Q-045), against the guide's "Expect no rows". (`azure_guide_public_grants_query_skips_system_objects`)
 - **Both guides say to check a grant or a revoke in a new conversation.** In T-007 an open Claude chat answered from its own memory, with no Tool call, after the revoke. (`guides_say_to_check_a_grant_in_a_new_conversation`)
@@ -1271,7 +1271,7 @@ Rationale: the product owner's answer ("Format from driver values"). D-082 retur
 Alternatives rejected: patching `tedious`'s value parser at install so it returns SQL Server's text (a driver patch to carry through every upgrade).
 
 ## D-153 — Choices made specifying S-007
-Decided by: model | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-07 | Phase: slice-spec (S-007)
 Rationale: SQL Server 2022 behaviour was measured at the slice-spec as `sqlmcp_reader` in Docker, in transactions rolled back. These choices follow from it, where ADR-005, D-082 and security.md leave room:
 - **The plan layer is `SET SHOWPLAN_XML ON`.** SQL Server checks permissions while it compiles: a hidden table fails with 229, a missing one with 208, a hidden column with 230 and a missing one with 207. D-082 gives every plan failure one sentence, so the Agent cannot tell them apart. The account needs `SHOWPLAN` on the database, which security.md already allows. The Azure guide's Database account SQL, the Docker fixtures and `mcp-test`'s reader gain `GRANT SHOWPLAN TO sqlmcp_reader`. A plan that fails with error 262, `SHOWPLAN` denied, does not depend on the query. It is therefore a Database error of class `permission`, not a Refusal.
 - **Constant errors are Database errors.** SHOWPLAN compiles without evaluating, so `SELECT 1/0` plans and fails when it runs, with error 8134, class `other`. This differs from PostgreSQL, where the planner folds it (D-082).
@@ -1287,7 +1287,7 @@ Rationale: SQL Server 2022 behaviour was measured at the slice-spec as `sqlmcp_r
 Alternatives rejected: cancelling the request after `Row limit + 1` rows (an attention on a pooled connection, for the same result); accounting for policy tables through `sys.security_predicates` (the read-only account cannot see the policies' metadata, so it would fail the same way).
 
 ## D-154 — Revising S-007's spec after its first critique
-Decided by: model | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-07 | Phase: slice-spec (S-007)
 Rationale: gate 1 failed with 3 blockers and 9 gaps (docs/slices/S-007/spec.md). The choices made fixing them:
 - **The plan's statement:** exactly one statement element of any kind, of type `SELECT` or `SELECT WITHOUT QUERY`. SQL Server plans a SELECT with no `FROM` as the latter, and `USE` and `IF` as elements other than `StmtSimple`.
 - **Table names:** the structure step matches an exact spelling first, then exactly one spelling differing in case. It hands the catalog's spelling to the plan step, which compares exactly. On a case-sensitive database, a case-folded match could otherwise read a granted table that the Boundary hides.
@@ -1317,7 +1317,7 @@ Rationale: the product owner's answers to the gate-2 hold (docs/slices/S-007/spe
 Alternatives rejected: trusting functions that policy predicates call (telling them apart from the Agent's own by plan position is more surface to prove, and the reader may not see the policies' metadata); allowing CLR calls from `Microsoft.SqlServer.Types` only (code runs that the Query check does not see).
 
 ## D-156 — Revising S-007's spec after its third critique
-Decided by: model | Date: 2026-12-07 | Phase: slice-spec (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-07 | Phase: slice-spec (S-007)
 Rationale: gate 3 held with 2 gaps and 8 nits (docs/slices/S-007/spec.md), and the product owner chose "Fix, then critique again". The choices made fixing them:
 - **The `ORDER BY` alias exception compares exactly.** On a case-sensitive database SQL Server does not resolve `ORDER BY email` to `AS Email`, so an ASCII-case match would accept a bare input column, and the critic measured that probe leaking. D-155's ASCII-case rule stays for table and column names, where the catalog's spelling is handed on and compared exactly at the plan step.
 - **The value-limits sentence is an Engine constant,** passed by the adapter to `src/mcp.ts` beside `rowLimit`, because the `QueryEngine` loads lazily while tools are registered at start. This amends D-154's "the `QueryEngine` supplies it".
@@ -1346,22 +1346,22 @@ Rationale: gate 5 passed S-007's spec with 2 nits, and the product owner said "Y
 Alternatives rejected: leaving both as recorded nits (the probe suite would stay narrower than it needs to be, and the documents might overstate what reads).
 
 ## D-159 — The T-SQL lexer refuses other line separators inside a `--` comment
-Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-08 | Phase: build (S-007)
 Rationale: the spec says `--` runs to the next CR or LF, and that other line separators do not end it. A VT, FF, NEL, U+2028 or U+2029 inside such a comment is read by SQL Server as part of the comment, but by a log viewer or editor as a line break, so a Security reviewer reading the Audit record (with Redaction off) would see the rest of the comment as SQL. The lexer refuses the text as not valid T-SQL instead. This narrows what is accepted and never changes how accepted text is read.
 Alternatives rejected: accepting them as the spec's letter allows (the logged SQL could then look different from what ran).
 
 ## D-160 — The persisted-column claim held when filtered and grouped
-Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-08 | Phase: build (S-007)
 Rationale: D-158 asked the build to test a `PERSISTED` computed column under a filter and a `GROUP BY` too, and to soften the documents to "usually" if SQL Server expanded it. Measured on SQL Server 2022: the plan for `SELECT x.cp, COUNT(x.id) … WHERE x.cp > 3 GROUP BY x.cp` holds no `UserDefinedFunction` element and the query reads, as the plain read does. So the Azure guide and the Security material say a `PERSISTED` computed column reads, without "usually". `mssql_plan_reads_persisted_computed_columns` fails if that ever changes.
 Alternatives rejected: writing "usually" anyway (it would describe a refusal nobody has observed).
 
 ## D-161 — `node_adapter_offers_list_tables_alone` is removed
-Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-08 | Phase: build (S-007)
 Rationale: S-013's test locked the Node adapter's tool list to `list_tables` alone, which this slice changes by design. `mssql_tools_list_has_query_and_list_tables` (T-008) asserts the new list through the same Node adapter, so the old test is removed rather than edited. The spec named the two documentation tests T-014 replaces, and not this one.
 Alternatives rejected: keeping it with a new expectation (two tests asserting one list).
 
 ## D-162 — S-007 test corrections made after their failures were recorded
-Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-08 | Phase: build (S-007)
 Rationale: some of this slice's tests were wrong in ways no implementation could satisfy, and were corrected rather than worked around in the code:
 - `mssql_connection_closed_when_session_cannot_be_restored` compared `@@SPID`, which SQL Server reuses for a new connection. It now marks the session with `CONTEXT_INFO` and checks that the next call's session is unmarked. Its failure was recorded again, with the connection left open instead of closed.
 - `mssql_plan_requires_exactly_one_select_statement` named `USE master`, which the suite's own rule forbids in test files. It names `USE tempdb`, which shows the same thing. Its failure was recorded again, with the one-statement check disabled.
@@ -1370,7 +1370,7 @@ Rationale: some of this slice's tests were wrong in ways no implementation could
 Alternatives rejected: changing the implementation to fit the tests (each test, not the code, was wrong).
 
 ## D-163 — The MS SQL Server integration tests run one file at a time
-Decided by: model | Date: 2026-12-08 | Phase: build (S-007)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-08 | Phase: build (S-007)
 Rationale: with this slice's three new integration files, the whole suite failed on SQL Server deadlocks (error 1205) in two runs out of three. The Database account check, which every catalog read runs, reads server-level catalogs while other files create and drop logins on the same Docker server. `vitest.config.ts` now puts `test/mssql/**/*.int.test.ts` in a project of its own that runs one file at a time, beside every other file in parallel. The suite then passed: 503 tests, 68 files. A Deployment does not meet this, because no Tool call makes or drops logins.
 Alternatives rejected: retrying a catalog read that SQL Server chose as a deadlock victim (a product change the spec does not ask for, made to suit the test environment); running the whole suite one file at a time (several minutes slower for no gain).
 
@@ -1644,7 +1644,7 @@ Rationale: the system spec and the earlier decisions leave these open for the wr
 - **The visibility run probes the write tools at every tier,** in Docker at all four and live at `read-write` and `read-write-delete`, because the PRD counts Hidden names at every tier. Its foreign-key probe runs in Docker only, since live grants cover `tier_check` alone.
 Alternatives rejected: as given in each item.
 ## D-197 — Choices made building S-010
-Decided by: model | Date: 2026-12-24 | Phase: build (S-010)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-24 | Phase: build (S-010)
 Rationale: the spec leaves these to the build. Each is the smallest reading that keeps its task's test true.
 - **A call above the tier is answered by the Server before the MCP SDK sees it,** as a JSON-RPC result with the `tier` Refusal, and its Audit record is written there. The SDK answers only tools it lists, so a tool left out of `tools/list` could not otherwise leave a record. Rejected: listing every tool and hiding the higher ones from `tools/list` by hand, which would let the SDK's own checks run on a tool the tier does not offer.
 - **S-006's `node_adapter_refuses_tier_above_read_only` now asserts only that a value that is no tier is refused.** S-010 ends the start-up refusal it checked. Its name stays, so S-006's spec still finds the test; `mssql_write_tier_no_longer_refused_at_start` proves the new behaviour.
@@ -1666,7 +1666,7 @@ Rationale: the spec leaves these to the build. Each is the smallest reading that
 Alternatives rejected: as given in each item.
 
 ## D-198 — The sign-in run's questions take a typed word, not Enter
-Decided by: model | Date: 2026-12-24 | Phase: build (S-010, T-012)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-24 | Phase: build (S-010, T-012)
 Rationale: in T-012's live check on the Worker, three sign-in runs in a row ended as "not tried", because each closing question was answered with Enter before the person had used Claude and ChatGPT. The question was printed with a line break at its end and wrapped in a narrow Windows terminal, so the terminal redrew it over the instructions above it and the person could not read what to do.
 - **Enter alone answers nothing: the question is asked again.** The person types yes, no or skip; skip, or any other word, still counts as not tried. S-009's `signin_run_needs_both_ai_tools` now tries "skip" where it tried an empty answer. Its name stays, and it was recorded failing again against its break.
 - **The question is one short line with no line break,** and the instructions above it say what to type. A question of several lines, like the audit check's, keeps its line break.
@@ -1680,7 +1680,7 @@ Rationale: in T-012's live check, the Worker passed every run and the audit chec
 - **The tier rows of `evidence.md` are checked by a test of their own, `security_evidence_matches_the_committed_tier_reports`,** rather than by extending S-009's `security_evidence_matches_the_committed_reports` as D-197 said. A tier row names two reports, the tier run's and the audit check's, and its figures come from both, so it fits that test's one-report rows badly; S-009's test is left as recorded.
 Alternatives rejected: repeating the Worker's round at `read-write`, which the product owner declined as spending a round on what the tier run and the Azure Deployment already show.
 ## D-200 — Review round 1's findings on S-010, as fixed
-Decided by: model | Date: 2026-12-25 | Phase: build (S-010, review round 1)
+Decided by: model, confirmed by human ("Yes", 2026-12-30) | Date: 2026-12-25 | Phase: build (S-010, review round 1)
 Rationale: review round 1 failed S-010 with one blocker and eight gaps. The product owner asked for every finding to be fixed ("Confirm D-199, and fix all the findings"). Where a fix needed a choice the spec did not make, it is recorded here.
 - **An Audit record still over the line cap after its strings are cut drops a change tool's last rows or keys,** longest list first, and puts `…[cut: N more]` at the end of the list. `shortened` is set, as for a cut string. Before, a wide call of up to 500 rows kept every row and could pass the cap, which the blocker found. The settings sheet, the operations spec and `writes.md` say so in the same words.
 - **One function, `readTier`, reads `PERMISSION_TIER`** for the Worker, the Node adapter and `--print-check-sql`. An unset value is `read-only`; a value that is no tier is refused. `--print-check-sql` with such a value prints nothing, logs `config_invalid` and exits 1, where before it printed the `read-only` SQL.
@@ -1788,3 +1788,38 @@ Consequences:
 - Every blocking gate lists the 26 unconfirmed model decisions until each is confirmed on its own line.
 
 Alternatives rejected: keeping this repository on its patched 1.1.0 copy, which would diverge from the plugin that `init` lays down.
+
+## D-210 — Each Staff member adds the Deployment to their AI tool as a connector
+Decided by: human ("go with your recommendation, revise journeys and re-run the critique", 2026-12-29) | Date: 2026-12-29 | Phase: journeys (re-gate after D-209)
+Rationale: the journeys critique found that no journey said who connects the AI tool, and that the staff guide and the architecture overview named different people. The recommendation the product owner accepted: each Staff member adds the connector, as `deploy/cloudflare/staff.md` says, and an admin of the AI tool's workspace enables custom connectors where that is needed. J-002 and J-004 gain an exit for a workspace that blocks them. Supports R-009, R-017.
+Alternatives rejected: a workspace admin adds the connector for everyone, which would need the staff guide changed.
+
+## D-211 — The outside engineer's Azure trial may use Claude through the kit's deploy skill
+Decided by: human ("Yes", 2026-12-30) | Date: 2026-12-30 | Phase: prd (re-gate after D-209)
+Rationale: the product owner's answer when asked whether the trial Q-039 owes may use Claude through the kit's deploy skill. Claude, through that skill, counts as part of the kit and not as outside help, because it is the first route the Azure guide offers. D-179 allowed this for S-014's trial only; this extends it to the release's Azure trial by an engineer new to the project. The cost, stated with the question: the Azure route without Claude has no timed trial. Supports R-013.
+Alternatives rejected: keeping D-179 to S-014's trial, so that the outside engineer works without Claude.
+
+## D-212 — The PRD passes its 2026-12-30 re-gate without a second critique
+Decided by: human ("yes, approve the PRD", 2026-12-31) | Date: 2026-12-31 | Phase: prd (re-gate after D-209)
+Rationale: the critique of 2026-12-30 failed the PRD on one blocker and one gap. Both were fixed as it asked (D-171, D-211). The product owner chose not to re-run the critique, was told that nobody but the model had checked the new wording, and approved the PRD as it stands. This skips the critique for this gate only.
+Alternatives rejected: a second critique before approval.
+
+## D-213 — The design phase stays skipped, and its 2026-12-31 re-gate runs no critique
+Decided by: human ("yes, keep design skipped and start on the architecture docs", 2026-12-31) | Date: 2026-12-31 | Phase: design (re-gate after D-209)
+Rationale: D-046's skip still holds. The changes to the journeys, the domain model and the PRD add no user interface of the Server's own. All the Server shows in a browser is its one-line plain-text Sign-in messages. `docs/design/skipped.md` is unchanged, so a critique would have nothing new to review.
+Alternatives rejected: a critique of the unchanged skip note.
+
+## D-214 — The architecture passes its re-gate without a third critique
+Decided by: human ("yes, approve the architecture with the three fixes", 2027-01-01) | Date: 2027-01-01 | Phase: architecture (re-gate after D-209)
+Rationale: the second critique of 2026-12-31 found the earlier ten findings resolved, and held on one gap and two nits. All three are fixed as it asked, from decisions already made (D-103, D-116, D-179, D-180). The product owner was told that nobody but the model would check the final wording, and approved. This skips the critique for this gate only.
+Alternatives rejected: a third critique before approval.
+
+## D-215 — The system spec passes its re-gate without a second critique
+Decided by: human ("yes, approve the system spec with these fixes", 2027-01-01) | Date: 2027-01-01 | Phase: system-spec (re-gate after D-209)
+Rationale: the critique of 2027-01-01 held on one gap and four nits. The four nits are fixed as it asked. For the gap, environments.md adds the missing step and states what fails locally, and the limited local role the real fix needs is deferred as Q-063. The product owner was told that nobody but the model would check the final wording, and approved. This skips the critique for this gate only.
+Alternatives rejected: a second critique before approval; building the local role now, which changes project files and cannot be tested until Node runs on the development machine.
+
+## D-216 — The slice backlog passes its re-gate without a second critique
+Decided by: human ("yes, approve the slice backlog with these additions", 2027-01-01) | Date: 2027-01-01 | Phase: slices (re-gate after D-209)
+Rationale: the critique of 2027-01-01 held on four gaps and three nits. All seven are fixed as it asked, in S-010's entry and in the list of work no slice delivers. The Azure kit's outdated image is logged as Q-064, and when to publish a new one is still open. The product owner was told that nobody but the model would check the final wording, and approved. This skips the critique for this gate only.
+Alternatives rejected: a second critique before approval.

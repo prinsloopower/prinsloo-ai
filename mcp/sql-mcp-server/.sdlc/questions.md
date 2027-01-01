@@ -148,6 +148,8 @@ Raised by: slice-spec (S-002) | Blocks: nothing; apply at the next revision of t
 - ADR-006, security.md and data-model.md: the account check's membership, `CREATEROLE` and `session_user` cases; ownership through any membership; `user-defined` column types; and Boundary exclusions ignoring letter case (D-081).
 These are left out of the gated documents for now because editing them re-gates the slice list, and that clears the declared slice (S-002) from the pipeline state (Q-028, reflections).
 Partly answered 2026-12-26 by D-205: the data-model.md, environments.md and security.md items are applied. Still owed: the domain model's Typed tool item, and ADR-006's wording.
+The domain model's item was applied on 2026-12-29, at its re-gate.
+Answered 2026-12-31: ADR-006's wording is applied at the architecture re-gate, so nothing here is still owed.
 
 ## Q-031 — Does the D-077 account check cover roles the account can switch to?
 Raised by: code-review (S-002) | Blocks: slice-spec for S-003 (Agent-written SQL runs as this account)
@@ -172,6 +174,8 @@ Raised by: slice-spec (S-003) | Blocks: nothing; apply at the next revision of t
 These are left out of the gated documents for the reason Q-030 gives.
 Product owner, 2026-10-25: batch with Q-030 at the next system-spec revision. D-084's security.md edit is made now; the rest of this list waits.
 Partly answered 2026-12-26 by D-205: the security.md and data-model.md items, and the parser package in security.md, are applied. Still owed: the domain model's Database error item (D-090), and ADR-005's parser package.
+The domain model's item was applied on 2026-12-29, at its re-gate.
+Answered 2026-12-31: ADR-005's parser package is applied at the architecture re-gate, so nothing here is still owed.
 
 ## Q-034 — Should Agent-written queries read enum, domain and other user-defined-type columns?
 Raised by: slice-spec (S-003) | Blocks: nothing; affects R-006 and R-012
@@ -210,10 +214,11 @@ Raised by: slice-spec (S-005) | Blocks: nothing; apply at the next revision of e
 - **operations.md's release model** describes tags and CI that do not exist yet. D-104 says what Operators deploy until they do.
 These are left out of the gated documents for now, because editing them re-gates the slice backlog (Q-028).
 Partly answered 2026-12-26 by D-205: operations.md's bundle row, log retention and release model are applied, and the slice backlog's S-005 line already reads "outside the hour". Still owed: ADR-005's consequence.
+Answered 2026-12-31: ADR-005's consequence is corrected at the architecture re-gate, so nothing here is still owed.
 
 ## Q-039 — What the release still owes before it ships: the PRD's trial by an engineer new to the project, its walkthrough by an outside reviewer, and a tagged release
 Raised by: slice-spec (S-005) | Blocks: the release
-- **The deployment-time metric** is measured by an engineer new to the project, working from the docs alone (PRD). S-005's trial is the product owner's, a lower bound (D-100). Who runs the real one, and when?
+- **The deployment-time metric** is measured by an engineer new to the project, working from the docs alone (PRD). S-005's trial is the product owner's, a lower bound (D-100). Who runs the real one, and when? On Azure they may use Claude through the kit's deploy skill (D-211).
 - **The reviewer walkthrough** is done by a Security reviewer outside the project (PRD). S-009's are the product owner's and a fresh Claude session's (D-188). Who does the real one, and when?
 - **A tagged release** with CI-built artifacts (operations.md). Until it exists, Operators deploy from the default branch (D-104).
 
@@ -312,6 +317,7 @@ Answered 2026-12-11: yes. security.md's higher-tier paragraph and environments.m
 ## Q-052 — J-009 grants before it changes the tier, which MS SQL Server refuses
 Raised by: system-spec re-gate (D-171) | Blocks: nothing; affects S-010's guide and its checks by hand
 J-009 step 2 widens the Database account's grants, and step 3 changes the tier. On MS SQL Server that order makes every Tool call answer 503 between the two steps, because the account then holds more than its tier's list (D-171). security.md gives the order that works there: redeploy, then grant. Should J-009 say so at its next revision? Until then, S-010 follows security.md.
+Answered at journeys, 2026-12-29: yes. J-009 step 3 and J-001 step 2 now give the order per Engine. security.md no longer says it departs from J-009 (2027-01-01).
 
 ## Q-053 — Which slice delivers the PRD's sign-in and audit test runs, and the load and latency checks?
 Raised by: slice-spec (S-008) | Blocks: the release
@@ -336,12 +342,46 @@ Answered 2026-12-26 by D-205: operations.md and data-model.md are amended as thi
 ## Q-057 — Should an over-long Audit record also cut its Typed tool input values?
 Raised by: slice-spec (S-010) | Blocks: nothing
 data-model.md says a record over 64 KiB has "the longest SQL strings" cut. A write tool's inputs can carry up to 100 rows of values, and with Redaction off those values, not the SQL, make a record long; the Statements are parameterised and short. Cutting only SQL could leave the record over the limit. S-010 cuts the longest strings, input values included, ending each with `…[cut]`, and sets `shortened` (D-196). Should data-model.md say so at its next re-gate?
+Answered: data-model.md's `shortened` row and operations.md's Audit record line say so, gated 2026-12-26.
 ## Q-058 — Should the Azure setup command manage a write tier's grants?
 Raised by: build (S-010, T-011) | Blocks: nothing in S-010
 On Azure, setup's `apply` brings the Database account's grants to its plan: `SELECT` on the chosen tables, `SHOWPLAN`, and nothing else. Any `INSERT`, `UPDATE` or `DELETE` the Database administrator granted for a write tier is planned as a revoke. The plan shows each revoke before it runs, and a Deployment left with `SELECT` alone fails safe: its write tools answer a permission error. S-010's spec does not cover setup, so S-010 only documents it: the operator guide says a later `apply` plans to revoke the write grants, and to grant them again after it, in the order the guide gives. Should setup take the tier and plan the grants each tier needs, in MS SQL Server's order, in a later slice?
+Widened 2026-12-30 by the product owner ("widen Q-058"), from the journeys re-gate: the same happens to read access. `apply` brings `SELECT` back to setup's saved table list (`accountChange`, deploy/azure/lib/account.ts). It plans to revoke a table the Database administrator granted directly, and to grant again a table or column they took back, which can expose data again. The plan shows each change before it runs, and a `DENY` stops setup. J-003 has the Database administrator change grants directly, and does not mention this. Should setup detect grants changed since its last run and ask, rather than plan to undo them?
 
 ## Q-059 — How is the project test Deployment re-created from a clean checkout?
 Raised by: system-spec re-gate (D-207) | Blocks: nothing; the Deployment exists, and nobody has run this sequence from a clean checkout
 environments.md's sequence for the project test Deployment cannot be run as written. Its Hyperdrive step is a pointer, not a command, and it never sets `IDP_CLIENT_SECRET`, without which every MCP request answers 401 and `/authorize` 503 (D-017). Whoever writes the runnable sequence must:
 - create the Hyperdrive config through Cloudflare's API with caching disabled (D-079), with the Database password only in the request body, never on a command line (D-103). `npm run setup` does this, but writes `wrangler.<worker>.jsonc`, not the project's `wrangler.jsonc`;
 - set `IDP_CLIENT_SECRET` and the other `IDP_*` values, as well as `SERVER_SECRET`.
+
+## Q-060 — The architecture overview gives the connector URL to each AI tool's workspace admin
+Raised by: journeys re-gate (D-210) | Blocks: nothing; affects the architecture re-gate
+The AI tool row of docs/architecture/overview.md says the connector URL is configured by "each AI tool's workspace admin". D-210 has each Staff member add the connector, with the workspace admin only enabling custom connectors. The row should say so at its next revision.
+Answered 2026-12-31: the row now says what D-210 says.
+
+## Q-061 — The PRD's scope line does not limit MS SQL Server to Azure SQL Database
+Raised by: journeys re-gate | Blocks: nothing; affects the PRD re-gate
+The PRD's Scope reads "MS SQL Server served from Azure (D-063)". D-120 narrows this release to Azure SQL Database only. The line should say so at the PRD's next revision.
+Answered at prd, 2026-12-30: the Scope lines now name Azure SQL Database, citing D-120.
+
+## Q-062 — Should a renewal survive an outage at the AI tool's client metadata host?
+Raised by: architecture re-gate | Blocks: nothing; affects R-009 and J-002
+A client identified by a Client ID Metadata Document has it fetched again at each use of `/token`, renewals included (`lookupClient`, src/signin/clients.ts and broker.ts). If the fetch fails, `/token` answers 401 `invalid_client`, the same as for an unknown client, so a brief outage at that host can end a Staff member's Sign-in. How Claude and ChatGPT react to that answer has not been tested. An Identity provider outage answers 503 `temporarily_unavailable` instead, so that AI tools keep their Refresh tokens (D-070). Options:
+- answer 503 `temporarily_unavailable` when the fetch times out, gets no answer or gets a 5xx, and keep 401 for a document that is wrong. This is a small code change with tests, as work of its own. Recommended;
+- leave it as it is.
+security.md says a failed fetch ends "with `invalid_client`, saying the document could not be fetched". The code gives no reason, so that wording needs correcting at the next system-spec revision whichever option is chosen.
+Corrected in security.md, 2027-01-01. The work that settles this question also corrects the "Client ID Metadata Document fetch" row in operations.md and docs/settings.md, which a test holds equal. Both say "registration fails", though the fetch is made at every step.
+
+## Q-063 — Which Database role should the local Server sign in as?
+Raised by: system-spec re-gate (D-215) | Blocks: nothing; affects local checks by hand, and the CI that Q-039 owes
+`wrangler dev` signs in to the Docker PostgreSQL as `postgres`, through `localConnectionString` in `wrangler.jsonc`. Since S-002 the account check refuses a superuser, so `/healthz` and every Tool call answer 503 locally, and `npm run smoke` fails its first check. docs/development.md gives the same sequence, and ships in the clean copy. Options:
+- a seed step that makes a limited role with grants on sample tables in the Docker PostgreSQL, as `npm run db:mssql:seed` does for SQL Server, with `localConnectionString` changed to use it and both documents updated. Recommended. Run the whole sequence from a fresh clone to prove it;
+- leave it, with the failure documented in both places.
+Loosening the account check is not an option (D-077).
+
+## Q-064 — When does the Azure kit get an image that holds S-010?
+Raised by: slices re-gate (D-216) | Blocks: the release; J-009 on Azure
+`deploy/azure/release.json` names 0.3.1, image `d14bc5266369e30535ba8a4126928a75c0caa1e5`, and so does the clean copy. That image is S-014's. It rejects any `PERMISSION_TIER` but `read-only` and has no Change tools. The same kit's operator guide, under "Raising the tier", tells the Operator to set `permissionTier` and run stage 2, which makes the Deployment answer 503 as misconfigured. A Deployment left at `read-only` is not affected. S-010's live runs used images set by hand. Options:
+- publish an image that holds S-010 as a release of its own, name it in `release.json` and export the clean copy again, without waiting for the rest of Q-039. Recommended;
+- wait for Q-039's tagged release. Until then, have the guide say that raising the tier does not work yet.
+Either way, the version that holds S-010 needs its own benchmark run (D-186).
